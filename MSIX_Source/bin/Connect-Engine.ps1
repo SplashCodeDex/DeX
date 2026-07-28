@@ -601,18 +601,25 @@ $xaml = @"
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 
-                <Button Name="btnUpDir" Grid.Column="0" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource PrimaryTextBrush}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Content="&#xE89C;" Cursor="Hand" ToolTip="Up Directory" Margin="0,0,12,0" VerticalAlignment="Center" Padding="8">
+                <Button Name="btnUpDir" Grid.Column="0" Background="{DynamicResource TertiaryBackgroundBrush}" BorderThickness="0" Foreground="{DynamicResource PrimaryTextBrush}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Content="&#xE898;" Cursor="Hand" ToolTip="Up Directory" Margin="0,0,12,0" VerticalAlignment="Center" Padding="12">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
-                            <Border Background="{TemplateBinding Background}" CornerRadius="16">
+                            <Border Background="{TemplateBinding Background}" CornerRadius="18">
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
                         </ControlTemplate>
                     </Button.Template>
                 </Button>
                 
-                <Border Grid.Column="1" Background="{DynamicResource TertiaryBackgroundBrush}" CornerRadius="20" Padding="12,8">
-                    <TextBox Name="txtCurrentDir" Text="/sdcard/" FontSize="14" Foreground="{DynamicResource PrimaryTextBrush}" Background="Transparent" BorderThickness="0" FontWeight="SemiBold" VerticalAlignment="Center" FontFamily="Segoe UI" Padding="0" Margin="0" />
+                <Border Grid.Column="1" Background="{DynamicResource TertiaryBackgroundBrush}" CornerRadius="20" Padding="14,8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBox Name="txtSearch" Grid.Column="1" Text="Search files..." FontSize="14" Foreground="{DynamicResource SecondaryTextBrush}" Background="Transparent" BorderThickness="0" FontWeight="SemiBold" VerticalAlignment="Center" FontFamily="Segoe UI" Padding="0" Margin="0" />
+                    </Grid>
                 </Border>
                 
                 <Button Name="btnProfile" Grid.Column="2" Style="{StaticResource SpatialListItem}" Width="38" Height="38" Margin="12,0,0,0" ToolTip="Sign in with Google (Premium)" VerticalAlignment="Center" Padding="0">
@@ -928,7 +935,32 @@ $script:txtQAAuto = $script:wpfWindow.FindName("txtQAAuto")
 $script:lbFiles = $script:wpfWindow.FindName("lbFiles")
 
 
-$script:txtCurrentDir = $script:wpfWindow.FindName("txtCurrentDir")
+$script:txtSearch = $script:wpfWindow.FindName("txtSearch")
+$script:txtSearch.Add_GotFocus({
+    if ($script:txtSearch.Text -eq "Search files...") {
+        $script:txtSearch.Text = ""
+        $script:txtSearch.Foreground = $script:wpfWindow.FindResource("PrimaryTextBrush")
+    }
+})
+$script:txtSearch.Add_LostFocus({
+    if ([string]::IsNullOrWhiteSpace($script:txtSearch.Text)) {
+        $script:txtSearch.Text = "Search files..."
+        $script:txtSearch.Foreground = $script:wpfWindow.FindResource("SecondaryTextBrush")
+    }
+})
+$script:txtSearch.Add_TextChanged({
+    $query = $script:txtSearch.Text.ToLower()
+    if ($query -eq "search files...") { $query = "" }
+    foreach ($item in $script:lbFiles.Items) {
+        $name = $item.Content.Name.ToLower()
+        if ([string]::IsNullOrWhiteSpace($query) -or $name.Contains($query)) {
+            $item.Visibility = 'Visible'
+        } else {
+            $item.Visibility = 'Collapsed'
+        }
+    }
+})
+
 $script:btnUpDir = $script:wpfWindow.FindName("btnUpDir")
 $script:currentTarget = ""
 $script:adbOutputSub = $null
