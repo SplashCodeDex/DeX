@@ -279,7 +279,7 @@ $actionPull = {
     
     $settingsPanel = $script:wpfWindow.FindName("SettingsPanel")
     if ($settingsPanel -and $settingsPanel.Visibility -eq 'Visible') {
-        # Swap from Settings to File Explorer gracefully without re-animating shared spatial components
+        # Swap from Settings (675px) to File Explorer (contracted + 754px) with smooth animation
         $settingsPanel.Visibility = 'Collapsed'
         $settingsPanel.Opacity = 0
         $script:wpfWindow.FindName("settingsTrans").X = 150
@@ -288,9 +288,9 @@ $actionPull = {
         if ([double]::IsNaN($mainBorder.Width)) { $mainBorder.Width = $mainBorder.ActualWidth }
         if ([double]::IsNaN($mainBorder.Height)) { $mainBorder.Height = $mainBorder.ActualHeight }
         
-        $sb = $script:wpfWindow.Resources["SwapToMenu"].Clone()
+        $sb = $script:wpfWindow.Resources["ExpandMenu"].Clone()
+        $sb.Children[0].By = $null
         $sb.Children[0].To = $script:contractedWidth + 754
-        $sb.Children[1].To = $script:contractedHeight + 195
         $sb.Begin($script:wpfWindow)
         
         $script:wpfWindow.Dispatcher.Invoke([Action]{ Load-Directory "/sdcard/" })
@@ -298,8 +298,6 @@ $actionPull = {
     }
     
     $mainBorder = $script:wpfWindow.FindName("mainBorder")
-    if (-not $script:contractedWidth) { $script:contractedWidth = $mainBorder.ActualWidth }
-    if (-not $script:contractedHeight) { $script:contractedHeight = $mainBorder.ActualHeight }
     if ([double]::IsNaN($mainBorder.Width)) { $mainBorder.Width = $mainBorder.ActualWidth }
     if ([double]::IsNaN($mainBorder.Height)) { $mainBorder.Height = $mainBorder.ActualHeight }
     
@@ -335,7 +333,7 @@ $actionSettings = {
     
     # If file explorer is visible, contract it first then expand settings
     if ($fileExplorer.Visibility -eq 'Visible') {
-        # Swap from File Explorer to Settings gracefully without re-animating shared spatial components
+        # Swap from File Explorer to Settings (675px) with smooth animation
         $fileExplorer.Visibility = 'Collapsed'
         $fileExplorer.Opacity = 0
         $script:wpfWindow.FindName("fileTrans").X = 150
@@ -344,22 +342,19 @@ $actionSettings = {
         if ([double]::IsNaN($mainBorder.Width)) { $mainBorder.Width = $mainBorder.ActualWidth }
         if ([double]::IsNaN($mainBorder.Height)) { $mainBorder.Height = $mainBorder.ActualHeight }
         
-        $sb = $script:wpfWindow.Resources["SwapToSettings"].Clone()
+        $sb = $script:wpfWindow.Resources["ExpandSettings"].Clone()
+        $sb.Children[0].By = $null
         $sb.Children[0].To = 675
-        $sb.Children[1].To = $script:contractedHeight + 195
         $sb.Begin($script:wpfWindow)
     } else {
         $mainBorder = $script:wpfWindow.FindName("mainBorder")
         if (-not $script:contractedWidth) { $script:contractedWidth = $mainBorder.ActualWidth }
-        if (-not $script:contractedHeight) { $script:contractedHeight = $mainBorder.ActualHeight }
         if ([double]::IsNaN($mainBorder.Width)) { $mainBorder.Width = $mainBorder.ActualWidth }
         if ([double]::IsNaN($mainBorder.Height)) { $mainBorder.Height = $mainBorder.ActualHeight }
         
         $sb = $script:wpfWindow.Resources["ExpandSettings"].Clone()
         $sb.Children[0].By = $null
         $sb.Children[0].To = 675
-        $sb.Children[1].By = $null
-        $sb.Children[1].To = $script:contractedHeight + 195
         $sb.Begin($script:wpfWindow)
     }
     
@@ -392,10 +387,15 @@ $actionSettings = {
     }
 }
 
+$btnTopProfile = $script:wpfWindow.FindName("btnProfileTop")
 $btnProfileBottom = $script:wpfWindow.FindName("btnProfileBottom")
+$btnProfileTopSettings = $script:wpfWindow.FindName("btnProfileTopSettings")
 
 # Avatar clicks now open the settings panel instead of the popup
+if ($btnTopProfile) { $btnTopProfile.Add_Click({ Invoke-MenuAction $actionSettings }) }
 if ($btnProfileBottom) { $btnProfileBottom.Add_Click({ Invoke-MenuAction $actionSettings }) }
+if ($btnProfileTopSettings) { $btnProfileTopSettings.Add_Click({ Invoke-MenuAction $actionSettings }) }
+
 # Settings Panel Button Handlers
 # Auto-Connect toggle in settings
 $btnSettingsAutoConnect = $script:wpfWindow.FindName("btnSettingsAutoConnect")
@@ -559,8 +559,6 @@ $script:wpfWindow.Add_KeyDown({
             $sb = $script:wpfWindow.Resources["ContractSettings"].Clone()
             $sb.Children[0].By = $null
             $sb.Children[0].To = if ($script:contractedWidth) { $script:contractedWidth } else { 300 }
-            $sb.Children[1].By = $null
-            $sb.Children[1].To = if ($script:contractedHeight) { $script:contractedHeight } else { 500 }
             $sb.Begin($script:wpfWindow)
             $e.Handled = $true
             return
@@ -642,8 +640,6 @@ $script:wpfWindow.FindName("btnCloseMenu").Add_Click({
         $sb = $script:wpfWindow.Resources["ContractSettings"].Clone()
         $sb.Children[0].By = $null
         $sb.Children[0].To = if ($script:contractedWidth) { $script:contractedWidth } else { 300 }
-        $sb.Children[1].By = $null
-        $sb.Children[1].To = if ($script:contractedHeight) { $script:contractedHeight } else { 500 }
         $sb.Begin($script:wpfWindow)
         return
     }
@@ -653,8 +649,6 @@ $script:wpfWindow.FindName("btnCloseMenu").Add_Click({
         $sb = $script:wpfWindow.Resources["ContractMenu"].Clone()
         $sb.Children[0].By = $null
         $sb.Children[0].To = if ($script:contractedWidth) { $script:contractedWidth } else { 300 }
-        $sb.Children[1].By = $null
-        $sb.Children[1].To = if ($script:contractedHeight) { $script:contractedHeight } else { 500 }
         $sb.Begin($script:wpfWindow)
         return
     }
