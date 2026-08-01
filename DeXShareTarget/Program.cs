@@ -12,7 +12,7 @@ using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 using Windows.ApplicationModel.DataTransfer.ShareTarget;
 
-namespace ConnectPhoneShareTarget
+namespace DeXShareTarget
 {
     class Program
     {

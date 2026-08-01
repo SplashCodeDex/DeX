@@ -20,7 +20,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-namespace ConnectPhoneShareTarget
+namespace DeXShareTarget
 {
     public class RegisterDto
     {
@@ -267,7 +267,7 @@ namespace ConnectPhoneShareTarget
                     var xmlDoc = new XmlDocument();
                     xmlDoc.LoadXml(toastXmlString);
                     var toastNode = new ToastNotification(xmlDoc);
-                    ToastNotificationManager.CreateToastNotifier("ConnectPhoneADB").Show(toastNode);
+                    ToastNotificationManager.CreateToastNotifier("DeX").Show(toastNode);
                 }
                 catch { }
 

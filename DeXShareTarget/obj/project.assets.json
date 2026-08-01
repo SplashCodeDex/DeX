@@ -294,11 +294,11 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "W:\\CodeDeX\\Connect-Phone-ADB\\ConnectPhoneShareTarget\\ConnectPhoneShareTarget.csproj",
-      "projectName": "ConnectPhoneShareTarget",
-      "projectPath": "W:\\CodeDeX\\Connect-Phone-ADB\\ConnectPhoneShareTarget\\ConnectPhoneShareTarget.csproj",
+      "projectUniqueName": "W:\\CodeDeX\\Connect-Phone-ADB\\DeXShareTarget\\DeXShareTarget.csproj",
+      "projectName": "DeXShareTarget",
+      "projectPath": "W:\\CodeDeX\\Connect-Phone-ADB\\DeXShareTarget\\DeXShareTarget.csproj",
       "packagesPath": "C:\\Users\\NicoDex\\.nuget\\packages\\",
-      "outputPath": "W:\\CodeDeX\\Connect-Phone-ADB\\ConnectPhoneShareTarget\\obj\\",
+      "outputPath": "W:\\CodeDeX\\Connect-Phone-ADB\\DeXShareTarget\\obj\\",
       "projectStyle": "PackageReference",
       "configFilePaths": [
         "C:\\Users\\NicoDex\\AppData\\Roaming\\NuGet\\NuGet.Config"
