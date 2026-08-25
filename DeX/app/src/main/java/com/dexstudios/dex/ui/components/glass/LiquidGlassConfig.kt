@@ -104,7 +104,7 @@ object LiquidGlassPresets {
             return MasterSpec.copy(
                 shadowRadius = 4.dp,
                 surfaceTint = MaterialTheme.colorScheme.surfaceVariant,
-                surfaceTintAlpha = if (isDark) LiquidGlassTokens.DarkTintAlpha else 0.75f
+                surfaceTintAlpha = if (isDark) LiquidGlassTokens.DarkTintAlpha else 0.35f
             )
         }
 
@@ -117,7 +117,7 @@ object LiquidGlassPresets {
             return MasterSpec.copy(
                 shadowRadius = 4.dp,
                 surfaceTint = MaterialTheme.colorScheme.surfaceVariant,
-                surfaceTintAlpha = if (isDark) LiquidGlassTokens.DarkTintAlpha else 0.75f
+                surfaceTintAlpha = if (isDark) LiquidGlassTokens.DarkTintAlpha else 0.35f
             )
         }
 
