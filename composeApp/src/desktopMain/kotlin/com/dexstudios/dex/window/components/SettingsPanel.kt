@@ -95,7 +95,6 @@ import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.koinInject
 import java.awt.Desktop
 import java.io.File
-import java.net.URI
 import javax.swing.JFileChooser
 
 /**
@@ -122,8 +121,7 @@ private val downloadDirActionStyle = DeXButtonDefaults.compact.copy(
  *   5. Interaction (Wiggle-to-Open Menu switch + read-only shortcut reference card)
  *   6. Storage (Download Location folder chooser — persisted via DeviceConfig.downloadDir;
  *      the modal-dialog guard is raised during pick)
- *   7. About & Maintenance (version from AppBuildConfig, GitHub link, Reset Identity & Trust
- *      behind a confirmation dialog)
+ *   7. Maintenance (Reset Identity & Trust behind a confirmation dialog)
  */
 @Composable
 fun SettingsPanel(
@@ -171,7 +169,6 @@ fun SettingsPanel(
                 .fillMaxWidth()
                 .padding(bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Box(
                 modifier = Modifier
@@ -194,34 +191,6 @@ fun SettingsPanel(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
-            }
-
-            DeXButton(
-                onClick = {
-                    try {
-                        Desktop.getDesktop().browse(URI(com.dexstudios.dex.AppBuildConfig.REPO_URL))
-                    } catch (_: Exception) {}
-                },
-                style = DeXButtonDefaults.dense.copy(
-                    shape = RoundedCornerShape(18.dp),
-                    horizontalPadding = 14.dp,
-                    verticalPadding = 8.dp,
-                    shadow = DeXButtonShadow.None,
-                ),
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            ) {
-                Icon(
-                    painter = painterResource(Res.drawable.ic_fluent_info),
-                    contentDescription = "About",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(end = 6.dp).size(16.dp),
-                )
-                Text(
-                    text = "DeX v${com.dexstudios.dex.AppBuildConfig.VERSION_NAME}",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
 
