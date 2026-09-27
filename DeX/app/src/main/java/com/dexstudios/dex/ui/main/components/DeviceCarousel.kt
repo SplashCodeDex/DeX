@@ -55,6 +55,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dexstudios.dex.core.designsystem.assets.LottiePaths
+import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
+import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.core.designsystem.components.lottie.DeXLottie
 import com.dexstudios.dex.core.designsystem.components.lottie.DevicesMorphAnimation
 import com.dexstudios.dex.core.designsystem.components.lottie.rememberDeXLottieComposition
@@ -63,8 +65,6 @@ import com.dexstudios.dex.network.AuthState
 import com.dexstudios.dex.network.DiscoveredDevice
 import com.dexstudios.dex.network.DownloadState
 import com.dexstudios.dex.network.UploadState
-import com.dexstudios.dex.ui.components.bubbleFluidity
-import com.dexstudios.dex.ui.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.flow.distinctUntilChanged

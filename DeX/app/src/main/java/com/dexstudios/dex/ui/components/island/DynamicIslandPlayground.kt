@@ -62,11 +62,12 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassShadowProperties
+import com.dexstudios.dex.core.designsystem.components.island.*
 import com.dexstudios.dex.ui.components.DynamicDismissButton
 import com.dexstudios.dex.ui.components.DynamicDismissButtonDefaults
 import com.dexstudios.dex.ui.components.DynamicDismissButtonSize
-import com.dexstudios.dex.ui.components.bubbleFluidity
-import com.dexstudios.dex.ui.components.glass.LiquidGlassShadowProperties
 import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.launch

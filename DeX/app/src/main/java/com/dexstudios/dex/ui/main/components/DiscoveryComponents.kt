@@ -25,10 +25,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dexstudios.dex.R
+import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
+import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.ui.components.DeXButton
 import com.dexstudios.dex.ui.components.DeXGlareCard
-import com.dexstudios.dex.ui.components.bubbleFluidity
-import com.dexstudios.dex.ui.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.ui.icons.MaterialSymbols
 
 @OptIn(ExperimentalAnimationApi::class)

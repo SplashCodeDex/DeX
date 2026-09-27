@@ -39,14 +39,15 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Size
 import com.dexstudios.dex.R
+import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
+import com.dexstudios.dex.core.designsystem.components.glass.LocalBackdrop
+import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.core.designsystem.theme.PopInEase
 import com.dexstudios.dex.core.designsystem.theme.SpatialPhysics
 import com.dexstudios.dex.network.AuthState
 import com.dexstudios.dex.network.DiscoveredDevice
 import com.dexstudios.dex.network.WallpaperState
-import com.dexstudios.dex.ui.components.glass.LiquidGlassPresets
-import com.dexstudios.dex.ui.components.glass.LocalBackdrop
-import com.dexstudios.dex.ui.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.kyant.backdrop.drawBackdrop
 

@@ -132,6 +132,7 @@ data class DeXButtonStyle(
     val fluidity: DynamicFluidityConfig = DynamicFluidityConfig.Default,
     val spotlight: SpotlightConfig = SpotlightConfig.Default,
     val spotlightEnabled: Boolean = true,
+    val glareEnabled: Boolean = true,
     val fillWidth: Boolean = false,
     val fillSurface: Boolean = false,
     val contentGap: Dp = 8.dp,
@@ -211,6 +212,23 @@ object DeXButtonDefaults {
 
     /** Elevated floating toolbar button, used where a control must clear its neighbours. */
     val floating = pill.copy(shadow = DeXButtonShadow.Floating, minWidth = 40.dp, minHeight = 40.dp)
+
+    /**
+     * Flat text button: a bare label with no fill, no cast shadow and no rim. A surface treatment
+     * on a word you can tap reads as a button-shaped hole, so every material layer is off and only
+     * the press deformation survives. This is what Android's text buttons delegate to.
+     */
+    val text = DeXButtonStyle(
+        shape = CircleShape,
+        minWidth = 0.dp,
+        minHeight = 40.dp,
+        horizontalPadding = 16.dp,
+        verticalPadding = 0.dp,
+        shadow = DeXButtonShadow.None,
+        spotlightEnabled = false,
+        glareEnabled = false,
+        contentGap = 8.dp,
+    )
 }
 
 /**
@@ -333,9 +351,9 @@ fun DeXButton(
                 )
                 .shinyGlare(
                     shape = style.shape,
-                    // Always on: the rim is part of the surface's material, so it is never gated
-                    // on hover. It carries only the press flare, matching the beam's trigger.
-                    intensity = DefaultGlareIntensity * (1f + 0.60f * pressProgress),
+                    // Always on where a surface exists: the rim is part of the material, so it is
+                    // never gated on hover. It carries only the press flare, matching the beam.
+                    intensity = if (style.glareEnabled) DefaultGlareIntensity * (1f + 0.60f * pressProgress) else 0f,
                 )
                 .hoverable(interactionSource = interactionSource, enabled = enabled)
                 .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)

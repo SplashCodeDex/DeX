@@ -58,11 +58,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dexstudios.dex.core.designsystem.components.FluidSegmentedPicker
-import com.dexstudios.dex.core.designsystem.components.FluidSwitch
 import com.dexstudios.dex.core.designsystem.components.SegmentOption
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonShadow
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidToggle
 import com.dexstudios.dex.core.designsystem.components.glass.shinyGlare
 import com.dexstudios.dex.core.designsystem.components.spotlight.SpotlightConfig
 import com.dexstudios.dex.core.designsystem.generated.resources.Res
@@ -988,7 +988,6 @@ private fun SettingsToggleItem(
     modifier: Modifier = Modifier,
     icon: Painter? = null,
     iconContent: (@Composable (tint: Color) -> Unit)? = null,
-    activeTrackColor: Color = com.dexstudios.dex.core.designsystem.components.SwitchActiveGreen,
     enabled: Boolean = true,
 ) {
     val finalIconContent: @Composable (tint: Color) -> Unit = iconContent ?: { tint ->
@@ -1008,11 +1007,10 @@ private fun SettingsToggleItem(
         onClick = { if (enabled) onCheckedChange(!checked) },
         iconContent = finalIconContent,
         trailing = {
-            FluidSwitch(
+            LiquidToggle(
                 checked = checked,
                 onCheckedChange = if (enabled) onCheckedChange else null,
                 enabled = enabled,
-                activeTrackColor = activeTrackColor,
             )
         },
     )

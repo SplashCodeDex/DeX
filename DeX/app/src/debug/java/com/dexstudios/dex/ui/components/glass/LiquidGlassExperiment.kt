@@ -12,8 +12,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dexstudios.dex.core.designsystem.components.glass.*
+import com.dexstudios.dex.core.designsystem.theme.DeXTheme
 import com.dexstudios.dex.ui.icons.MaterialSymbols
-import com.dexstudios.dex.ui.theme.DeXTheme
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
@@ -26,7 +27,7 @@ fun LiquidGlassRefractionExperiment(
     surfaceTintAlpha: Float = 0.15f,
     highlighterHeight: Float = 78f,
     navbarHeight: Float = 72f,
-    iconsOnTop: Boolean = false
+    iconsOnTop: Boolean = false,
 ) {
     val localNavBackdrop = rememberLayerBackdrop()
 
@@ -35,26 +36,26 @@ fun LiquidGlassRefractionExperiment(
             .fillMaxWidth()
             .height(250.dp)
             .background(Color(0xFF080808)),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         // Background Scene
         Box(
             modifier = Modifier
                 .size(400.dp, 40.dp)
-                .background(Color.Red.copy(alpha = 0.1f))
+                .background(Color.Red.copy(alpha = 0.1f)),
         )
 
         Box(
             modifier = Modifier
                 .requiredSize(320.dp, 170.dp),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             // 1. The Captured Layer
             Box(
                 modifier = Modifier
                     .size(320.dp, 72.dp)
                     .let { if (!iconsOnTop) it.layerBackdrop(localNavBackdrop) else it },
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 // Navbar Board
                 Box(modifier = if (iconsOnTop) Modifier.fillMaxSize().layerBackdrop(localNavBackdrop) else Modifier.fillMaxSize()) {
@@ -62,7 +63,7 @@ fun LiquidGlassRefractionExperiment(
                         backdrop = rememberLayerBackdrop(),
                         modifier = Modifier.fillMaxSize(),
                         shape = CircleShape,
-                        config = LiquidGlassPresets.NavBar.copy(surfaceTintAlpha = 0.25f)
+                        config = LiquidGlassPresets.NavBar.copy(surfaceTintAlpha = 0.25f),
                     ) {}
                 }
 
@@ -71,7 +72,7 @@ fun LiquidGlassRefractionExperiment(
                     Row(
                         modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         repeat(4) { index ->
                             NavBarIconExperiment(index == 3)
@@ -89,7 +90,7 @@ fun LiquidGlassRefractionExperiment(
                 chromaticAberration = chromaticAberration,
                 surfaceTintAlpha = surfaceTintAlpha,
                 depthEffect = true,
-                glareFactor = 40f
+                glareFactor = 40f,
             )
 
             LiquidGlassPanel(
@@ -98,7 +99,7 @@ fun LiquidGlassRefractionExperiment(
                     .offset(x = 105.dp)
                     .size(105.dp, highlighterHeight.dp),
                 shape = CircleShape,
-                config = config
+                config = config,
             ) {}
 
             // 3. Icons (if on top)
@@ -106,7 +107,7 @@ fun LiquidGlassRefractionExperiment(
                 Row(
                     modifier = Modifier.size(320.dp, 72.dp).padding(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     repeat(4) { index ->
                         NavBarIconExperiment(index == 3)
@@ -124,12 +125,12 @@ fun NavBarIconExperiment(isSelected: Boolean) {
             imageVector = MaterialSymbols.AccountCircle,
             contentDescription = null,
             tint = if (isSelected) Color(0xFF00BFFF) else Color.White.copy(alpha = 0.6f),
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier.size(24.dp),
         )
         Text(
             text = "Profile",
             color = if (isSelected) Color(0xFF00BFFF) else Color.White.copy(alpha = 0.6f),
-            fontSize = 12.sp
+            fontSize = 12.sp,
         )
     }
 }
@@ -143,7 +144,7 @@ fun Preview_IconsOnTop() {
             LiquidGlassRefractionExperiment(
                 lensAmount = 80f,
                 restRefraction = 1.2f,
-                iconsOnTop = true
+                iconsOnTop = true,
             )
         }
     }
@@ -162,7 +163,7 @@ fun Preview_ReferenceMatch() {
                 surfaceTintAlpha = 0.4f,
                 highlighterHeight = 92f,
                 chromaticAberration = true,
-                iconsOnTop = false
+                iconsOnTop = false,
             )
         }
     }

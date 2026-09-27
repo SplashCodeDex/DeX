@@ -73,11 +73,15 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.video.VideoFrameDecoder
 import coil3.video.videoFrameMillis
+import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
+import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
+import com.dexstudios.dex.core.designsystem.theme.AddFolderColor
+import com.dexstudios.dex.core.designsystem.theme.FileCategory
+import com.dexstudios.dex.core.designsystem.theme.fileCategoryColor
+import com.dexstudios.dex.core.designsystem.theme.fileTypeColor
 import com.dexstudios.dex.network.checkHasMediaPermission
 import com.dexstudios.dex.network.getMediaPermissions
 import com.dexstudios.dex.ui.components.LiquidGlassButton
-import com.dexstudios.dex.ui.components.bubbleFluidity
-import com.dexstudios.dex.ui.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.dexstudios.dex.ui.util.Formatters
 import com.kyant.backdrop.Backdrop
@@ -607,16 +611,7 @@ private fun FileDocumentCard(item: RecentFileItem, isSelected: Boolean, onToggle
     }
 
     val ext = item.extension
-    val badgeBgColor = when (ext) {
-        "PDF" -> Color(0xFFE53935)
-        "ZIP", "RAR", "7Z", "TAR", "GZ" -> Color(0xFFFB8C00)
-        "DOC", "DOCX", "TXT", "MD", "RTF" -> Color(0xFF1E88E5)
-        "XLS", "XLSX", "CSV" -> Color(0xFF43A047)
-        "PPT", "PPTX", "KEY" -> Color(0xFFF4511E)
-        "APK", "AAB" -> Color(0xFF00897B)
-        "KT", "JAVA", "PY", "JS", "TS", "JSON", "XML", "HTML", "CSS", "CPP", "C", "SH" -> Color(0xFF5E35B1)
-        else -> MaterialTheme.colorScheme.primary
-    }
+    val badgeBgColor = fileTypeColor(ext)
 
     Row(
         modifier = modifier

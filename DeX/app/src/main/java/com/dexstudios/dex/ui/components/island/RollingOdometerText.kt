@@ -20,6 +20,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
+import com.dexstudios.dex.core.designsystem.components.island.DynamicMotionConfig
 
 /**
  * Direction-aware analog rolling odometer text that rolls digits vertically
@@ -42,7 +43,7 @@ fun RollingOdometerText(
 ) {
     Box(
         modifier = modifier.clipToBounds(),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         AnimatedContent(
             targetState = count,
@@ -58,7 +59,7 @@ fun RollingOdometerText(
                 (slideInVertically(animationSpec = enterSpec, initialOffsetY = enterOffsetY) + fadeIn(tween(90)))
                     .togetherWith(slideOutVertically(animationSpec = exitSpec, targetOffsetY = exitOffsetY) + fadeOut(tween(70)))
             },
-            label = "odometerRoll"
+            label = "odometerRoll",
         ) { targetCount ->
             Text(
                 text = if (targetCount > maxCount) "$maxCount+" else targetCount.toString(),

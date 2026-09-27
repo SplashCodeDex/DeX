@@ -15,6 +15,10 @@ import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_articl
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_folder
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_inventory
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_photo
+import com.dexstudios.dex.core.designsystem.theme.AddFolderColor
+import com.dexstudios.dex.core.designsystem.theme.FileCategory
+import com.dexstudios.dex.core.designsystem.theme.fileCategoryColor
+import com.dexstudios.dex.core.designsystem.theme.fileTypeColor
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import java.awt.Desktop
@@ -122,27 +126,10 @@ internal fun getFileIcon(item: ExplorerFileItem): Painter {
 }
 
 internal fun getFileIconColor(item: ExplorerFileItem): Color {
-    if (item.isAddFolderButton) return Color(0xFF10B981) // Emerald
-    if (item.isDirectory) return Color(0xFFFBBF24) // Amber Folder
+    if (item.isAddFolderButton) return AddFolderColor
+    if (item.isDirectory) return fileCategoryColor(FileCategory.Folder)
     val ext = item.name.substringAfterLast('.', "").lowercase()
-    return when (ext) {
-        "jpg", "jpeg", "png", "webp", "gif" -> Color(0xFF60A5FA)
-
-        // Blue
-        "mp4", "mkv", "avi", "mov" -> Color(0xFFF472B6)
-
-        // Pink
-        "mp3", "wav", "flac", "m4a" -> Color(0xFFA78BFA)
-
-        // Purple
-        "pdf", "doc", "docx", "txt" -> Color(0xFF34D399)
-
-        // Emerald
-        "zip", "rar", "7z", "tar", "gz" -> Color(0xFFF59E0B)
-
-        // Amber
-        else -> Color(0xFF9CA3AF) // Gray
-    }
+    return fileTypeColor(ext)
 }
 
 internal fun handleItemDoubleClick(item: ExplorerFileItem, onDrillDown: (String) -> Unit) {

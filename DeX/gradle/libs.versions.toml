@@ -11,8 +11,6 @@ androidxTestEspresso = "3.7.0"
 coroutines = "1.11.0"
 junit = "4.13.2"
 kotlin = "2.4.10"
-nav3Core = "1.1.5"
-lifecycleViewmodelNav3 = "2.11.0"
 
 ktor = "3.5.2"
 serializationJson = "1.11.0"
@@ -23,15 +21,15 @@ jmdns = "3.6.3"
 appfunctions = "1.0.0-alpha10"
 ksp = "2.3.10"
 # CMP Multiplatform
-compose-multiplatform = "1.11.1"
+compose-multiplatform = "1.12.0"
 compose-material3 = "1.11.0-alpha07"
 androidx-navigation-compose = "2.9.2"
-composeNativeTray = "2.1.0"
+composeNativeTray = "2.1.6"
 
 workManager = "2.11.2"
 koin-bom = "4.2.2"
 mockk = "1.14.11"
-backdrop = "2.0.0"
+backdrop = "2.0.1"
 datastore = "1.2.1"
 timber = "5.0.1"
 okhttp = "5.5.0"
@@ -42,7 +40,7 @@ coil = "3.5.0"
 playServicesAuth = "21.6.0"
 profileinstaller = "1.4.1"
 kermit = "2.1.0"
-compottie = "2.2.4"
+compottie = "2.3.1"
 
 # Formatting/linting. Mirrors the root (desktop) catalog on purpose: `core:*` sources are
 # compiled by both builds, so the two catalogs must agree on version and alias names — a rule
@@ -130,9 +128,6 @@ json-org = { module = "org.json:json", version.ref = "orgjson" }
 androidx-appfunctions = { module = "androidx.appfunctions:appfunctions", version.ref = "appfunctions" }
 androidx-appfunctions-compiler = { module = "androidx.appfunctions:appfunctions-compiler", version.ref = "appfunctions" }
 androidx-navigation-compose = { module = "org.jetbrains.androidx.navigation:navigation-compose", version.ref = "androidx-navigation-compose" }
-androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "nav3Core" }
-androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "nav3Core" }
-androidx-lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycleViewmodelNav3" }
 androidx-lifecycle-viewmodel-compose-multiplatform = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "androidxLifecycle" }
 
 

@@ -1,4 +1,4 @@
-package com.dexstudios.dex.ui.components.glass
+package com.dexstudios.dex.core.designsystem.components.glass
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -27,10 +27,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.dexstudios.dex.ui.components.bubbleFluidity
-import com.dexstudios.dex.ui.components.island.DynamicContentBlurConfig
-import com.dexstudios.dex.ui.components.island.DynamicFluidityConfig
-import com.dexstudios.dex.ui.components.island.transientContentBlur
+import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
+import com.dexstudios.dex.core.designsystem.components.island.DynamicContentBlurConfig
+import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
+import com.dexstudios.dex.core.designsystem.components.island.transientContentBlur
+import com.dexstudios.dex.core.designsystem.components.spotlight.spotlight
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -100,7 +101,7 @@ fun LiquidGlassIconButton(
         elasticity,
         scalePressSpeed,
         scalePressDamping,
-        scaleSettleSpeed
+        scaleSettleSpeed,
     ) {
         DynamicFluidityConfig(
             enabled = enableBubbleFluidity,
@@ -109,14 +110,14 @@ fun LiquidGlassIconButton(
             elasticity = elasticity,
             scalePressSpeed = scalePressSpeed,
             scalePressDamping = scalePressDamping,
-            scaleSettleSpeed = scaleSettleSpeed
+            scaleSettleSpeed = scaleSettleSpeed,
         )
     }
 
     val fluidityModifier = if (resolvedFluidity.enabled) {
         Modifier.bubbleFluidity(
             config = resolvedFluidity,
-            onPressedChanged = { isFluidityPressed = it }
+            onPressedChanged = { isFluidityPressed = it },
         )
     } else {
         Modifier
@@ -131,15 +132,15 @@ fun LiquidGlassIconButton(
                 shape = { config.shape },
                 effects = {
                     if (config.vibrancyEnabled) vibrancy()
-                    blur((config.blurRadius * (1f - (0.5f * pressProgress))).toPx())
+                    blur(config.blurRadiusPx(pressProgress, this))
                     if (config.lensHeight > 0.dp && config.lensAmount > 0.dp) {
                         // Touch compression increases lens refraction depth by ~1.15x resting depth
-                        val refraction = config.restRefraction * (1f + 0.15f * pressProgress)
+                        val refraction = config.refractionScale(pressProgress)
                         lens(
                             refractionHeight = (config.lensHeight * refraction).toPx(),
                             refractionAmount = (config.lensAmount * refraction).toPx(),
                             depthEffect = config.depthEffect,
-                            chromaticAberration = config.chromaticAberration
+                            chromaticAberration = config.chromaticAberration,
                         )
                     }
                 },
@@ -150,7 +151,7 @@ fun LiquidGlassIconButton(
                     if (config.surfaceTint.isSpecified && config.surfaceTintAlpha > 0f) {
                         drawRect(config.surfaceTint.copy(alpha = config.surfaceTintAlpha))
                     }
-                }
+                },
             )
     } else {
         Modifier
@@ -164,11 +165,15 @@ fun LiquidGlassIconButton(
     Box(
         modifier = modifier
             .then(glassModifier)
+            // The beam sits between the glass surface and the click target, so it lands on the
+            // refraction without altering it: the tint, blur, lens and drop shadow are all still
+            // owned by `config` and its shared tokens, and the beam only adds light on top.
+            .spotlight(shape = config.shape, pressProgress = pressProgress)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
                 indication = indication,
-                onClick = onClick
+                onClick = onClick,
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -177,11 +182,10 @@ fun LiquidGlassIconButton(
                 .matchParentSize()
                 .transientContentBlur(
                     trigger = contentBlurTrigger ?: effectivelyPressed,
-                    config = contentBlur
+                    config = contentBlur,
                 ),
             contentAlignment = Alignment.Center,
-            content = content
+            content = content,
         )
     }
 }
-

@@ -34,9 +34,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import com.dexstudios.dex.ui.components.glass.LiquidGlassPresets
-import com.dexstudios.dex.ui.components.island.DynamicDimensions
-import com.dexstudios.dex.ui.components.island.DynamicPillButton
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
+import com.dexstudios.dex.core.designsystem.components.island.DynamicDimensions
+import com.dexstudios.dex.core.designsystem.components.island.DynamicPillButton
 import com.dexstudios.dex.ui.history.HistoryState
 import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.kyant.backdrop.Backdrop
@@ -51,10 +51,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * multi-tier liquid-glass shadows, and transient optical content blur via [DynamicPillButton].
  */
 @Composable
-fun SheetSearchIsland(
-    modifier: Modifier = Modifier,
-    backdrop: Backdrop? = null,
-) {
+fun SheetSearchIsland(modifier: Modifier = Modifier, backdrop: Backdrop? = null) {
     val isSearchExpanded = HistoryState.isSearchExpanded
     val density = LocalDensity.current
     val containerSize = LocalWindowInfo.current.containerSize
@@ -79,7 +76,7 @@ fun SheetSearchIsland(
     Box(
         modifier = modifier
             .zIndex(if (isSearchExpanded) 20f else 5f),
-        contentAlignment = Alignment.TopEnd
+        contentAlignment = Alignment.TopEnd,
     ) {
         DynamicPillButton(
             isExpanded = isSearchExpanded,
@@ -98,7 +95,7 @@ fun SheetSearchIsland(
                     imageVector = MaterialSymbols.Search,
                     contentDescription = "Search history",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(32.dp),
                 )
             },
             expandedContent = { collapse ->
@@ -106,20 +103,20 @@ fun SheetSearchIsland(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(CircleShape)
                             .clickable(onClick = collapse),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = MaterialSymbols.Search,
                             contentDescription = "Collapse search",
                             tint = contentColor,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
@@ -133,7 +130,7 @@ fun SheetSearchIsland(
                         textStyle = TextStyle(
                             color = contentColor,
                             fontSize = 18.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
                         ),
                         cursorBrush = SolidColor(contentColor),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -143,30 +140,30 @@ fun SheetSearchIsland(
                                 Text(
                                     "Search history...",
                                     color = contentColor.copy(alpha = 0.35f),
-                                    fontSize = 18.sp
+                                    fontSize = 18.sp,
                                 )
                             }
                             innerTextField()
-                        }
+                        },
                     )
                     if (HistoryState.searchQuery.isNotEmpty()) {
                         Box(
                             modifier = Modifier.size(44.dp),
-                            contentAlignment = Alignment.Center
+                            contentAlignment = Alignment.Center,
                         ) {
                             DynamicDismissButton(
                                 onClick = { HistoryState.searchQuery = "" },
                                 size = DynamicDismissButtonSize.Medium,
                                 colors = DynamicDismissButtonDefaults.colors(
                                     containerColor = contentColor.copy(alpha = 0.08f),
-                                    contentColor = contentColor.copy(alpha = 0.60f)
+                                    contentColor = contentColor.copy(alpha = 0.60f),
                                 ),
-                                contentDescription = "Clear search"
+                                contentDescription = "Clear search",
                             )
                         }
                     }
                 }
-            }
+            },
         )
     }
 }

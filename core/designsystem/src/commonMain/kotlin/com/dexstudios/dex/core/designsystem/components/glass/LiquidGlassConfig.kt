@@ -1,4 +1,4 @@
-package com.dexstudios.dex.ui.components.glass
+package com.dexstudios.dex.core.designsystem.components.glass
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CircleShape
@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -35,8 +36,30 @@ object LiquidGlassTokens {
 
     val SurfaceTint = Color.Black
     val DarkTintAlpha = 0.23f
+
+    /**
+     * Light-theme counterpart to [DarkTintAlpha], and the single knob that tunes tint strength
+     * across every glass surface in both apps.
+     *
+     * It was previously a magic number written into each preset (0.35, 0.45, 0.5, 0.75), which
+     * is why the history and profile buttons drifted apart despite being neighbours. Every preset
+     * now reads this one value, so changing it re-tints the whole system at once.
+     *
+     * The starting point is the History button's former value.
+     */
+    val LightTintAlpha = 0.35f
     val ChromaticAberration = false
     val DepthEffect = true
+
+    /**
+     * Drop shadow offset for the toggle thumb, `4.dp / 6`.
+     *
+     * The library's `Shadow` default offsets vertically by `radius / 6` so a shadow reads as
+     * ambient occlusion rather than a hard drop. `LiquidGlassConfig` carries the thumb's
+     * radius as a token, and stating the offset separately would let the two drift apart, so
+     * the ratio is captured here instead of the resolved value.
+     */
+    val ToggleThumbShadowOffset = 0.67.dp
 
     val InnerShadowRadius = 6.dp
     val InnerShadowOffset = DpOffset(x = 2.dp, y = 23.dp)
@@ -109,9 +132,11 @@ data class LiquidGlassShadowProperties(
             Shadow(
                 radius = radius,
                 color = color.copy(alpha = alpha),
-                offset = offset
+                offset = offset,
             )
-        } else null
+        } else {
+            null
+        }
 
     /** Resolved Backdrop inner shadow, or null if disabled. */
     val innerShadow: InnerShadow?
@@ -120,9 +145,11 @@ data class LiquidGlassShadowProperties(
                 radius = innerRadius,
                 offset = innerOffset,
                 color = innerColor,
-                alpha = innerAlpha
+                alpha = innerAlpha,
             )
-        } else null
+        } else {
+            null
+        }
 
     companion object {
         /** Unexpanded (resting/collapsed) shadow variant. CodeDeX tuned elevation with volumetric glass bezel. */
@@ -185,6 +212,10 @@ data class LiquidGlassConfig(
     val restRefraction: Float = LiquidGlassTokens.RestRefraction,
     val surfaceTint: Color = LiquidGlassTokens.SurfaceTint,
     val surfaceTintAlpha: Float = LiquidGlassTokens.DarkTintAlpha,
+    val pressBlurRelief: Float = 0.5f,
+    val pressRefractionBoost: Float = 0.15f,
+    val pressLensHeight: Dp = 0.dp,
+    val pressLensAmount: Dp = 0.dp,
     val glareFalloff: Float = LiquidGlassTokens.GlareFalloff,
     val glareFactor: Float = LiquidGlassTokens.GlareFactor * 100f,
     val glareRestAlpha: Float = LiquidGlassTokens.GlareRestAlpha,
@@ -199,6 +230,33 @@ data class LiquidGlassConfig(
     val innerShadowAlpha: Float = LiquidGlassTokens.InnerShadowAlpha,
     val shadowProperties: LiquidGlassShadowProperties? = null,
 ) {
+    /**
+     * Blur radius in pixels at press compression [progress] (0f rest, 1f fully pressed).
+     *
+     * Pressing a real glass control sheds blur: the finger displaces the surface and the
+     * light behind it resolves. [pressBlurRelief] is the fraction of the resting blur given
+     * back at full press.
+     */
+    fun blurRadiusPx(progress: Float, density: Density): Float = blurRadius.value * density.density * (1f - pressBlurRelief * progress)
+
+    /**
+     * Lens depth multiplier at press compression [progress].
+     *
+     * Applied on top of the resting lens, deepening it by [pressRefractionBoost] at full
+     * press — compression bends more light the harder the surface is pushed.
+     */
+    fun refractionScale(progress: Float): Float = restRefraction * (1f + pressRefractionBoost * progress)
+
+    /**
+     * The extra lens contributed purely by pressing, in pixels, reaching full strength at
+     * [progress] = 1f. Lets a surface whose lens is dark at rest "open" under the finger
+     * without giving up its resting optics.
+     */
+    fun pressLensHeightPx(progress: Float, density: Density): Float = pressLensHeight.value * density.density * progress
+
+    /** Refraction-amount counterpart to [pressLensHeightPx]. */
+    fun pressLensAmountPx(progress: Float, density: Density): Float = pressLensAmount.value * density.density * progress
+
     val highlight: Highlight
         get() = if (useAmbientHighlight) {
             Highlight.Ambient
@@ -206,9 +264,9 @@ data class LiquidGlassConfig(
             Highlight(
                 style = HighlightStyle.Default(
                     angle = glareAngle,
-                    falloff = glareFalloff
+                    falloff = glareFalloff,
                 ),
-                alpha = glareFactor / 100f
+                alpha = glareFactor / 100f,
             )
         }
 
@@ -228,9 +286,9 @@ data class LiquidGlassConfig(
         return Highlight(
             style = HighlightStyle.Default(
                 angle = glareAngle,
-                falloff = animatedFalloff
+                falloff = animatedFalloff,
             ),
-            alpha = animatedAlpha
+            alpha = animatedAlpha,
         )
     }
 
@@ -240,9 +298,11 @@ data class LiquidGlassConfig(
             Shadow(
                 radius = shadowRadius,
                 color = shadowColor,
-                offset = shadowOffset
+                offset = shadowOffset,
             )
-        } else null
+        } else {
+            null
+        }
 
     /** Resolved inner shadow, delegating to [shadowProperties] when present or fallback fields. */
     val innerShadow: InnerShadow?
@@ -251,9 +311,11 @@ data class LiquidGlassConfig(
                 radius = innerShadowRadius,
                 offset = innerShadowOffset,
                 color = innerShadowColor,
-                alpha = innerShadowAlpha
+                alpha = innerShadowAlpha,
             )
-        } else null
+        } else {
+            null
+        }
 
     /** Returns a copy with updated [LiquidGlassShadowProperties] and synchronized legacy fields. */
     fun withShadowProperties(properties: LiquidGlassShadowProperties): LiquidGlassConfig = copy(
@@ -264,7 +326,7 @@ data class LiquidGlassConfig(
         innerShadowRadius = properties.innerRadius,
         innerShadowOffset = properties.innerOffset,
         innerShadowColor = properties.innerColor,
-        innerShadowAlpha = properties.innerAlpha
+        innerShadowAlpha = properties.innerAlpha,
     )
 }
 
@@ -283,9 +345,7 @@ object LiquidGlassPresets {
      * Internal helper to resolve theme-aware tinting.
      */
     @Composable
-    private fun resolve(config: LiquidGlassConfig): LiquidGlassConfig {
-        return if (isSystemInDarkTheme()) config else config.copy(surfaceTintAlpha = 0f)
-    }
+    private fun resolve(config: LiquidGlassConfig): LiquidGlassConfig = if (isSystemInDarkTheme()) config else config.copy(surfaceTintAlpha = 0f)
 
     /**
      * Crisp glass tuned for top-bar icon buttons.
@@ -296,7 +356,53 @@ object LiquidGlassPresets {
             return MasterSpec.copy(
                 shadowRadius = 4.dp,
                 surfaceTint = MaterialTheme.colorScheme.surfaceVariant,
-                surfaceTintAlpha = if (isDark) LiquidGlassTokens.DarkTintAlpha else 0.35f
+                surfaceTintAlpha = if (isDark) LiquidGlassTokens.DarkTintAlpha else LiquidGlassTokens.LightTintAlpha,
+            )
+        }
+
+    /**
+     * The thumb of [com.dexstudios.dex.core.designsystem.components.glass.LiquidToggle].
+     *
+     * Reads as a solid glass pebble at rest — no lens, no rim — and only comes alive under
+     * the pointer: blur sheds, the lens opens, dispersion kicks in and an ambient rim fades
+     * in. All of that is press-driven rather than ambient because a switch's job is to
+     * acknowledge the finger, and a control that is already fully dressed at rest spends its
+     * only opportunity to respond.
+     */
+    val ToggleThumb: LiquidGlassConfig
+        @Composable get() {
+            val isDark = isSystemInDarkTheme()
+            return MasterSpec.copy(
+                shape = RoundedCornerShape(50),
+                blurRadius = 8.dp,
+                // Full relief, not the icon button's 50%: the toggle's blur is meant to
+                // resolve all the way to clear glass under the finger (8dp -> 0dp).
+                pressBlurRelief = 1f,
+                lensHeight = 0.dp,
+                lensAmount = 0.dp,
+                restRefraction = 0f,
+                chromaticAberration = true,
+                // Deliberate departure from the reference, which omits depthEffect and so
+                // renders a thin shell. True thickens the pebble into a solid glass bead and
+                // gives the edge real volume. Stated explicitly rather than inherited so a
+                // later "cleanup" does not silently re-flatten it.
+                depthEffect = true,
+                pressLensHeight = 5.dp,
+                pressLensAmount = 10.dp,
+                useAmbientHighlight = true,
+                shadowRadius = 4.dp,
+                shadowColor = Color.Black.copy(alpha = 0.05f),
+                shadowOffset = DpOffset(0.dp, LiquidGlassTokens.ToggleThumbShadowOffset),
+                // MasterSpec ships these at alpha 0, so an inner shadow scaled by press
+                // would multiply 0 by progress and never draw at all. They are stated here
+                // as the *fully pressed* values; the toggle scales radius, offset and alpha
+                // by press progress so 0f draws nothing and 1f matches the reference.
+                innerShadowRadius = 4.dp,
+                innerShadowOffset = DpOffset(0.dp, 4.dp),
+                innerShadowColor = Color.Black.copy(alpha = 0.15f),
+                innerShadowAlpha = 1f,
+                surfaceTint = MaterialTheme.colorScheme.surfaceVariant,
+                surfaceTintAlpha = if (isDark) LiquidGlassTokens.DarkTintAlpha else LiquidGlassTokens.LightTintAlpha,
             )
         }
 
@@ -309,7 +415,7 @@ object LiquidGlassPresets {
             return MasterSpec.copy(
                 shape = CircleShape,
                 surfaceTint = MaterialTheme.colorScheme.surfaceVariant,
-                surfaceTintAlpha = if (isDark) LiquidGlassTokens.DarkTintAlpha else 0.35f
+                surfaceTintAlpha = if (isDark) LiquidGlassTokens.DarkTintAlpha else LiquidGlassTokens.LightTintAlpha,
             ).withShadowProperties(LiquidGlassShadowProperties.Unexpanded)
         }
 
@@ -321,7 +427,7 @@ object LiquidGlassPresets {
             val isDark = isSystemInDarkTheme()
             return MasterSpec.copy(
                 surfaceTint = MaterialTheme.colorScheme.surfaceVariant,
-                surfaceTintAlpha = if (isDark) LiquidGlassTokens.DarkTintAlpha else 0.75f
+                surfaceTintAlpha = if (isDark) LiquidGlassTokens.DarkTintAlpha else LiquidGlassTokens.LightTintAlpha,
             ).withShadowProperties(LiquidGlassShadowProperties.Unexpanded)
         }
 
@@ -334,7 +440,7 @@ object LiquidGlassPresets {
             return MasterSpec.copy(
                 shape = CircleShape,
                 surfaceTint = MaterialTheme.colorScheme.surfaceVariant,
-                surfaceTintAlpha = if (isDark) LiquidGlassTokens.DarkTintAlpha else 0.35f
+                surfaceTintAlpha = if (isDark) LiquidGlassTokens.DarkTintAlpha else LiquidGlassTokens.LightTintAlpha,
             ).withShadowProperties(LiquidGlassShadowProperties.Unexpanded)
         }
 
@@ -351,7 +457,7 @@ object LiquidGlassPresets {
                 shadowRadius = 12.dp,
                 shadowOffset = DpOffset(0.dp, 4.dp),
                 surfaceTint = MaterialTheme.colorScheme.surfaceVariant,
-                surfaceTintAlpha = if (isDark) LiquidGlassTokens.DarkTintAlpha else 0.45f
+                surfaceTintAlpha = if (isDark) LiquidGlassTokens.DarkTintAlpha else LiquidGlassTokens.LightTintAlpha,
             )
         }
 
@@ -366,7 +472,7 @@ object LiquidGlassPresets {
                 blurRadius = 2.dp,
                 restRefraction = 1.05f,
                 surfaceTint = MaterialTheme.colorScheme.surfaceVariant,
-                surfaceTintAlpha = if (isDark) LiquidGlassTokens.DarkTintAlpha else 0.5f
+                surfaceTintAlpha = if (isDark) LiquidGlassTokens.DarkTintAlpha else LiquidGlassTokens.LightTintAlpha,
             ).withShadowProperties(LiquidGlassShadowProperties.Expanded)
         }
 
@@ -381,7 +487,7 @@ object LiquidGlassPresets {
                 blurRadius = 24.dp,
                 restRefraction = 1.05f,
                 surfaceTint = MaterialTheme.colorScheme.surfaceVariant,
-                surfaceTintAlpha = if (isDark) LiquidGlassTokens.DarkTintAlpha else 0.45f
+                surfaceTintAlpha = if (isDark) LiquidGlassTokens.DarkTintAlpha else LiquidGlassTokens.LightTintAlpha,
             ).withShadowProperties(LiquidGlassShadowProperties.Expanded)
         }
 
@@ -394,7 +500,7 @@ object LiquidGlassPresets {
                 shadowRadius = LiquidGlassTokens.ExpandedSearchShadowRadius,
                 shadowOffset = LiquidGlassTokens.ExpandedSearchShadowOffset,
                 shadowColor = LiquidGlassTokens.ExpandedSearchShadowColor,
-            )
+            ),
         )
 
     /**
@@ -406,8 +512,8 @@ object LiquidGlassPresets {
                 lensHeight = 0.dp,
                 lensAmount = 0.dp,
                 blurRadius = 0.dp,
-                restRefraction = 0f
-            )
+                restRefraction = 0f,
+            ),
         )
 
     /**
@@ -417,8 +523,8 @@ object LiquidGlassPresets {
         @Composable get() = resolve(
             MasterSpec.copy(
                 blurRadius = 1.dp,
-                restRefraction = 1.0f
-            )
+                restRefraction = 1.0f,
+            ),
         )
 
     /**
@@ -431,8 +537,8 @@ object LiquidGlassPresets {
                 blurRadius = 16.dp,
                 restRefraction = 1.0f,
                 shadowRadius = 16.dp,
-                shadowColor = Color.Black.copy(alpha = 0.3f)
-            )
+                shadowColor = Color.Black.copy(alpha = 0.3f),
+            ),
         )
 
     /**
@@ -452,8 +558,8 @@ object LiquidGlassPresets {
                 surfaceTintAlpha = 0.12f,
                 useAmbientHighlight = true,
                 shadowRadius = 12.dp,
-                shadowColor = Color.Black.copy(alpha = 0.15f)
-            )
+                shadowColor = Color.Black.copy(alpha = 0.15f),
+            ),
         )
 
     /**
@@ -473,8 +579,8 @@ object LiquidGlassPresets {
                 surfaceTintAlpha = 0.15f,
                 useAmbientHighlight = true,
                 shadowRadius = 8.dp,
-                shadowColor = Color.Black.copy(alpha = 0.2f)
-            )
+                shadowColor = Color.Black.copy(alpha = 0.2f),
+            ),
         )
 
     /**
@@ -485,7 +591,7 @@ object LiquidGlassPresets {
             MasterSpec.copy(
                 glareAngle = LiquidGlassTokens.SheetGlareAngle,
                 glareFalloff = LiquidGlassTokens.SheetGlareFalloff,
-                glareFactor = LiquidGlassTokens.SheetGlareFactor * 100f
-            )
+                glareFactor = LiquidGlassTokens.SheetGlareFactor * 100f,
+            ),
         )
 }

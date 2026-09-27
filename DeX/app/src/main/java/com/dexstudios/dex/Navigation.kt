@@ -48,27 +48,28 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.dexstudios.dex.core.designsystem.components.glass.*
+import com.dexstudios.dex.core.designsystem.components.island.*
 import com.dexstudios.dex.network.*
 import com.dexstudios.dex.ui.components.*
-import com.dexstudios.dex.ui.components.glass.*
+import com.dexstudios.dex.ui.components.SheetSearchIsland
+import com.dexstudios.dex.ui.components.island.*
 import com.dexstudios.dex.ui.history.HistoryScreen
+import com.dexstudios.dex.ui.history.HistoryState
+import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.dexstudios.dex.ui.main.MainScreen
 import com.dexstudios.dex.ui.main.MainScreenUiState
 import com.dexstudios.dex.ui.main.MainScreenViewModel
 import com.dexstudios.dex.ui.main.components.DeviceCarousel
 import com.dexstudios.dex.ui.main.components.MediaPickerTray
 import com.dexstudios.dex.ui.main.components.MediaTrayTab
-import com.dexstudios.dex.ui.components.SheetSearchIsland
-import com.dexstudios.dex.ui.components.island.*
-import com.dexstudios.dex.ui.history.HistoryState
-import com.dexstudios.dex.ui.state.TopIslandState
-import com.dexstudios.dex.ui.state.ProfileExpansionStage
 import com.dexstudios.dex.ui.state.NavPillExpansionStage
+import com.dexstudios.dex.ui.state.ProfileExpansionStage
+import com.dexstudios.dex.ui.state.TopIslandState
+import com.dexstudios.dex.ui.util.Formatters
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.dexstudios.dex.ui.icons.MaterialSymbols
-import com.dexstudios.dex.ui.util.Formatters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -84,7 +85,7 @@ enum class BottomRightButtonMode {
     // This is strictly an experimented button that stays where it was in the bottom-right roller button, never in the navbar collapsible.
     Devices,
     Profile,
-    History
+    History,
 }
 
 fun BottomRightButtonMode.next(): BottomRightButtonMode = when (this) {
@@ -100,10 +101,7 @@ fun BottomRightButtonMode.prev(): BottomRightButtonMode = when (this) {
 }
 
 @Composable
-fun MainNavigation(
-    windowSizeClass: WindowSizeClass,
-    onDismiss: () -> Unit = {}
-) {
+fun MainNavigation(windowSizeClass: WindowSizeClass, onDismiss: () -> Unit = {}) {
     val messageHandler: MessageHandler = koinInject()
     val viewModel: MainScreenViewModel = koinViewModel()
     val deviceConfig: DeviceConfig = koinInject()
@@ -150,7 +148,7 @@ fun MainNavigation(
     val selectionSnapshot = selectedMediaUris.toList()
     val sizeCalculator = remember(context) {
         com.dexstudios.dex.ui.util.SelectionSizeCalculator<Uri>(
-            resolveSize = { Formatters.resolveFileSize(context, it) }
+            resolveSize = { Formatters.resolveFileSize(context, it) },
         )
     }
     LaunchedEffect(selectionSnapshot, sizeCalculator) {
@@ -199,13 +197,13 @@ fun MainNavigation(
         }
         profileContentBlur.animateTo(
             targetValue = DynamicContentBlurConfig.Default.maxBlur.value,
-            animationSpec = DynamicContentBlurConfig.Default.riseAnimationSpec
+            animationSpec = DynamicContentBlurConfig.Default.riseAnimationSpec,
         )
         profileContentBlur.animateTo(
             targetValue = 0f,
             animationSpec = DynamicMotionConfig.Default.springSpec(
-                isExpanded = TopIslandState.profileStage != ProfileExpansionStage.Collapsed
-            )
+                isExpanded = TopIslandState.profileStage != ProfileExpansionStage.Collapsed,
+            ),
         )
     }
 
@@ -289,8 +287,8 @@ fun MainNavigation(
                         fingerprint = "mock_macbook_pro",
                         port = DeXPorts.HTTPS,
                         protocol = "wss",
-                        download = true
-                    )
+                        download = true,
+                    ),
                 ),
                 DiscoveredDevice(
                     ip = "192.168.1.102",
@@ -302,8 +300,8 @@ fun MainNavigation(
                         fingerprint = "mock_watch_ultra",
                         port = DeXPorts.HTTPS,
                         protocol = "wss",
-                        download = true
-                    )
+                        download = true,
+                    ),
                 ),
                 DiscoveredDevice(
                     ip = "192.168.1.103",
@@ -315,8 +313,8 @@ fun MainNavigation(
                         fingerprint = "mock_ipad_air",
                         port = DeXPorts.HTTPS,
                         protocol = "wss",
-                        download = true
-                    )
+                        download = true,
+                    ),
                 ),
                 DiscoveredDevice(
                     ip = "192.168.1.104",
@@ -328,14 +326,13 @@ fun MainNavigation(
                         fingerprint = "mock_galaxy_phone",
                         port = DeXPorts.HTTPS,
                         protocol = "wss",
-                        download = true
-                    )
-                )
+                        download = true,
+                    ),
+                ),
             )
         }
         var showPreviewDevices by remember { mutableStateOf(false) }
         val effectiveDevices = if (showPreviewDevices) previewMockDevices else discoveredDevices
-        var navPillStage by remember { mutableStateOf(NavPillExpansionStage.FullTabs) }
 
         // Predictive back gesture handling for expanded overlays (profile/search/devices/tabs/selection)
         PredictiveBackHandler(
@@ -344,7 +341,7 @@ fun MainNavigation(
                 TopIslandState.isAnyProfileExpanded ||
                 HistoryState.isSearchExpanded ||
                 showPreviewDevices ||
-                navPillStage != NavPillExpansionStage.IconOnly
+                TopIslandState.navPillStage != NavPillExpansionStage.IconOnly,
         ) { progressFlow ->
             try {
                 progressFlow.collect { /* progress */ }
@@ -360,10 +357,10 @@ fun MainNavigation(
                     TopIslandState.profileStage = ProfileExpansionStage.Collapsed
                 } else if (showPreviewDevices) {
                     showPreviewDevices = false
-                } else if (navPillStage == NavPillExpansionStage.FullTabs) {
-                    navPillStage = NavPillExpansionStage.IconAndLabel
-                } else if (navPillStage == NavPillExpansionStage.IconAndLabel) {
-                    navPillStage = NavPillExpansionStage.IconOnly
+                } else if (TopIslandState.navPillStage == NavPillExpansionStage.FullTabs) {
+                    TopIslandState.collapseNavPillToLabel()
+                } else if (TopIslandState.navPillStage == NavPillExpansionStage.IconAndLabel) {
+                    TopIslandState.collapseNavPillToIcon()
                 }
                 HistoryState.isSearchExpanded = false
             } catch (_: kotlin.coroutines.cancellation.CancellationException) {
@@ -396,7 +393,7 @@ fun MainNavigation(
                         try {
                             rollerOffset.animateTo(
                                 targetY,
-                                DynamicMotionConfig.Default.springSpec(isExpanded = true)
+                                DynamicMotionConfig.Default.springSpec(isExpanded = true),
                             )
                             bottomRightMode = targetRollerMode
                         } finally {
@@ -410,7 +407,7 @@ fun MainNavigation(
                 LaunchedEffect(expansionFraction <= 0.05f) {
                     if (expansionFraction <= 0.05f) {
                         activeExpandedMode = lastMediaMode
-                        navPillStage = NavPillExpansionStage.FullTabs
+                        TopIslandState.expandNavPill()
                         TopIslandState.collapseProfile()
                         selectedMediaUris.clear()
                     }
@@ -465,38 +462,46 @@ fun MainNavigation(
                     val islandWidth by animateDpAsState(
                         targetValue = when {
                             !isCurrentRollerItemExpanded -> DynamicDimensions.PillDefault.collapsedWidth
+
                             !canExpandRollerBounds -> when {
                                 bottomRightMode == BottomRightButtonMode.Profile && TopIslandState.profileStage == ProfileExpansionStage.FullIsland -> namePillTargetWidth
                                 else -> DynamicDimensions.PillDefault.collapsedWidth
                             }
+
                             isFullIslandExpanded -> expandedWidth
+
                             bottomRightMode == BottomRightButtonMode.Profile -> when {
                                 TopIslandState.profileStage == ProfileExpansionStage.NamePill -> namePillTargetWidth
                                 else -> DynamicDimensions.PillDefault.collapsedWidth
                             }
+
                             bottomRightMode == BottomRightButtonMode.History -> if (isHistoryActive) DynamicDimensions.CompactPill.expandedWidth else DynamicDimensions.PillDefault.collapsedWidth
+
                             bottomRightMode == BottomRightButtonMode.Devices -> if (showPreviewDevices) DynamicDimensions.CompactPill.expandedWidth else DynamicDimensions.PillDefault.collapsedWidth
+
                             else -> DynamicDimensions.PillDefault.collapsedWidth
                         },
                         animationSpec = islandMotionSpec,
-                        label = "islandWidth"
+                        label = "islandWidth",
                     )
                     val islandHeight by animateDpAsState(
                         targetValue = when {
                             !isCurrentRollerItemExpanded || !canExpandRollerBounds -> DynamicDimensions.PillDefault.collapsedHeight
+
                             isFullIslandExpanded -> when (islandState) {
                                 IslandContentState.EXPANDED_TRANSFER -> DynamicDimensions.TransferIsland.expandedHeight
                                 else -> DynamicDimensions.FullIsland.expandedHeight
                             }
+
                             else -> DynamicDimensions.PillDefault.collapsedHeight
                         },
                         animationSpec = islandMotionSpec,
-                        label = "islandHeight"
+                        label = "islandHeight",
                     )
 
                     LaunchedEffect(expansionFraction < 0.15f) {
                         if (expansionFraction < 0.15f) {
-                            navPillStage = NavPillExpansionStage.FullTabs
+                            TopIslandState.expandNavPill()
                         }
                     }
 
@@ -504,9 +509,9 @@ fun MainNavigation(
                         targetValue = if (isFullIslandExpanded || isCounterBigIslandExpanded) 0f else 1f,
                         animationSpec = spring(
                             dampingRatio = if (isFullIslandExpanded || isCounterBigIslandExpanded) 0.50f else 0.65f,
-                            stiffness = 380f
+                            stiffness = 380f,
                         ),
-                        label = "navPillAlpha"
+                        label = "navPillAlpha",
                     )
 
                     // Invisible dismissal layer to catch taps outside the expanded island
@@ -521,8 +526,8 @@ fun MainNavigation(
                                     onClick = {
                                         TopIslandState.profileStage = ProfileExpansionStage.Collapsed
                                         isCounterBigIslandExpanded = false
-                                    }
-                                )
+                                    },
+                                ),
                         )
                     }
 
@@ -531,19 +536,19 @@ fun MainNavigation(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .layerBackdrop(bottomBarBackdrop)
+                            .layerBackdrop(bottomBarBackdrop),
                     ) {
                         // 1A. Captured Sheet Layer: Contains sheet background + content (flows under the navbar)
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .layerBackdrop(sheetContentBackdrop)
+                                .layerBackdrop(sheetContentBackdrop),
                         ) {
                             // Base background surface for active liquid glass sampling across all states
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(sheetBgColor)
+                                    .background(sheetBgColor),
                             )
 
                             // 50% Resting Carousel
@@ -556,17 +561,20 @@ fun MainNavigation(
                                             alpha = (1f - (expansionFraction / 0.22f)).coerceIn(0f, 1f)
                                             translationY = -(36.dp * expansionFraction).toPx()
                                         },
-                                    contentAlignment = Alignment.Center
+                                    contentAlignment = Alignment.Center,
                                 ) {
                                     DeviceCarousel(
                                         devices = effectiveDevices,
                                         selectedDevice = selectedDevice ?: effectiveDevices.firstOrNull(),
                                         backdrop = contentBackdrop,
                                         onDeviceSelect = { selectedDevice = it },
-                                        onDeviceLongClick = { selectedDevice = it; showPairingModal = true },
+                                        onDeviceLongClick = {
+                                            selectedDevice = it
+                                            showPairingModal = true
+                                        },
                                         onAddDeviceClick = { showPairingModal = true },
                                         uploadState = uploadState,
-                                        downloadState = downloadState
+                                        downloadState = downloadState,
                                     )
                                 }
                             }
@@ -582,7 +590,7 @@ fun MainNavigation(
                                             val contentProgress = ((expansionFraction - 0.18f) / 0.35f).coerceIn(0f, 1f)
                                             alpha = contentProgress
                                             translationY = (20.dp * (1f - contentProgress)).toPx()
-                                        }
+                                        },
                                 ) {
                                     if (activeExpandedMode == SheetExpandedMode.History) {
                                         HistoryScreen(
@@ -626,11 +634,13 @@ fun MainNavigation(
                         // If sibling is expanded (Profile NamePill, History, Devices) or counter is collapsed: drop from FullTabs to IconAndLabel
                         val effectiveNavStage: NavPillExpansionStage = when {
                             selectedMediaUris.isNotEmpty() -> NavPillExpansionStage.IconOnly
-                            isAnyExpanded -> when (navPillStage) {
+
+                            isAnyExpanded -> when (TopIslandState.navPillStage) {
                                 NavPillExpansionStage.FullTabs -> NavPillExpansionStage.IconAndLabel
-                                else -> navPillStage
+                                else -> TopIslandState.navPillStage
                             }
-                            else -> navPillStage
+
+                            else -> TopIslandState.navPillStage
                         }
                         val isTabsExpanded = effectiveNavStage == NavPillExpansionStage.FullTabs
 
@@ -643,8 +653,8 @@ fun MainNavigation(
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null,
-                                        onClick = { navPillStage = NavPillExpansionStage.IconAndLabel }
-                                    )
+                                        onClick = { TopIslandState.collapseNavPillToLabel() },
+                                    ),
                             )
                         }
 
@@ -656,8 +666,8 @@ fun MainNavigation(
 
                             // Auto-collapse nav tabs when sibling expands
                             LaunchedEffect(isAnyExpanded) {
-                                if (isAnyExpanded && navPillStage == NavPillExpansionStage.FullTabs) {
-                                    navPillStage = NavPillExpansionStage.IconAndLabel
+                                if (isAnyExpanded && TopIslandState.navPillStage == NavPillExpansionStage.FullTabs) {
+                                    TopIslandState.collapseNavPillToLabel()
                                 }
                             }
 
@@ -670,20 +680,22 @@ fun MainNavigation(
                                     .graphicsLayer {
                                         alpha = navPillAlpha
                                         clip = false
-                                    }
+                                    },
                             ) {
                                 MorphingSheetNavPill(
                                     isMediaActive = isMediaOrHistoryActive,
                                     stage = effectiveNavStage,
-                                    onAdvanceStage = { 
+                                    onAdvanceStage = {
                                         val nextStage = when (effectiveNavStage) {
                                             NavPillExpansionStage.IconOnly -> {
                                                 if (isAnyExpanded) NavPillExpansionStage.IconAndLabel else NavPillExpansionStage.FullTabs
                                             }
+
                                             NavPillExpansionStage.IconAndLabel -> NavPillExpansionStage.FullTabs
+
                                             NavPillExpansionStage.FullTabs -> NavPillExpansionStage.IconOnly
                                         }
-                                        navPillStage = nextStage
+                                        TopIslandState.navPillStage = nextStage
                                         if (nextStage == NavPillExpansionStage.FullTabs) {
                                             TopIslandState.collapseProfile()
                                             showPreviewDevices = false
@@ -693,15 +705,15 @@ fun MainNavigation(
                                         }
                                     },
                                     onSetStage = { stage ->
-                                        navPillStage = stage
+                                        TopIslandState.navPillStage = stage
                                         if (stage == NavPillExpansionStage.FullTabs) {
                                             TopIslandState.collapseProfile()
                                             showPreviewDevices = false
                                         }
                                     },
                                     selectedMode = if (activeExpandedMode == SheetExpandedMode.History) lastMediaMode else activeExpandedMode,
-                                    onSelectMode = { 
-                                        activeExpandedMode = it 
+                                    onSelectMode = {
+                                        activeExpandedMode = it
                                         lastMediaMode = it
                                     },
                                     actionText = actionText,
@@ -716,7 +728,7 @@ fun MainNavigation(
                                     totalAvailableWidthDp = availableWidth,
                                     halfHeightDp = halfHeightDp,
                                     backdrop = sheetContentBackdrop,
-                                    modifier = Modifier.zIndex(if (isTabsExpanded) 22f else 5f)
+                                    modifier = Modifier.zIndex(if (isTabsExpanded) 22f else 5f),
                                 )
                             }
                         }
@@ -733,7 +745,7 @@ fun MainNavigation(
                                         alpha = contentProgress
                                         translationY = (20.dp * (1f - contentProgress)).toPx()
                                     },
-                                backdrop = sheetContentBackdrop
+                                backdrop = sheetContentBackdrop,
                             )
                         }
                     }
@@ -744,17 +756,17 @@ fun MainNavigation(
                         targetValue = if (isFullIslandExpanded) 0f else 1f,
                         animationSpec = spring(
                             dampingRatio = if (isFullIslandExpanded) 0.50f else 0.65f,
-                            stiffness = 380f
+                            stiffness = 380f,
                         ),
-                        label = "counterPillAlpha"
+                        label = "counterPillAlpha",
                     )
                     val rollerAlpha by animateFloatAsState(
                         targetValue = if (isCounterBigIslandExpanded) 0f else 1f,
                         animationSpec = spring(
                             dampingRatio = if (isCounterBigIslandExpanded) 0.50f else 0.65f,
-                            stiffness = 380f
+                            stiffness = 380f,
                         ),
-                        label = "rollerAlpha"
+                        label = "rollerAlpha",
                     )
 
                     Box(
@@ -762,7 +774,7 @@ fun MainNavigation(
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
                             .padding(start = 12.dp, end = 16.dp, bottom = 14.dp)
-                            .zIndex(if (isAnyIslandExpanded) 30f else 10f)
+                            .zIndex(if (isAnyIslandExpanded) 30f else 10f),
                     ) {
                         // 2A. Selection Counter Action Pill / Big Island (Aligned at BottomStart)
                         if (isMediaOrHistoryActive && counterPillAlpha > 0.01f) {
@@ -770,9 +782,9 @@ fun MainNavigation(
                                 targetValue = if (isCounterBigIslandExpanded) 0.dp else DynamicDimensions.PillDefault.collapsedWidth + 10.dp,
                                 animationSpec = spring(
                                     dampingRatio = if (isCounterBigIslandExpanded) 0.50f else 0.56f,
-                                    stiffness = 301f
+                                    stiffness = 301f,
                                 ),
-                                label = "counterStartOffset"
+                                label = "counterStartOffset",
                             )
 
                             SelectedItemsCounterPill(
@@ -818,7 +830,7 @@ fun MainNavigation(
                                     .zIndex(if (isCounterBigIslandExpanded) 35f else 6f)
                                     .graphicsLayer {
                                         alpha = counterPillAlpha
-                                    }
+                                    },
                             )
                         }
 
@@ -835,12 +847,12 @@ fun MainNavigation(
                             val devicesConfig = LiquidGlassPresets.IconButton
                             val activeDevicesConfig = devicesConfig.copy(
                                 surfaceTint = MaterialTheme.colorScheme.primary,
-                                surfaceTintAlpha = 0.8f
+                                surfaceTintAlpha = 0.8f,
                             )
                             val historyConfig = LiquidGlassPresets.HistoryIconButton
                             val activeHistoryConfig = historyConfig.copy(
                                 surfaceTint = MaterialTheme.colorScheme.primary,
-                                surfaceTintAlpha = 0.8f
+                                surfaceTintAlpha = 0.8f,
                             ).withShadowProperties(LiquidGlassShadowProperties.Expanded)
                             val profileConfig = LiquidGlassPresets.ProfileIconButton
                             val profileIslandConfig = LiquidGlassPresets.ProfileIsland
@@ -861,7 +873,10 @@ fun MainNavigation(
                                     if (!isCurrentRollerItemExpanded) {
                                         Modifier.pointerInput(Unit) {
                                             detectVerticalDragGestures(
-                                                onDragStart = { isMagneticLocked = false; hasMagneticHapticTriggered = false },
+                                                onDragStart = {
+                                                    isMagneticLocked = false
+                                                    hasMagneticHapticTriggered = false
+                                                },
                                                 onVerticalDrag = { _, dragAmount ->
                                                     if (isMagneticLocked) return@detectVerticalDragGestures
 
@@ -874,7 +889,7 @@ fun MainNavigation(
                                                              val targetY = if (nextY > 0) buttonHeightPx else -buttonHeightPx
                                                              rollerOffset.animateTo(
                                                                  targetY,
-                                                                 DynamicMotionConfig.Default.springSpec(isExpanded = true)
+                                                                 DynamicMotionConfig.Default.springSpec(isExpanded = true),
                                                              )
 
                                                              bottomRightMode = if (nextY > 0) bottomRightMode.prev() else bottomRightMode.next()
@@ -889,33 +904,37 @@ fun MainNavigation(
                                                         scope.launch {
                                                             rollerOffset.animateTo(
                                                                 0f,
-                                                                DynamicMotionConfig.Default.springSpec(isExpanded = false)
+                                                                DynamicMotionConfig.Default.springSpec(isExpanded = false),
                                                             )
                                                         }
                                                     }
                                                     isMagneticLocked = false
-                                                }
+                                                },
                                             )
                                         }
-                                    } else Modifier
-                                )
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                         ) {
                             val nextMode = if (currentY > 0) bottomRightMode.prev() else bottomRightMode.next()
 
                             // 1. Current Button / Expanded Island
-                            Box(modifier = Modifier.graphicsLayer {
+                            Box(
+                                modifier = Modifier.graphicsLayer {
                                 translationY = if (isExpanded) 0f else currentY
                                 alpha = if (isExpanded) 1f else 1f - (pullProgress * 1.2f).coerceIn(0f, 1f)
                                 scaleX = if (isExpanded) 1f else 1f - (pullProgress * 0.4f)
                                 scaleY = if (isExpanded) 1f else 1f - (pullProgress * 0.4f)
-                            }) {
+                            },
+                            ) {
                                 if (bottomRightMode == BottomRightButtonMode.Profile || isExpanded) {
                                     // Dynamic Island Component
                                     Box(contentAlignment = Alignment.Center) {
                                         if (isTransferActive && !isExpanded) {
                                             TransferProgressRing(
                                                 progress = if (isDownloading) downloadState.progress else uploadState.aggregateProgress,
-                                                modifier = Modifier.size(64.dp)
+                                                modifier = Modifier.size(64.dp),
                                             )
                                         }
                                         LiquidGlassIconButton(
@@ -948,10 +967,14 @@ fun MainNavigation(
                                             AnimatedContent(
                                                 targetState = islandState,
                                                 transitionSpec = {
-                                                    fadeIn(tween(300)) togetherWith fadeOut(tween(300))
+                                                    // Same-level island stage switch: crossfade plus a
+                                                    // subtle 0.98x scale on the UIKit push curve, rather
+                                                    // than a flat crossfade, so the content settles into the
+                                                    // island instead of blinking inside it.
+                                                    NavigationTransitions.tabSwitch()
                                                 },
                                                 modifier = profileBlurModifier,
-                                                label = "islandContent"
+                                                label = "islandContent",
                                             ) { state ->
                                                 when (state) {
                                                     IslandContentState.EXPANDED_TRANSFER -> {
@@ -959,12 +982,16 @@ fun MainNavigation(
                                                             downloadState = downloadState,
                                                             uploadState = uploadState,
                                                             onCancel = {
-                                                                if (isDownloading) TcpDownloadService.cancelDownload(context)
-                                                                else viewModel.clientEngine.cancelUpload(context)
+                                                                if (isDownloading) {
+                                                                    TcpDownloadService.cancelDownload(context)
+                                                                } else {
+                                                                    viewModel.clientEngine.cancelUpload(context)
+                                                                }
                                                                 TopIslandState.collapseProfile()
-                                                            }
+                                                            },
                                                         )
                                                     }
+
                                                     IslandContentState.EXPANDED_PROFILE -> {
                                                         ExpandedProfileContent(
                                                             profile = googleProfile,
@@ -981,28 +1008,31 @@ fun MainNavigation(
                                                                         }
                                                                     }
                                                                 }
-                                                            }
+                                                            },
                                                         )
                                                     }
+
                                                     IslandContentState.NAME_PILL_PROFILE -> {
                                                         ProfileNamePillContent(
                                                             profile = googleProfile,
-                                                            isPro = false
+                                                            isPro = false,
                                                         )
                                                     }
+
                                                     IslandContentState.COLLAPSED_TRANSFER -> {
                                                         val currentPeerPicture = if (downloadState.isDownloading || downloadState.isSuccess) downloadState.peerPicture else uploadState.peerPicture
                                                         TransferIcon(
                                                             isDownloading = isDownloading,
                                                             isUploading = isUploading,
                                                             modifier = Modifier.size(32.dp),
-                                                            peerPicture = currentPeerPicture
+                                                            peerPicture = currentPeerPicture,
                                                         )
                                                     }
+
                                                     else -> {
                                                         CollapsedProfileContent(
                                                             profile = googleProfile,
-                                                            modifier = Modifier.size(32.dp)
+                                                            modifier = Modifier.size(32.dp),
                                                         )
                                                     }
                                                 }
@@ -1034,7 +1064,7 @@ fun MainNavigation(
                                                 activeExpandedMode = SheetExpandedMode.History
                                                 expandTo(SheetTier.High)
                                             }
-                                        }
+                                        },
                                     )
                                 }
                             }
@@ -1042,12 +1072,14 @@ fun MainNavigation(
                             // 2. Incoming Button (Magnetizes from top or bottom)
                             if (!isExpanded && Math.abs(currentY) > 1f) {
                                 val incomingY = currentY - (if (currentY > 0) buttonHeightPx else -buttonHeightPx)
-                                Box(modifier = Modifier.graphicsLayer {
+                                Box(
+                                    modifier = Modifier.graphicsLayer {
                                     translationY = incomingY
                                     alpha = (pullProgress * 1.5f).coerceIn(0f, 1f)
                                     scaleX = 0.6f + (pullProgress * 0.4f)
                                     scaleY = 0.6f + (pullProgress * 0.4f)
-                                }) {
+                                },
+                                ) {
                                     RollerButtonItem(
                                         mode = nextMode,
                                         isSettled = false,
@@ -1069,7 +1101,7 @@ fun MainNavigation(
                                                 activeExpandedMode = SheetExpandedMode.History
                                                 expandTo(SheetTier.High)
                                             }
-                                        }
+                                        },
                                     )
                                 }
                             }
@@ -1083,7 +1115,7 @@ fun MainNavigation(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .layerBackdrop(contentBackdrop)
+                        .layerBackdrop(contentBackdrop),
                 ) {
                     MainScreen(
                         modifier = Modifier.graphicsLayer {
@@ -1093,13 +1125,12 @@ fun MainNavigation(
                             alpha = 1f - (expansionFraction * 0.3f)
                         },
                         listState = mainListState,
-                        windowSizeClass = windowSizeClass
+                        windowSizeClass = windowSizeClass,
                     )
                 }
-            }
+            },
         )
         }
-
 
         // Pair Request Prompt
         incomingPairRequest?.let { req ->
@@ -1121,14 +1152,14 @@ fun MainNavigation(
                 onDigitEntered = { count: Int ->
                     messageHandler.sendPinDigitEntered(count)
                 },
-                modifier = Modifier.zIndex(100f)
+                modifier = Modifier.zIndex(100f),
             )
         }
 
         if (showOnboarding) {
             OnboardingSheet(
                 onDismiss = { showOnboarding = false },
-                modifier = Modifier.zIndex(100f)
+                modifier = Modifier.zIndex(100f),
             )
         }
 
@@ -1144,8 +1175,8 @@ fun MainNavigation(
                     fingerprint = "",
                     port = DeXPorts.HTTPS,
                     protocol = "wss",
-                    download = true
-                )
+                    download = true,
+                ),
             )
 
             ConnectionOptionsDialog(
@@ -1165,7 +1196,7 @@ fun MainNavigation(
                 },
                 onDismiss = {
                     showPairingModal = false
-                }
+                },
             )
         }
 
@@ -1175,33 +1206,33 @@ fun MainNavigation(
                 .align(Alignment.TopStart)
                 .statusBarsPadding()
                 .padding(start = 16.dp, top = 12.dp)
-                .zIndex(150f)
+                .zIndex(150f),
         ) {
             Button(
                 onClick = { showPlayground = true },
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isSystemInDarkTheme()) Color(0xFF1E293B) else Color.White,
-                    contentColor = if (isSystemInDarkTheme()) Color.White else Color.Black
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                 ),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                modifier = Modifier.height(38.dp)
+                modifier = Modifier.height(38.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(
                         imageVector = MaterialSymbols.Tune,
                         contentDescription = "Dynamic Experimenting Lab",
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(18.dp),
                     )
                     Text(
                         text = "Lab",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
+                        fontSize = 13.sp,
                     )
                 }
             }
@@ -1217,7 +1248,7 @@ fun MainNavigation(
                 backdrop = contentBackdrop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .zIndex(500f)
+                    .zIndex(500f),
             )
         }
     }
@@ -1284,10 +1315,8 @@ private fun MorphingSheetNavPill(
     val animatedWidth by animateDpAsState(
         targetValue = targetWidth,
         animationSpec = morphSpring,
-        label = "navPillWidth"
+        label = "navPillWidth",
     )
-
-
 
     val buttonTint = if (isDark) Color.White else Color.Black
     val contentTint = if (isDark) Color.Black else Color.White
@@ -1295,7 +1324,7 @@ private fun MorphingSheetNavPill(
     val glassConfig = LiquidGlassPresets.NavBar.copy(
         shape = pillShape,
         surfaceTint = buttonTint,
-        surfaceTintAlpha = 0.95f
+        surfaceTintAlpha = 0.95f,
     )
 
     val samplingHeight = (halfHeightDp * 0.55f).coerceAtLeast(220.dp)
@@ -1350,12 +1379,12 @@ private fun MorphingSheetNavPill(
             .size(animatedWidth, height)
             .expandingAnticipation(navPillAnticipationState)
             .then(
-                if (stage != NavPillExpansionStage.FullTabs) Modifier.clip(pillShape) else Modifier
+                if (stage != NavPillExpansionStage.FullTabs) Modifier.clip(pillShape) else Modifier,
             )
             .graphicsLayer {
                 clip = false
             },
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         if (!isMediaActive) {
             LiquidGlassIconButton(
@@ -1364,13 +1393,13 @@ private fun MorphingSheetNavPill(
                 config = glassConfig,
                 width = animatedWidth,
                 height = height,
-                modifier = Modifier.size(animatedWidth, height)
+                modifier = Modifier.size(animatedWidth, height),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(pillShape),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = actionText,
@@ -1379,7 +1408,7 @@ private fun MorphingSheetNavPill(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 16.sp,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -1397,7 +1426,7 @@ private fun MorphingSheetNavPill(
             val blurMod = Modifier.transientContentBlur(
                 trigger = stage,
                 config = DynamicContentBlurConfig.Default,
-                motion = DynamicMotionConfig.Default
+                motion = DynamicMotionConfig.Default,
             )
 
             when (stage) {
@@ -1409,24 +1438,25 @@ private fun MorphingSheetNavPill(
                         config = glassConfig,
                         width = animatedWidth,
                         height = height,
-                        modifier = Modifier.size(animatedWidth, height)
+                        modifier = Modifier.size(animatedWidth, height),
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clip(pillShape)
                                 .then(blurMod),
-                            contentAlignment = Alignment.Center
+                            contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = activeIcon,
                                 contentDescription = activeTitle,
                                 tint = contentTint,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(24.dp),
                             )
                         }
                     }
                 }
+
                 NavPillExpansionStage.IconAndLabel -> {
                     // Stage 2: 130.dp stadium pill showing Icon + Label
                     LiquidGlassIconButton(
@@ -1435,7 +1465,7 @@ private fun MorphingSheetNavPill(
                         config = glassConfig,
                         width = animatedWidth,
                         height = height,
-                        modifier = Modifier.size(animatedWidth, height)
+                        modifier = Modifier.size(animatedWidth, height),
                     ) {
                         Row(
                             modifier = Modifier
@@ -1443,13 +1473,13 @@ private fun MorphingSheetNavPill(
                                 .clip(pillShape)
                                 .then(blurMod),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
+                            horizontalArrangement = Arrangement.Center,
                         ) {
                             Icon(
                                 imageVector = activeIcon,
                                 contentDescription = activeTitle,
                                 tint = contentTint,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(24.dp),
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
@@ -1459,11 +1489,12 @@ private fun MorphingSheetNavPill(
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 16.sp,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
                 }
+
                 NavPillExpansionStage.FullTabs -> {
                     // Stage 3: Full liquid glass segmented control
                     LiquidGlassSegmentedControl(
@@ -1474,7 +1505,7 @@ private fun MorphingSheetNavPill(
                         samplingHeight = samplingHeight,
                         lensHeight = lensHeight,
                         expansionFraction = 1f,
-                        modifier = Modifier.size(fullWidth, height)
+                        modifier = Modifier.size(fullWidth, height),
                     )
                 }
             }
@@ -1507,7 +1538,7 @@ private fun RollerButtonItem(
     val iconSpringScale by animateFloatAsState(
         targetValue = if (isSettled) 1.0f else 0.82f,
         animationSpec = DynamicMotionConfig.Default.springSpec(isExpanded = isSettled),
-        label = "rollerIconScale"
+        label = "rollerIconScale",
     )
 
     val isItemExpanded = (mode == BottomRightButtonMode.History && isHistoryActive) ||
@@ -1522,11 +1553,11 @@ private fun RollerButtonItem(
         }
         itemBlur.animateTo(
             targetValue = DynamicContentBlurConfig.Default.maxBlur.value,
-            animationSpec = DynamicContentBlurConfig.Default.riseAnimationSpec
+            animationSpec = DynamicContentBlurConfig.Default.riseAnimationSpec,
         )
         itemBlur.animateTo(
             targetValue = 0f,
-            animationSpec = DynamicMotionConfig.Default.springSpec(isExpanded = isItemExpanded)
+            animationSpec = DynamicMotionConfig.Default.springSpec(isExpanded = isItemExpanded),
         )
     }
 
@@ -1558,7 +1589,7 @@ private fun RollerButtonItem(
                     scaleX = iconSpringScale
                     scaleY = iconSpringScale
                 }
-                .then(itemBlurModifier)
+                .then(itemBlurModifier),
         ) {
             when (mode) {
                 BottomRightButtonMode.Devices -> {
@@ -1570,13 +1601,13 @@ private fun RollerButtonItem(
                             horizontalArrangement = Arrangement.Center,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 12.dp)
+                                .padding(horizontal = 12.dp),
                         ) {
                             Icon(
                                 imageVector = MaterialSymbols.Devices,
                                 contentDescription = "Toggle Preview Connected Devices",
                                 tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(20.dp),
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
@@ -1585,7 +1616,7 @@ private fun RollerButtonItem(
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onPrimary,
                                 fontSize = 14.sp,
-                                maxLines = 1
+                                maxLines = 1,
                             )
                         }
                     } else {
@@ -1593,16 +1624,18 @@ private fun RollerButtonItem(
                             imageVector = MaterialSymbols.Devices,
                             contentDescription = "Toggle Preview Connected Devices",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }
+
                 BottomRightButtonMode.Profile -> {
                     CollapsedProfileContent(
                         profile = googleProfile,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(32.dp),
                     )
                 }
+
                 BottomRightButtonMode.History -> {
                     if (isHistoryActive) {
                         Row(
@@ -1610,13 +1643,13 @@ private fun RollerButtonItem(
                             horizontalArrangement = Arrangement.Center,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 12.dp)
+                                .padding(horizontal = 12.dp),
                         ) {
                             Icon(
                                 imageVector = MaterialSymbols.History,
                                 contentDescription = "Transfer History",
                                 tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(20.dp),
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
@@ -1625,7 +1658,7 @@ private fun RollerButtonItem(
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onPrimary,
                                 fontSize = 14.sp,
-                                maxLines = 1
+                                maxLines = 1,
                             )
                         }
                     } else {
@@ -1633,7 +1666,7 @@ private fun RollerButtonItem(
                             imageVector = MaterialSymbols.History,
                             contentDescription = "Transfer History",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }

@@ -11,8 +11,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
-import com.dexstudios.dex.ui.components.glass.LiquidGlassPresets
-import com.dexstudios.dex.ui.components.glass.LocalBackdrop
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
+import com.dexstudios.dex.core.designsystem.components.glass.LocalBackdrop
 import com.kyant.backdrop.drawBackdrop
 
 /**
@@ -21,12 +21,7 @@ import com.kyant.backdrop.drawBackdrop
  * instead of the expensive Liquid Glass blur panel.
  */
 @Composable
-fun DeXGlareCard(
-    modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(48.dp),
-    backgroundColor: Color? = null,
-    content: @Composable BoxScope.() -> Unit
-) {
+fun DeXGlareCard(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(48.dp), backgroundColor: Color? = null, content: @Composable BoxScope.() -> Unit) {
     val backdrop = LocalBackdrop.current
     val iconHighlight = LiquidGlassPresets.IconButton.highlight
     Box(
@@ -37,17 +32,19 @@ fun DeXGlareCard(
                         backdrop = backdrop,
                         shape = { shape },
                         effects = {},
-                        highlight = { iconHighlight }
+                        highlight = { iconHighlight },
                     )
-                } else Modifier
+                } else {
+                    Modifier
+                },
             )
-            .clip(shape)
+            .clip(shape),
     ) {
         // Background layer
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .background(backgroundColor ?: MaterialTheme.colorScheme.surfaceVariant)
+                .background(backgroundColor ?: MaterialTheme.colorScheme.surfaceVariant),
         )
 
         // Content

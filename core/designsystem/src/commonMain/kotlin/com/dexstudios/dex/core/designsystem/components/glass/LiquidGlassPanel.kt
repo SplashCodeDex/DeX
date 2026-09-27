@@ -1,4 +1,4 @@
-package com.dexstudios.dex.ui.components.glass
+package com.dexstudios.dex.core.designsystem.components.glass
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -55,8 +55,8 @@ fun LiquidGlassPanel(
                 if (config.surfaceTint.isSpecified && config.surfaceTintAlpha > 0f) {
                     drawRect(config.surfaceTint.copy(alpha = config.surfaceTintAlpha))
                 }
-            }
+            },
         ),
-        content = content
+        content = content,
     )
 }

@@ -24,20 +24,16 @@ import androidx.compose.ui.zIndex
 import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
 import com.dexstudios.dex.network.TransferRecord
-import com.dexstudios.dex.ui.components.bubbleFluidity
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.vibrancy
 import kotlin.math.roundToInt
 
 @Composable
-fun HistoryLightbox(
-    record: TransferRecord,
-    onDismiss: () -> Unit,
-    backdrop: Backdrop
-) {
+fun HistoryLightbox(record: TransferRecord, onDismiss: () -> Unit, backdrop: Backdrop) {
     var scale by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(IntOffset.Zero) }
 
@@ -48,8 +44,8 @@ fun HistoryLightbox(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onDismiss
-            )
+                onClick = onDismiss,
+            ),
     ) {
         // 1. Blurred background sampling the History screen
         Box(
@@ -61,13 +57,13 @@ fun HistoryLightbox(
                     effects = {
                         blur(24.dp.toPx())
                         vibrancy()
-                    }
-                )
+                    },
+                ),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.6f)) // Dimming
+                    .background(Color.Black.copy(alpha = 0.6f)), // Dimming
             )
         }
 
@@ -76,7 +72,7 @@ fun HistoryLightbox(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(24.dp),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             val context = LocalContext.current
             val imageRequest = remember(record.uri, context) {
@@ -103,7 +99,7 @@ fun HistoryLightbox(
                             scale = (scale * zoom).coerceIn(0.5f, 3f)
                             offset = IntOffset(
                                 (offset.x + pan.x).roundToInt(),
-                                (offset.y + pan.y).roundToInt()
+                                (offset.y + pan.y).roundToInt(),
                             )
 
                             // "Bubble Exit" physics
@@ -118,7 +114,7 @@ fun HistoryLightbox(
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = Color.White)
                     }
-                }
+                },
             )
 
             // Header Info in Lightbox
@@ -127,18 +123,18 @@ fun HistoryLightbox(
                     .statusBarsPadding()
                     .align(Alignment.TopCenter)
                     .padding(top = 32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
                     text = record.name,
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
                 )
                 Text(
                     text = record.peerDevice ?: "Unknown Device",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.7f)
+                    color = Color.White.copy(alpha = 0.7f),
                 )
             }
         }

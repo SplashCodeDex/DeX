@@ -47,13 +47,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.dexstudios.dex.ui.components.glass.LiquidGlassPresets
-import com.dexstudios.dex.ui.components.glass.LiquidGlassTokens
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassTokens
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.shadow.Shadow
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * 3-Tier Detents for the Anchored Dynamic Floating Card:
@@ -64,14 +64,14 @@ import kotlinx.coroutines.launch
 enum class SheetTier(val fraction: Float) {
     Half(0.50f),
     High(0.80f),
-    Full(1.00f);
+    Full(1.00f),
 }
 
 enum class SheetExpandedMode {
     Photos,
     Audio,
     Files,
-    History;
+    History,
 }
 
 @Composable
@@ -86,7 +86,7 @@ fun NavBottomSheet(
         currentTier: SheetTier,
         halfHeightDp: Dp,
         expandTo: (SheetTier) -> Unit,
-        collapseToHalf: () -> Unit
+        collapseToHalf: () -> Unit,
     ) -> Unit,
     content: @Composable (expansionFraction: Float, paddingValues: PaddingValues) -> Unit,
 ) {
@@ -117,7 +117,7 @@ fun NavBottomSheet(
         val springSpec = remember {
             spring<Float>(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = 400f
+                stiffness = 400f,
             )
         }
 
@@ -190,7 +190,7 @@ fun NavBottomSheet(
                     topStart = radii.topStartDp.dp,
                     topEnd = radii.topEndDp.dp,
                     bottomStart = radii.bottomStartDp.dp,
-                    bottomEnd = radii.bottomEndDp.dp
+                    bottomEnd = radii.bottomEndDp.dp,
                 )
             }
         }
@@ -256,12 +256,12 @@ fun NavBottomSheet(
                                     onClick = {
                                         com.dexstudios.dex.ui.state.TopIslandState.isProfileExpanded = false
                                         com.dexstudios.dex.ui.history.HistoryState.isSearchExpanded = false
-                                    }
+                                    },
                                 )
                             } else {
                                 Modifier
-                            }
-                        )
+                            },
+                        ),
                 )
             }
         }
@@ -307,8 +307,8 @@ fun NavBottomSheet(
                                 com.dexstudios.dex.ui.state.TopIslandState.isProfileExpanded = false
                             }
                             // When drag is disabled the click is consumed (no-op): the sheet stays locked
-                        }
-                    )
+                        },
+                    ),
             )
         }
 
@@ -330,7 +330,7 @@ fun NavBottomSheet(
                     shape = sheetShape,
                     ambientColor = Color.Black.copy(alpha = 0.20f),
                     spotColor = Color.Black.copy(alpha = 0.30f),
-                    clip = false
+                    clip = false,
                 )
                 .then(
                     if (dragEnabled) {
@@ -343,7 +343,7 @@ fun NavBottomSheet(
                         dismissThresholdPx = with(density) { 50.dp.toPx() },
                         flingVelocityThresholdPx = with(density) { 350.dp.toPx() },
                         dragCommitThresholdPx = with(density) { 36.dp.toPx() },
-                        flingDismissBoundPx = with(density) { 30.dp.toPx() }
+                        flingDismissBoundPx = with(density) { 30.dp.toPx() },
                     )
                     val velocityTracker = VelocityTracker()
 
@@ -367,6 +367,7 @@ fun NavBottomSheet(
                                         onDismiss()
                                     }
                                 }
+
                                 is SheetSettleAction.SettleTo -> expandTo(action.tier, action.triggerHaptic)
                             }
                         },
@@ -384,21 +385,25 @@ fun NavBottomSheet(
                             // Dragging up is negative (increases height), dragging down is positive (decreases height)
                             val deltaHeight = -dragAmount
                             val adjustedDelta = when {
-                                h < halfHeightPx && deltaHeight < 0f -> deltaHeight * 0.55f // Below 50% elastic resistance
-                                h > fullHeightPx && deltaHeight > 0f -> deltaHeight * 0.28f // Above 100% overscroll resistance
+                                h < halfHeightPx && deltaHeight < 0f -> deltaHeight * 0.55f
+
+                                // Below 50% elastic resistance
+                                h > fullHeightPx && deltaHeight > 0f -> deltaHeight * 0.28f
+
+                                // Above 100% overscroll resistance
                                 else -> deltaHeight
                             }
                             val newTargetH = (h + adjustedDelta).coerceIn(0f, maxAllowedHeightPx)
                             scope.launch {
                                 animatableHeight.snapTo(newTargetH)
                             }
-                        }
+                        },
                     )
                         }
                     } else {
                         Modifier
-                    }
-                )
+                    },
+                ),
         ) {
             val isDark = isSystemInDarkTheme()
             val sheetBgColor = if (isDark) MaterialTheme.colorScheme.surfaceVariant else Color.White
@@ -416,13 +421,13 @@ fun NavBottomSheet(
                             Shadow(
                                 radius = 24.dp,
                                 color = Color.Black.copy(alpha = if (isDark) 0.45f else 0.16f),
-                                offset = DpOffset(0.dp, (-4).dp)
+                                offset = DpOffset(0.dp, (-4).dp),
                             )
                         },
                         innerShadow = { glassPreset.innerShadow },
                         onDrawSurface = {
                             drawRect(sheetBgColor)
-                        }
+                        },
                     )
             } else {
                 Modifier
@@ -433,12 +438,12 @@ fun NavBottomSheet(
 
             // Card Surface: Anchored Card with Authentic LiquidGlass Specular Glare
             Box(
-                modifier = sheetSurfaceModifier
+                modifier = sheetSurfaceModifier,
             ) {
                 // Card Inner Content
                 Column(
                     modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     // Clean drag handle at the top of the card
                     DragHandle()
@@ -449,7 +454,7 @@ fun NavBottomSheet(
                         currentTier,
                         with(density) { halfHeightPx.toDp() },
                         ::expandTo,
-                        ::collapseToHalf
+                        ::collapseToHalf,
                     )
                 }
             }
@@ -461,15 +466,13 @@ fun NavBottomSheet(
  * Clean drag handle at the top of the card.
  */
 @Composable
-private fun DragHandle(
-    modifier: Modifier = Modifier,
-) {
+private fun DragHandle(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .padding(top = 10.dp, bottom = 6.dp)
             .width(40.dp)
             .height(4.dp)
             .clip(RoundedCornerShape(2.dp))
-            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
+            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
     )
 }

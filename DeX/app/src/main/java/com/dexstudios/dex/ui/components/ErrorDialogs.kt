@@ -1,9 +1,6 @@
 package com.dexstudios.dex.ui.components
 
 import android.os.SystemClock
-import com.dexstudios.dex.ui.icons.MaterialSymbols as DeXIcons
-import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
@@ -22,24 +19,23 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.Measurable
-import androidx.compose.ui.layout.MeasureResult
-import androidx.compose.ui.layout.MeasureScope
-import androidx.compose.ui.node.LayoutModifierNode
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.node.DelegatingNode
-import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.DelegatingNode
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -48,45 +44,44 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dexstudios.dex.R
+import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPanel
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.network.DeviceConfig
 import com.dexstudios.dex.network.GoogleSignInManager
 import com.dexstudios.dex.network.PermissionManager
 import com.dexstudios.dex.network.ProtocolKeys
 import com.dexstudios.dex.ui.components.DeXPanel
-import com.dexstudios.dex.ui.components.bubbleFluidity
-import com.dexstudios.dex.ui.components.glass.LiquidGlassPanel
-import com.dexstudios.dex.ui.components.glass.LiquidGlassPresets
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import kotlin.time.Duration.Companion.milliseconds
+import com.dexstudios.dex.ui.icons.MaterialSymbols as DeXIcons
 
 @Composable
-fun NetworkErrorDialog(
-    error: String,
-    onDismiss: () -> Unit,
-    title: String = stringResource(R.string.error_network_title),
-    modifier: Modifier = Modifier
-) {
+fun NetworkErrorDialog(error: String, onDismiss: () -> Unit, title: String = stringResource(R.string.error_network_title), modifier: Modifier = Modifier) {
     val dialogBackdrop = rememberLayerBackdrop()
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .zIndex(100f)
+            .zIndex(100f),
     ) {
         // 1. Capture the Dim Background
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(dialogBackdrop)
+                .layerBackdrop(dialogBackdrop),
         ) {
             Box(
                 modifier = Modifier
@@ -95,8 +90,8 @@ fun NetworkErrorDialog(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = onDismiss
-                    )
+                        onClick = onDismiss,
+                    ),
             )
         }
 
@@ -105,7 +100,7 @@ fun NetworkErrorDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .imePadding(),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             DeXGlareCard(
                 shape = RoundedCornerShape(32.dp),
@@ -115,8 +110,8 @@ fun NetworkErrorDialog(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = {} // consume clicks on dialog
-                    )
+                        onClick = {}, // consume clicks on dialog
+                    ),
             ) {
                 Column(modifier = Modifier.padding(24.dp)) {
                     Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.error)
@@ -181,8 +176,11 @@ fun PairingRequestDialog(
     // Countdown mirroring the PC's PIN panel expiry.
     LaunchedEffect(Unit) {
         val durationMs = 60_000L
-        val deadline = if (deadlineElapsedMs > 0) deadlineElapsedMs
-                       else SystemClock.elapsedRealtime() + durationMs
+        val deadline = if (deadlineElapsedMs > 0) {
+            deadlineElapsedMs
+        } else {
+            SystemClock.elapsedRealtime() + durationMs
+        }
 
         while (true) {
             val remainingMs = deadline - SystemClock.elapsedRealtime()
@@ -197,7 +195,7 @@ fun PairingRequestDialog(
 
     val dimAlpha by animateFloatAsState(
         targetValue = if (isSuccess) 0.2f else 0.6f,
-        animationSpec = tween(800)
+        animationSpec = tween(800),
     )
 
     val dialogBackdrop = rememberLayerBackdrop()
@@ -205,13 +203,13 @@ fun PairingRequestDialog(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .zIndex(100f)
+            .zIndex(100f),
     ) {
         // 1. Capture the Dim Background
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(dialogBackdrop)
+                .layerBackdrop(dialogBackdrop),
         ) {
             Box(
                 modifier = Modifier
@@ -220,8 +218,8 @@ fun PairingRequestDialog(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = {}
-                    )
+                        onClick = {},
+                    ),
             )
         }
 
@@ -230,18 +228,18 @@ fun PairingRequestDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .imePadding(),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             AnimatedVisibility(
                 visible = visible,
                 enter = fadeIn(tween(400)) + scaleIn(tween(400, easing = BackOut), initialScale = 0.85f),
-                exit = fadeOut(tween(300)) + scaleOut(tween(300), targetScale = 0.85f)
+                exit = fadeOut(tween(300)) + scaleOut(tween(300), targetScale = 0.85f),
             ) {
                 DeXGlareCard(
                 shape = RoundedCornerShape(32.dp),
                     modifier = Modifier
                         .widthIn(max = 400.dp)
-                        .fillMaxWidth(0.9f)
+                        .fillMaxWidth(0.9f),
                 ) {
                     // Close Button
                     DynamicDismissButton(
@@ -262,13 +260,13 @@ fun PairingRequestDialog(
 
                     Column(
                         modifier = Modifier.padding(top = 24.dp, bottom = 24.dp, start = 24.dp, end = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Icon(
                             imageVector = DeXIcons.Devices,
                             contentDescription = null,
                             modifier = Modifier.size(40.dp),
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.primary,
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -276,10 +274,10 @@ fun PairingRequestDialog(
                         Text(
                             stringResource(R.string.pairing_enter_pin_on_device, alias),
                             style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
                             ),
                             color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
                         )
 
                         Spacer(modifier = Modifier.height(24.dp))
@@ -294,14 +292,14 @@ fun PairingRequestDialog(
                                     fadeIn().togetherWith(fadeOut())
                                 }
                             },
-                            label = "success_morph"
+                            label = "success_morph",
                         ) { success ->
                             if (success) {
                                 Icon(
                                     imageVector = DeXIcons.CheckCircle,
                                     contentDescription = "Success",
                                     modifier = Modifier.size(64.dp),
-                                    tint = MaterialTheme.colorScheme.primary
+                                    tint = MaterialTheme.colorScheme.primary,
                                 )
                             } else {
                                 PinInputField(
@@ -319,7 +317,7 @@ fun PairingRequestDialog(
                                     isError = isError,
                                     isSuccess = isSuccess,
                                     greenSlotsCount = greenSlotsCount,
-                                    focusRequester = focusRequester
+                                    focusRequester = focusRequester,
                                 )
                             }
                         }
@@ -329,7 +327,7 @@ fun PairingRequestDialog(
                                 stringResource(R.string.pairing_wrong_pin),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.padding(top = 12.dp)
+                                modifier = Modifier.padding(top = 12.dp),
                             )
                         }
 
@@ -343,18 +341,24 @@ fun PairingRequestDialog(
                                     .fillMaxWidth(0.6f)
                                     .height(4.dp)
                                     .clip(CircleShape),
-                                color = if (secondsLeft <= 10) MaterialTheme.colorScheme.error
-                                        else MaterialTheme.colorScheme.primary,
+                                color = if (secondsLeft <= 10) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
                                 trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f),
-                                strokeCap = androidx.compose.ui.graphics.StrokeCap.Round
+                                strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
                             )
                             Spacer(Modifier.height(8.dp))
                             Text(
                                 stringResource(R.string.pairing_expires_in, secondsLeft),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (secondsLeft <= 10) MaterialTheme.colorScheme.error
-                                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                fontWeight = FontWeight.Medium
+                                color = if (secondsLeft <= 10) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                },
+                                fontWeight = FontWeight.Medium,
                             )
                         }
 
@@ -376,10 +380,14 @@ fun PairingRequestDialog(
                             },
                             modifier = Modifier.fillMaxWidth().height(52.dp),
                             enabled = isComplete && !isSuccess,
-                            colors = if (isSuccess) ButtonDefaults.buttonColors(
+                            colors = if (isSuccess) {
+                                ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
-                            ) else ButtonDefaults.buttonColors()
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                            )
+                            } else {
+                                ButtonDefaults.buttonColors()
+                            },
                         ) {
                             ConfirmButtonContent(isComplete, isSuccess)
                         }
@@ -397,14 +405,14 @@ private fun ConfirmButtonContent(isComplete: Boolean, isSuccess: Boolean = false
         transitionSpec = {
             (slideInVertically { it } + fadeIn()).togetherWith(slideOutVertically { -it } + fadeOut())
         },
-        label = "button_text_morph"
+        label = "button_text_morph",
     ) { success ->
         if (success) {
             Text(
                 "Connected",
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
             )
         } else {
             Crossfade(targetState = isComplete, animationSpec = tween(300), label = "confirm_crossfade") { complete ->
@@ -413,14 +421,14 @@ private fun ConfirmButtonContent(isComplete: Boolean, isSuccess: Boolean = false
                         "confirm",
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 } else {
                     Text(
                         "enter pin",
                         fontWeight = FontWeight.Medium,
                         fontSize = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
                     )
                 }
             }
@@ -441,7 +449,7 @@ fun PinInputField(
     isError: Boolean,
     isSuccess: Boolean = false,
     greenSlotsCount: Int = 0,
-    focusRequester: FocusRequester = remember { FocusRequester() }
+    focusRequester: FocusRequester = remember { FocusRequester() },
 ) {
     val infiniteTransition = rememberInfiniteTransition()
     val cursorAlpha by infiniteTransition.animateFloat(
@@ -454,9 +462,9 @@ fun PinInputField(
                 1f at 499
                 0f at 500
                 0f at 999
-            }
+            },
         ),
-        label = "cursor_blink"
+        label = "cursor_blink",
     )
 
     BasicTextField(
@@ -475,7 +483,7 @@ fun PinInputField(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     repeat(ProtocolKeys.PIN_LENGTH) { index ->
                         val char = when {
@@ -490,15 +498,17 @@ fun PinInputField(
                             targetValue = if (isSuccess) {
                                 // Merge towards center: index 2 is center
                                 (2 - index).dp * 48 // Approximate width + spacing
-                            } else 0.dp,
+                            } else {
+                                0.dp
+                            },
                             animationSpec = tween(600, easing = FastOutSlowInEasing),
-                            label = "merge_offset"
+                            label = "merge_offset",
                         )
 
                         val slotAlpha by animateFloatAsState(
                             targetValue = if (isSuccess) 0f else 1f,
                             animationSpec = tween(400, delayMillis = 200),
-                            label = "merge_alpha"
+                            label = "merge_alpha",
                         )
 
                         Box(
@@ -516,7 +526,7 @@ fun PinInputField(
                                         isFocused -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
                                         else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
                                     },
-                                    shape = RoundedCornerShape(16.dp)
+                                    shape = RoundedCornerShape(16.dp),
                                 )
                                 .border(
                                     width = if (isFocused || isGreen) 2.dp else 1.dp,
@@ -527,9 +537,9 @@ fun PinInputField(
                                         isFilled -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
                                         else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
                                     },
-                                    shape = RoundedCornerShape(16.dp)
+                                    shape = RoundedCornerShape(16.dp),
                                 ),
-                            contentAlignment = Alignment.Center
+                            contentAlignment = Alignment.Center,
                         ) {
                             AnimatedContent(
                                 targetState = char,
@@ -537,14 +547,14 @@ fun PinInputField(
                                     (scaleIn(animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow)) + fadeIn())
                                         .togetherWith(fadeOut(animationSpec = tween(100)))
                                 },
-                                label = "digit_animation"
+                                label = "digit_animation",
                             ) { digit ->
                                 Text(
                                     text = digit,
                                     style = MaterialTheme.typography.headlineMedium.copy(
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                                    )
+                                        color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                    ),
                                 )
                             }
 
@@ -558,14 +568,14 @@ fun PinInputField(
                                         .height(2.dp)
                                         .clip(CircleShape)
                                         .graphicsLayer { alpha = cursorAlpha }
-                                        .background(MaterialTheme.colorScheme.primary)
+                                        .background(MaterialTheme.colorScheme.primary),
                                 )
                             }
                         }
                     }
                 }
             }
-        }
+        },
     )
 }
 
@@ -586,13 +596,12 @@ private data class ShakeElement(val enabled: Boolean) : ModifierNodeElement<Shak
     }
 }
 
-private class ShakeNode(var enabled: Boolean) : Modifier.Node(), LayoutModifierNode {
+private class ShakeNode(var enabled: Boolean) :
+    Modifier.Node(),
+    LayoutModifierNode {
     private val offset = Animatable(0f)
 
-    override fun MeasureScope.measure(
-        measurable: Measurable,
-        constraints: Constraints
-    ): MeasureResult {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val placeable = measurable.measure(constraints)
         return layout(placeable.width, placeable.height) {
             placeable.placeWithLayer(0, 0) {
@@ -619,10 +628,8 @@ private class ShakeNode(var enabled: Boolean) : Modifier.Node(), LayoutModifierN
                     (-10f) at 200
                     5f at 250
                     0f at 300
-                }
+                },
             )
         }
     }
 }
-
-

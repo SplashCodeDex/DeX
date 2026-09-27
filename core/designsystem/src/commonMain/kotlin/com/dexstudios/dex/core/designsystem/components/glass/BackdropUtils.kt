@@ -1,4 +1,4 @@
-package com.dexstudios.dex.ui.components.glass
+package com.dexstudios.dex.core.designsystem.components.glass
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.kyant.backdrop.Backdrop

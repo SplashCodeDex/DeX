@@ -11,8 +11,6 @@ androidxTestEspresso = "3.7.0"
 coroutines = "1.11.0"
 junit = "4.13.2"
 kotlin = "2.4.10"
-nav3Core = "1.1.5"
-lifecycleViewmodelNav3 = "2.11.0"
 ktor = "3.5.2"
 serializationJson = "1.11.0"
 credentials = "1.6.0"
@@ -22,10 +20,11 @@ jmdns = "3.6.3"
 appfunctions = "1.0.0-alpha10"
 ksp = "2.3.10"
 # CMP Multiplatform
-compose-multiplatform = "1.11.1"
+compose-multiplatform = "1.12.0"
 compose-material3 = "1.11.0-alpha07"
 androidx-navigation-compose = "2.9.2"
-composeNativeTray = "2.1.0"
+composeNativeTray = "2.1.6"
+backdrop = "2.0.1"
 workManager = "2.11.2"
 koin-bom = "4.2.2"
 mockk = "1.14.11"
@@ -39,7 +38,7 @@ profileinstaller = "1.4.1"
 jna = "5.14.0"
 slf4j = "2.0.18"
 qrcode = "3.3.0"
-compottie = "2.2.4"
+compottie = "2.3.1"
 spotless = "8.10.0"
 kermit = "2.1.0"
 ktlint = "1.8.0"
@@ -50,6 +49,7 @@ compose-runtime = { group = "org.jetbrains.compose.runtime", name = "runtime", v
 compose-foundation = { group = "org.jetbrains.compose.foundation", name = "foundation", version.ref = "compose-multiplatform" }
 compose-ui = { group = "org.jetbrains.compose.ui", name = "ui", version.ref = "compose-multiplatform" }
 compose-material3 = { group = "org.jetbrains.compose.material3", name = "material3", version.ref = "compose-material3" }
+backdrop = { module = "io.github.kyant0:backdrop", version.ref = "backdrop" }
 compose-components-resources = { group = "org.jetbrains.compose.components", name = "components-resources", version.ref = "compose-multiplatform" }
 compose-components-uiToolingPreview = { group = "org.jetbrains.compose.components", name = "components-ui-tooling-preview", version.ref = "compose-multiplatform" }
 compose-desktop-currentOs = { group = "org.jetbrains.compose.desktop", name = "desktop", version.ref = "compose-multiplatform" }
@@ -114,9 +114,6 @@ json-org = { module = "org.json:json", version.ref = "orgjson" }
 androidx-appfunctions = { module = "androidx.appfunctions:appfunctions", version.ref = "appfunctions" }
 androidx-appfunctions-compiler = { module = "androidx.appfunctions:appfunctions-compiler", version.ref = "appfunctions" }
 androidx-navigation-compose = { module = "org.jetbrains.androidx.navigation:navigation-compose", version.ref = "androidx-navigation-compose" }
-androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "nav3Core" }
-androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "nav3Core" }
-androidx-lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycleViewmodelNav3" }
 androidx-lifecycle-viewmodel-compose-multiplatform = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "androidxLifecycle" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 jna-platform = { module = "net.java.dev.jna:jna-platform", version.ref = "jna" }

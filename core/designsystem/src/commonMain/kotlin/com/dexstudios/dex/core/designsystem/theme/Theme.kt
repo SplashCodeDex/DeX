@@ -12,6 +12,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 
+// ============================================================================
+// DeX Theme — THE single theme for the whole product.
+//
+// `core:designsystem` owns the only `DeXTheme` and the only Material color
+// schemes in the repository. Both entry points wrap their whole UI in it:
+//   - Android  : DeX/app ... MainActivity.setContent { DeXTheme { ... } }
+//   - Desktop  : composeApp ... main.kt, both the main and overlay windows
+//
+// A second DeXTheme (or a second `darkColorScheme`/`lightColorScheme` call)
+// anywhere else is a regression, not a variant. If a surface needs a colour
+// this file does not map, add a seed in Color.kt and map it here.
+//
+// Note: there is deliberately no `dynamicColor` (Material You) support. DeX
+// enforces its own monochrome palette — letting the OS wallpaper tint the UI
+// would defeat the whole design system — and Material's dynamic schemes are
+// Android-only, so honouring the flag here was never possible anyway. The old
+// Android-side DeXTheme carried a `dynamicColor` argument that no caller ever
+// passed and that could not have worked from commonMain; it is gone.
+// ============================================================================
+
 val DarkColorScheme = darkColorScheme(
     primary = DarkPrimary,
     onPrimary = DarkOnPrimary,
@@ -90,25 +110,35 @@ val LightColorScheme = lightColorScheme(
     scrim = Color.Black,
 )
 
+/**
+ * Ripple tuning shared by both platforms.
+ *
+ * DeX is a glass UI, so a stock Material ripple reads as a grey smear across
+ * every surface. These alphas are deliberately near-invisible; only the pressed
+ * state is allowed to register at all.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+private fun subtleRipple(darkTheme: Boolean): RippleConfiguration = RippleConfiguration(
+    // Android parity: raw black ripples in light, white in dark.
+    color = if (darkTheme) Color.White else Color.Black,
+    rippleAlpha = RippleAlpha(
+        draggedAlpha = 0.02f,
+        focusedAlpha = 0.02f,
+        hoveredAlpha = 0.02f,
+        pressedAlpha = 0.05f, // Exceptionally subtle, mostly for glass
+    ),
+)
+
+/**
+ * Wraps [content] in the one and only DeX theme: colour scheme, typography,
+ * shapes and ripple tuning, resolved once and shared by Android and Desktop.
+ *
+ * @param darkTheme whether to resolve the dark scheme. Defaults to the system setting.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DeXTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = false, // disabled to enforce the specific UI design
-    content: @Composable () -> Unit,
-) {
+fun DeXTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-
-    val subtleRipple = RippleConfiguration(
-        // Android parity: raw black ripples in light, white in dark.
-        color = if (darkTheme) Color.White else Color.Black,
-        rippleAlpha = RippleAlpha(
-            draggedAlpha = 0.02f,
-            focusedAlpha = 0.02f,
-            hoveredAlpha = 0.02f,
-            pressedAlpha = 0.05f, // Exceptionally subtle, mostly for glass
-        ),
-    )
 
     MaterialTheme(
         colorScheme = colorScheme,
@@ -116,7 +146,7 @@ fun DeXTheme(
         shapes = Shapes,
     ) {
         CompositionLocalProvider(
-            LocalRippleConfiguration provides subtleRipple,
+            LocalRippleConfiguration provides subtleRipple(darkTheme),
             content = content,
         )
     }

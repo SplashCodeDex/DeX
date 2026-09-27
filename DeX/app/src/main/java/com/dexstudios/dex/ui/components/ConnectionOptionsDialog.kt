@@ -21,23 +21,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dexstudios.dex.R
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPanel
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.core.designsystem.theme.spatialMenuEnter
 import com.dexstudios.dex.core.designsystem.theme.spatialMenuExit
 import com.dexstudios.dex.network.DiscoveredDevice
-import com.dexstudios.dex.ui.components.glass.LiquidGlassPanel
-import com.dexstudios.dex.ui.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.kyant.backdrop.Backdrop
 
 @Composable
-fun ConnectionOptionsDialog(
-    device: DiscoveredDevice,
-    backdrop: Backdrop,
-    onPinCode: () -> Unit,
-    onQrCode: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
-) {
+fun ConnectionOptionsDialog(device: DiscoveredDevice, backdrop: Backdrop, onPinCode: () -> Unit, onQrCode: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val transitionState = remember { MutableTransitionState(false) }
     var hasOpened by remember { mutableStateOf(false) }
 
@@ -59,11 +52,11 @@ fun ConnectionOptionsDialog(
         visibleState = transitionState,
         enter = spatialMenuEnter(),
         exit = spatialMenuExit(),
-        modifier = modifier
+        modifier = modifier,
     ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxSize(),
         ) {
             Box(
                 modifier = Modifier
@@ -72,9 +65,9 @@ fun ConnectionOptionsDialog(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = ::dismiss
+                        onClick = ::dismiss,
                     ),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 DeXGlareCard(
                     shape = RoundedCornerShape(48.dp),
@@ -85,18 +78,18 @@ fun ConnectionOptionsDialog(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                            onClick = {}
-                        )
+                            onClick = {},
+                        ),
                 ) {
                     Column(
                         modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Icon(
                             imageVector = MaterialSymbols.Devices,
                             contentDescription = null,
                             modifier = Modifier.size(40.dp),
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.primary,
                         )
 
                         Spacer(modifier = Modifier.height(16.dp))
@@ -106,7 +99,7 @@ fun ConnectionOptionsDialog(
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
                         )
 
                         Spacer(modifier = Modifier.height(32.dp))
@@ -114,7 +107,10 @@ fun ConnectionOptionsDialog(
                         ConnectionOptionItem(
                             icon = MaterialSymbols.Pin,
                             label = stringResource(R.string.connect_option_pin),
-                            onClick = { onPinCode(); dismiss() }
+                            onClick = {
+                                onPinCode()
+                                dismiss()
+                            },
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -122,7 +118,10 @@ fun ConnectionOptionsDialog(
                         ConnectionOptionItem(
                             icon = MaterialSymbols.QrCodeScanner,
                             label = stringResource(R.string.connect_option_qr),
-                            onClick = { onQrCode(); dismiss() }
+                            onClick = {
+                                onQrCode()
+                                dismiss()
+                            },
                         )
                     }
                 }
@@ -132,36 +131,32 @@ fun ConnectionOptionsDialog(
 }
 
 @Composable
-private fun ConnectionOptionItem(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit
-) {
+private fun ConnectionOptionItem(icon: ImageVector, label: String, onClick: () -> Unit) {
     DeXButton(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().height(64.dp),
         shape = RoundedCornerShape(20.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-            contentColor = MaterialTheme.colorScheme.onSurface
-        )
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     modifier = Modifier.size(22.dp),
-                    tint = MaterialTheme.colorScheme.onSurface
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
             Spacer(modifier = Modifier.width(16.dp))
@@ -169,7 +164,7 @@ private fun ConnectionOptionItem(
                 text = label,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
     }

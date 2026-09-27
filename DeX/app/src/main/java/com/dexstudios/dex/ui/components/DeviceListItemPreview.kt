@@ -2,9 +2,9 @@ package com.dexstudios.dex.ui.components
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import com.dexstudios.dex.core.designsystem.theme.DeXTheme
 import com.dexstudios.dex.network.DiscoveredDevice
 import com.dexstudios.dex.network.RegisterDto
-import com.dexstudios.dex.ui.theme.DeXTheme
 
 @Preview(showBackground = true)
 @Composable
@@ -23,13 +23,13 @@ fun DeviceListItemUntrustedPreview() {
                 download = true,
                 battery = 85,
                 isCharging = false,
-                wifiBand = "5GHz"
-            )
+                wifiBand = "5GHz",
+            ),
         )
         DeviceListItem(
             device = device,
             onClick = {},
-            isTrusted = false
+            isTrusted = false,
         )
     }
 }
@@ -51,13 +51,13 @@ fun DeviceListItemTrustedPreview() {
                 download = true,
                 battery = 42,
                 isCharging = true,
-                wifiBand = "5GHz"
-            )
+                wifiBand = "5GHz",
+            ),
         )
         DeviceListItem(
             device = device,
             onClick = {},
-            isTrusted = true
+            isTrusted = true,
         )
     }
 }

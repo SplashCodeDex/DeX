@@ -1,18 +1,27 @@
 package com.dexstudios.dex.ui.components.island
 
+import android.net.Uri
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -22,11 +31,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -34,33 +47,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.dexstudios.dex.ui.components.glass.LiquidGlassPresets
-import com.dexstudios.dex.ui.components.glass.LiquidGlassShadowProperties
-import com.dexstudios.dex.ui.icons.MaterialSymbols
-import com.kyant.backdrop.Backdrop
-
+import androidx.compose.ui.zIndex
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassShadowProperties
+import com.dexstudios.dex.core.designsystem.components.island.*
+import com.dexstudios.dex.network.DiscoveredDevice
 import com.dexstudios.dex.ui.components.DynamicDismissButton
 import com.dexstudios.dex.ui.components.DynamicDismissButtonDefaults
 import com.dexstudios.dex.ui.components.DynamicDismissButtonSize
-
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.zIndex
-import com.dexstudios.dex.ui.util.Formatters
-import android.net.Uri
-import com.dexstudios.dex.network.DiscoveredDevice
 import com.dexstudios.dex.ui.components.ExpandedSelectionDispatchContent
 import com.dexstudios.dex.ui.components.MediaThumbnailDisc
+import com.dexstudios.dex.ui.icons.MaterialSymbols
+import com.dexstudios.dex.ui.util.Formatters
+import com.kyant.backdrop.Backdrop
 
 /**
  * Living dynamic pill button that directly inherits all expandable and non-expandable properties
@@ -125,8 +124,8 @@ fun SelectedItemsCounterPill(
                 targetValue = 1f,
                 animationSpec = spring(
                     dampingRatio = 0.40f,
-                    stiffness = 380f
-                )
+                    stiffness = 380f,
+                ),
             )
         } else {
             previewingIndex = null
@@ -165,7 +164,7 @@ fun SelectedItemsCounterPill(
             expandedWidth = resolvedExpandedWidth,
             expandedHeight = 56.dp,
             fullIslandWidth = resolvedFullIslandWidth,
-            fullIslandHeight = resolvedFullIslandHeight
+            fullIslandHeight = resolvedFullIslandHeight,
         )
     }
 
@@ -201,11 +200,13 @@ fun SelectedItemsCounterPill(
                     onBigIslandExpandedChange(true)
                     onExpandedChange(true)
                 }
+
                 DynamicPillStage.Expanded -> {
                     previewingIndex = null
                     onBigIslandExpandedChange(false)
                     onExpandedChange(true)
                 }
+
                 DynamicPillStage.Compact, DynamicPillStage.Collapsed -> {
                     previewingIndex = null
                     onBigIslandExpandedChange(false)
@@ -252,9 +253,9 @@ fun SelectedItemsCounterPill(
                             previewingIndex = null
                             onBigIslandExpandedChange(true)
                             onLongPress?.invoke()
-                        }
+                        },
                     ),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 // Center media thumbnail disc
                 if (latestUri != null) {
@@ -263,14 +264,14 @@ fun SelectedItemsCounterPill(
                         size = 38.dp,
                         contentTint = contentTint,
                         borderWidth = 1.dp,
-                        borderColor = Color.White.copy(alpha = 0.40f)
+                        borderColor = Color.White.copy(alpha = 0.40f),
                     )
                 } else {
                     Icon(
                         imageVector = MaterialSymbols.Send,
                         contentDescription = "Send",
                         tint = contentTint,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(20.dp),
                     )
                 }
 
@@ -289,7 +290,7 @@ fun SelectedItemsCounterPill(
                         .background(MaterialTheme.colorScheme.primary)
                         .border(1.dp, Color.White.copy(alpha = 0.70f), CircleShape)
                         .padding(horizontal = 4.dp),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     RollingOdometerText(
                         count = displayCount,
@@ -297,7 +298,7 @@ fun SelectedItemsCounterPill(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
-                        motion = motion
+                        motion = motion,
                     )
                 }
             }
@@ -309,7 +310,7 @@ fun SelectedItemsCounterPill(
                     .fillMaxSize()
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 // Left: Stacked circular preview discs (up to 3 items + overflow badge)
                 val previewUris = selectedUris.take(3)
@@ -325,21 +326,21 @@ fun SelectedItemsCounterPill(
                                 previewingIndex = 0
                                 onBigIslandExpandedChange(true)
                                 onDirectInspect?.invoke(0)
-                            }
+                            },
                         ),
-                    contentAlignment = Alignment.CenterStart
+                    contentAlignment = Alignment.CenterStart,
                 ) {
                     previewUris.forEachIndexed { index, uri ->
                         Box(
                             modifier = Modifier
                                 .padding(start = (index * 14).dp)
-                                .zIndex((4 - index).toFloat())
+                                .zIndex((4 - index).toFloat()),
                         ) {
                             MediaThumbnailDisc(
                                 uri = uri,
                                 size = 30.dp,
                                 borderWidth = 1.dp,
-                                borderColor = Color.White.copy(alpha = 0.50f)
+                                borderColor = Color.White.copy(alpha = 0.50f),
                             )
                         }
                     }
@@ -354,14 +355,14 @@ fun SelectedItemsCounterPill(
                                 .background(Color.Black.copy(alpha = 0.65f))
                                 .border(1.dp, Color.White.copy(alpha = 0.60f), CircleShape)
                                 .padding(horizontal = 4.dp),
-                            contentAlignment = Alignment.Center
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = "+${displayCount - 3}",
                                 color = Color.White,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1
+                                maxLines = 1,
                             )
                         }
                     }
@@ -386,11 +387,11 @@ fun SelectedItemsCounterPill(
                                 previewingIndex = null
                                 onBigIslandExpandedChange(true)
                                 onLongPress?.invoke()
-                            }
+                            },
                         )
                         .padding(horizontal = 6.dp),
                     verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.Start
+                    horizontalAlignment = Alignment.Start,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RollingOdometerText(
@@ -399,7 +400,7 @@ fun SelectedItemsCounterPill(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
-                            motion = motion
+                            motion = motion,
                         )
                         Spacer(modifier = Modifier.width(3.dp))
                         val itemSuffix = if (displayCount != 1) "s" else ""
@@ -409,7 +410,7 @@ fun SelectedItemsCounterPill(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 13.sp,
-                            maxLines = 1
+                            maxLines = 1,
                         )
                     }
                     if (formattedSize.isNotEmpty()) {
@@ -419,7 +420,7 @@ fun SelectedItemsCounterPill(
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 10.sp,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -427,7 +428,7 @@ fun SelectedItemsCounterPill(
                 // Right: Dedicated Send action button + Dismiss button ('×')
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Box(
                         modifier = Modifier
@@ -437,15 +438,15 @@ fun SelectedItemsCounterPill(
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
-                                onClick = onSend
+                                onClick = onSend,
                             ),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = MaterialSymbols.Send,
                             contentDescription = "Send",
                             tint = contentTint,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(16.dp),
                         )
                     }
 
@@ -457,8 +458,8 @@ fun SelectedItemsCounterPill(
                         size = DynamicDismissButtonSize.Medium,
                         colors = DynamicDismissButtonDefaults.colors(
                             containerColor = contentTint.copy(alpha = 0.14f),
-                            contentColor = contentTint
-                        )
+                            contentColor = contentTint,
+                        ),
                     )
                 }
             }
@@ -480,8 +481,8 @@ fun SelectedItemsCounterPill(
                 onPairDevice = onPairDevice,
                 onRemoveUri = onRemoveUri,
                 previewingIndex = previewingIndex,
-                onPreviewingIndexChange = { previewingIndex = it }
+                onPreviewingIndexChange = { previewingIndex = it },
             )
-        }
+        },
     )
 }

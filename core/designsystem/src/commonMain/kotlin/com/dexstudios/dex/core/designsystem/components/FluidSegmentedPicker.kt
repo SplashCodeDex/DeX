@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dexstudios.dex.core.designsystem.components.glass.shinyGlare
 import com.dexstudios.dex.core.designsystem.theme.DarkBackground
+import com.dexstudios.dex.core.designsystem.theme.FluidSegmentedPickerTokens
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -77,25 +78,25 @@ fun <T> FluidSegmentedPicker(options: List<SegmentOption<T>>, selectedOption: T,
 
     val isDark = MaterialTheme.colorScheme.background == DarkBackground
     val containerBg = if (isDark) {
-        Color(0xFF22242A)
+        FluidSegmentedPickerTokens.Track.Dark
     } else {
-        Color(0xFFE4E7F0)
+        FluidSegmentedPickerTokens.Track.Light
     }
     val containerBorder = if (isDark) {
-        Color(0xFF33363F)
+        FluidSegmentedPickerTokens.TrackBorder.Dark
     } else {
-        Color(0xFFD0D4E0)
+        FluidSegmentedPickerTokens.TrackBorder.Light
     }
 
     val activePillBg = if (isDark) {
-        Color(0xFF363942)
+        FluidSegmentedPickerTokens.ActivePill.Dark
     } else {
-        Color(0xFFFFFFFF)
+        FluidSegmentedPickerTokens.ActivePill.Light
     }
     val activePillBorder = if (isDark) {
-        Color(0xFF4A4E5A)
+        FluidSegmentedPickerTokens.ActivePillBorder.Dark
     } else {
-        Color(0xFFCBD0DC)
+        FluidSegmentedPickerTokens.ActivePillBorder.Light
     }
 
     BoxWithConstraints(

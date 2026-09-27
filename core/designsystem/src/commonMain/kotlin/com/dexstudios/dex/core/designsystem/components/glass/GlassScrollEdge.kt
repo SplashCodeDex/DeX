@@ -1,4 +1,4 @@
-package com.dexstudios.dex.ui.components.glass
+package com.dexstudios.dex.core.designsystem.components.glass
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
@@ -46,10 +46,10 @@ fun GlassScrollEdge(
                         setFloatUniform("size", size.width, size.height)
                         setColorUniform("tint", tint)
                         setFloatUniform("tintIntensity", tintIntensity)
-                    }
+                    },
                 )
-            }
-        )
+            },
+        ),
     )
 }
 

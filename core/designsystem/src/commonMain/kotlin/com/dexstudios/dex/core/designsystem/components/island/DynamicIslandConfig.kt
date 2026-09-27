@@ -9,21 +9,41 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassConfig
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassShadowProperties
 
 /**
  * Bounds and layout dimensions configuration for dynamic morphing surfaces.
  *
+ * Carries the per-tier bounds for the full [DynamicPillStage] ladder, so one config describes a
+ * pill through every stage rather than only a collapsed/expanded pair.
+ *
  * @param collapsedWidth Width when collapsed at rest.
  * @param collapsedHeight Height when collapsed at rest.
- * @param expandedWidth Width when expanded. Use [Dp.Unspecified] to stretch dynamically to container width.
- * @param expandedHeight Height when expanded.
+ * @param compactWidth Width at the regulated [DynamicPillStage.Compact] stage. Defaults to [collapsedWidth].
+ * @param compactHeight Height at the regulated [DynamicPillStage.Compact] stage. Defaults to [collapsedHeight].
+ * @param expandedWidth Width at [DynamicPillStage.Expanded]. Use [Dp.Unspecified] to stretch dynamically to container width.
+ * @param expandedHeight Height at [DynamicPillStage.Expanded].
+ * @param fullIslandWidth Width at [DynamicPillStage.FullIsland]. Use [Dp.Unspecified] to stretch to container width.
+ * @param fullIslandHeight Height at [DynamicPillStage.FullIsland].
  */
-data class DynamicDimensions(val collapsedWidth: Dp = 56.dp, val collapsedHeight: Dp = 56.dp, val expandedWidth: Dp = 260.dp, val expandedHeight: Dp = 56.dp) {
+data class DynamicDimensions(
+    val collapsedWidth: Dp = 56.dp,
+    val collapsedHeight: Dp = 56.dp,
+    val compactWidth: Dp = collapsedWidth,
+    val compactHeight: Dp = collapsedHeight,
+    val expandedWidth: Dp = 260.dp,
+    val expandedHeight: Dp = 56.dp,
+    val fullIslandWidth: Dp = Dp.Unspecified,
+    val fullIslandHeight: Dp = 140.dp,
+) {
     companion object {
         /** Default dimensions for stadium pill buttons. */
         val PillDefault = DynamicDimensions(
             collapsedWidth = 56.dp,
             collapsedHeight = 56.dp,
+            compactWidth = 56.dp,
+            compactHeight = 56.dp,
             expandedWidth = 260.dp,
             expandedHeight = 56.dp,
         )
@@ -32,14 +52,18 @@ data class DynamicDimensions(val collapsedWidth: Dp = 56.dp, val collapsedHeight
         val IslandDefault = DynamicDimensions(
             collapsedWidth = 56.dp,
             collapsedHeight = 56.dp,
+            compactWidth = 56.dp,
+            compactHeight = 56.dp,
             expandedWidth = Dp.Unspecified,
             expandedHeight = 160.dp,
         )
 
-        /** Default dimensions for compact action pills. */
+        /** Default dimensions for compact action pills (e.g. History, Devices, collapsed active mode navbar). */
         val CompactPill = DynamicDimensions(
             collapsedWidth = 56.dp,
             collapsedHeight = 56.dp,
+            compactWidth = 56.dp,
+            compactHeight = 56.dp,
             expandedWidth = 130.dp,
             expandedHeight = 56.dp,
         )
@@ -48,10 +72,61 @@ data class DynamicDimensions(val collapsedWidth: Dp = 56.dp, val collapsedHeight
         val ProfilePill = DynamicDimensions(
             collapsedWidth = 56.dp,
             collapsedHeight = 56.dp,
+            compactWidth = 56.dp,
+            compactHeight = 56.dp,
             expandedWidth = 210.dp,
             expandedHeight = 56.dp,
         )
+
+        /** Full island resting card surface (e.g. Profile stage 2). */
+        val FullIsland = DynamicDimensions(
+            collapsedWidth = 56.dp,
+            collapsedHeight = 56.dp,
+            compactWidth = 56.dp,
+            compactHeight = 56.dp,
+            expandedWidth = Dp.Unspecified,
+            expandedHeight = 140.dp,
+        )
+
+        /** Expanded island card surface during active file transfers. */
+        val TransferIsland = DynamicDimensions(
+            collapsedWidth = 56.dp,
+            collapsedHeight = 56.dp,
+            compactWidth = 56.dp,
+            compactHeight = 56.dp,
+            expandedWidth = Dp.Unspecified,
+            expandedHeight = 180.dp,
+        )
+
+        /** Default dimensions for the selected items counter action pill (collapsed to zero at rest). */
+        val SelectionCounterPill = DynamicDimensions(
+            collapsedWidth = 0.dp,
+            collapsedHeight = 56.dp,
+            compactWidth = 56.dp,
+            compactHeight = 56.dp,
+            expandedWidth = 180.dp,
+            expandedHeight = 56.dp,
+        )
     }
+}
+
+/**
+ * 3-tier spatial regulation stage for Dynamic Pill Buttons (Apple Dynamic Island pattern).
+ *
+ * - [Collapsed]: Resting state (e.g. 0.dp hidden at rest, or 56.dp circular icon).
+ * - [Compact]: Regulated auxiliary state (56.dp circular capsule with icon + badge when sibling has focus).
+ * - [Expanded]: Full interactive stadium pill (160.dp - 260.dp with full actions and dismiss button).
+ * - [FullIsland]: Full-width card surface for rich content (e.g. profile identity, active transfer).
+ */
+enum class DynamicPillStage {
+    Collapsed,
+    Compact,
+    Expanded,
+    FullIsland,
+    ;
+
+    val isExpanded: Boolean get() = this == Expanded || this == FullIsland
+    val isVisible: Boolean get() = this != Collapsed
 }
 
 /**
@@ -200,81 +275,6 @@ data class ExpandedBubbleFluidityConfig(
 }
 
 /**
- * Pure Compose Multiplatform shadow properties.
- */
-data class LiquidGlassShadowProperties(
-    val radius: Dp = 0.dp,
-    val color: Color = Color.Black,
-    val alpha: Float = 0.20f,
-    val offset: DpOffset = DpOffset.Zero,
-    val innerRadius: Dp = 0.dp,
-    val innerColor: Color = Color.Black,
-    val innerAlpha: Float = 0f,
-    val innerOffset: DpOffset = DpOffset.Zero,
-) {
-    val offsetX: Dp get() = offset.x
-    val offsetY: Dp get() = offset.y
-    val innerOffsetX: Dp get() = innerOffset.x
-    val innerOffsetY: Dp get() = innerOffset.y
-
-    constructor(
-        radius: Dp = 0.dp,
-        color: Color = Color.Black,
-        alpha: Float = 0.20f,
-        offsetX: Dp = 0.dp,
-        offsetY: Dp = 0.dp,
-        innerRadius: Dp = 0.dp,
-        innerColor: Color = Color.Black,
-        innerAlpha: Float = 0f,
-        innerOffsetX: Dp = 0.dp,
-        innerOffsetY: Dp = 0.dp,
-    ) : this(
-        radius = radius,
-        color = color,
-        alpha = alpha,
-        offset = DpOffset(offsetX, offsetY),
-        innerRadius = innerRadius,
-        innerColor = innerColor,
-        innerAlpha = innerAlpha,
-        innerOffset = DpOffset(innerOffsetX, innerOffsetY),
-    )
-
-    companion object {
-        val None = LiquidGlassShadowProperties()
-        val Unexpanded = LiquidGlassShadowProperties(
-            radius = 23.dp,
-            color = Color.Black,
-            alpha = 0.28f,
-            offset = DpOffset(0.dp, 18.dp),
-            innerRadius = 10.dp,
-            innerColor = Color.Black,
-            innerAlpha = 0.22f,
-            innerOffset = DpOffset(0.dp, 2.dp),
-        )
-        val Expanded = LiquidGlassShadowProperties(
-            radius = 28.dp,
-            color = Color.Black,
-            alpha = 0.20f,
-            offset = DpOffset(0.dp, 24.dp),
-            innerRadius = 12.dp,
-            innerColor = Color.Black,
-            innerAlpha = 0.11f,
-            innerOffset = DpOffset(0.dp, 7.dp),
-        )
-        val ExpandedSearch = LiquidGlassShadowProperties(
-            radius = 33.dp,
-            color = Color.Black,
-            alpha = 0.35f,
-            offset = DpOffset(0.dp, 36.dp),
-            innerRadius = 10.dp,
-            innerColor = Color.Black,
-            innerAlpha = 0.20f,
-            innerOffset = DpOffset(0.dp, 2.dp),
-        )
-    }
-}
-
-/**
  * Grouped shadow configuration containing both unexpanded and expanded shadow variants.
  */
 data class DynamicShadowVariants(
@@ -373,7 +373,28 @@ data class DynamicAnticipationConfig(
     val nudgeSpeed: Float = 350f,
 ) {
     companion object {
+        /** CodeDeX tuned authentic anticipation, swell, and undershoot defaults. */
         val Default = DynamicAnticipationConfig()
+
+        /** Delicate anticipation with minimal nudge and soft swell. */
+        val Subtle = DynamicAnticipationConfig(
+            nudgeDistance = 16.dp,
+            squishScale = 1.10f,
+            anticipationDurationMillis = 60,
+            overshootVelocityMultiplier = -12f,
+            nudgeSpeed = 300f,
+        )
+
+        /** Expressive energetic anticipation with pronounced lunge. */
+        val Expressive = DynamicAnticipationConfig(
+            nudgeDistance = 35.dp,
+            squishScale = 1.30f,
+            anticipationDurationMillis = 90,
+            overshootVelocityMultiplier = -25f,
+            nudgeSpeed = 450f,
+        )
+
+        /** Completely disabled anticipation (no nudge or squish on expansion). */
         val Disabled = DynamicAnticipationConfig(enabled = false)
     }
 }
@@ -402,6 +423,8 @@ data class DynamicPillConfig(
     val contentBlur: DynamicContentBlurConfig = DynamicContentBlurConfig.Default,
     val anticipation: DynamicAnticipationConfig = DynamicAnticipationConfig.Default,
     val buttonExpansionOffset: DynamicButtonExpansionOffsetConfig = DynamicButtonExpansionOffsetConfig.Default,
+    val collapsedGlassConfig: LiquidGlassConfig? = null,
+    val expandedGlassConfig: LiquidGlassConfig? = null,
 ) {
     companion object {
         val Default = DynamicPillConfig()

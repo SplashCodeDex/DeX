@@ -129,11 +129,6 @@ dependencies {
   androidTestImplementation(libs.androidx.test.espresso.core)
   androidTestImplementation(libs.mockk.android)
 
-  // Navigation
-  implementation(libs.androidx.navigation3.ui)
-  implementation(libs.androidx.navigation3.runtime)
-  implementation(libs.androidx.lifecycle.viewmodel.navigation3)
-
   // Serialization, Shared Wire Protocol, Shared Data, Domain & Network (Plan 030)
   implementation(project(":core:protocol"))
   implementation(project(":core:data"))
