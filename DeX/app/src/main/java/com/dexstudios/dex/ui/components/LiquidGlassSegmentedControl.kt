@@ -1,5 +1,7 @@
 package com.dexstudios.dex.ui.components
 
+import android.graphics.RuntimeShader
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -50,13 +52,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp as lerpColor
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -65,20 +74,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.util.lerp as lerpFloat
 import androidx.compose.ui.zIndex
 import com.dexstudios.dex.ui.components.glass.LiquidGlassConfig
-import com.dexstudios.dex.ui.components.island.DynamicFluidityConfig
-import com.dexstudios.dex.ui.components.island.DynamicMotionConfig
 import com.dexstudios.dex.ui.components.glass.LiquidGlassPanel
 import com.dexstudios.dex.ui.components.glass.LiquidGlassPresets
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import com.dexstudios.dex.ui.components.glass.LiquidGlassShadowProperties
 import com.dexstudios.dex.ui.components.glass.LiquidGlassTokens
+import com.dexstudios.dex.ui.components.island.DynamicFluidityConfig
+import com.dexstudios.dex.ui.components.island.DynamicMotionConfig
 import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.dexstudios.dex.ui.theme.DeXTheme
 import com.kyant.backdrop.Backdrop
@@ -86,15 +89,12 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
-import android.graphics.RuntimeShader
-import android.os.Build
-import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.toArgb
-import kotlin.math.sign
-import kotlin.math.abs
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import androidx.compose.ui.input.pointer.util.VelocityTracker
+import kotlin.math.abs
+import kotlin.math.sign
+import androidx.compose.ui.graphics.lerp as lerpColor
+import androidx.compose.ui.util.lerp as lerpFloat
 
 private const val SPOTLIGHT_SHADER_SRC = """
     uniform float2 size;
@@ -112,12 +112,7 @@ private const val SPOTLIGHT_SHADER_SRC = """
 /**
  * Data model for an individual tab in the segmented control.
  */
-data class SegmentedControlItem(
-    val title: String,
-    val icon: ImageVector? = null,
-    val isSelected: Boolean,
-    val onClick: () -> Unit,
-)
+data class SegmentedControlItem(val title: String, val icon: ImageVector? = null, val isSelected: Boolean, val onClick: () -> Unit)
 
 /**
  * 1:1 High-Performance Liquid Glass Segmented Pill Control with Signature Bulging Physics.
@@ -168,7 +163,9 @@ fun LiquidGlassSegmentedControl(
                 horizontalPadding + (itemWidth * (pressedIndex ?: selectedIndex)) + (itemWidth / 2f)
             val diff = pressedCenterDp - selectedCenterDp
             if (diff > 0.dp) 8.dp else -8.dp
-        } else 0.dp
+        } else {
+            0.dp
+        }
 
     // Stretch width subtly during peak interaction
     val peakStretchDp = if (isPeaking) 4.dp else 0.dp
@@ -188,7 +185,9 @@ fun LiquidGlassSegmentedControl(
     val spotlightShader = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             RuntimeShader(SPOTLIGHT_SHADER_SRC)
-        } else null
+        } else {
+            null
+        }
     }
 
     // Boundary Overhang & Elastic Resistance (syncclipboard-xposed panelOffset):
@@ -328,7 +327,7 @@ fun LiquidGlassSegmentedControl(
                 .graphicsLayer { clip = false }
                 .bubbleFluidity(
                     targetScale = 0.96f,
-                    pullFactor = 0.04f,
+                    pullFactor = DynamicFluidityConfig.PULL_FACTOR,
                 )
                 .pointerInput(items.size) {
                     val touchSlopPx = viewConfiguration.touchSlop
@@ -441,7 +440,7 @@ fun LiquidGlassSegmentedControl(
             val currentShadowOffsetY = LiquidGlassTokens.ExpandedSearchShadowOffset.y * easeProgress
             val currentShadowOffset = DpOffset(0.dp, currentShadowOffsetY)
             val currentShadowColor = LiquidGlassTokens.ExpandedSearchShadowColor.copy(
-                alpha = LiquidGlassTokens.ExpandedSearchShadowColor.alpha * easeProgress
+                alpha = LiquidGlassTokens.ExpandedSearchShadowColor.alpha * easeProgress,
             )
 
             // Board: Authentic Liquid Glass Panel with Interactive Ambient Spotlight & Specular Rim Highlight
@@ -474,13 +473,13 @@ fun LiquidGlassSegmentedControl(
                                     spotlightShader.setFloatUniform("size", size.width, size.height)
                                     spotlightShader.setColorUniform(
                                         "color",
-                                        Color.White.copy(alpha = (if (isDark) 0.14f else 0.20f) * alpha).toArgb()
+                                        Color.White.copy(alpha = (if (isDark) 0.14f else 0.20f) * alpha).toArgb(),
                                     )
                                     spotlightShader.setFloatUniform("radius", spotlightRadius)
                                     spotlightShader.setFloatUniform("position", centerOffset.x, centerOffset.y)
                                     drawRect(
                                         ShaderBrush(spotlightShader),
-                                        blendMode = BlendMode.Plus
+                                        blendMode = BlendMode.Plus,
                                     )
                                 } else {
                                     drawCircle(
@@ -512,7 +511,7 @@ fun LiquidGlassSegmentedControl(
                                 blendMode = BlendMode.Plus,
                             )
                         }
-                    }
+                    },
             ) {
                 if (backdrop != null) {
                     LiquidGlassPanel(
@@ -616,11 +615,14 @@ fun LiquidGlassSegmentedControl(
                 modifier =
                     Modifier.requiredSize(totalWidth, samplingHeight).graphicsLayer {
                         clip = false
-                    }
+                    },
             ) {
                 val activeHighlighterBackdrop =
-                    if (backdrop != null) rememberCombinedBackdrop(backdrop, localControlBackdrop)
-                    else localControlBackdrop
+                    if (backdrop != null) {
+                        rememberCombinedBackdrop(backdrop, localControlBackdrop)
+                    } else {
+                        localControlBackdrop
+                    }
 
                 LiquidGlassPanel(
                     backdrop = activeHighlighterBackdrop,
@@ -668,11 +670,7 @@ fun LiquidGlassSegmentedControl(
  * Interactive Tab Item inside the segmented control with icon positioned above label.
  */
 @Composable
-private fun SegmentedTabItem(
-    item: SegmentedControlItem,
-    onPressedChanged: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun SegmentedTabItem(item: SegmentedControlItem, onPressedChanged: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val haptic = LocalHapticFeedback.current
@@ -707,7 +705,7 @@ private fun SegmentedTabItem(
     val iconScale by animateFloatAsState(
         targetValue = if (item.isSelected) DynamicFluidityConfig.Default.pressScale else 1.0f,
         animationSpec = DynamicMotionConfig.Default.springSpec(isExpanded = item.isSelected),
-        label = "segIconScale"
+        label = "segIconScale",
     )
 
     Column(
@@ -715,7 +713,7 @@ private fun SegmentedTabItem(
             modifier
                 .fillMaxHeight()
                 .clip(CircleShape)
-                .bubbleFluidity(targetScale = 0.90f, pullFactor = 0.08f)
+                .bubbleFluidity(targetScale = 0.90f, pullFactor = DynamicFluidityConfig.PULL_FACTOR)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,

@@ -4,8 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import com.dexstudios.dex.ui.util.Formatters
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -15,14 +13,14 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.core.net.toUri
@@ -52,24 +51,23 @@ import coil3.size.Size
 import com.dexstudios.dex.R
 import com.dexstudios.dex.network.TransferHistory
 import com.dexstudios.dex.network.TransferRecord
-import com.dexstudios.dex.ui.icons.MaterialSymbols as DeXIcons
 import com.dexstudios.dex.ui.components.bubbleFluidity
-import com.dexstudios.dex.ui.history.HistoryState
+import com.dexstudios.dex.ui.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.ui.history.HistoryDirection
-import com.dexstudios.dex.ui.history.HistoryType
 import com.dexstudios.dex.ui.history.HistorySort
+import com.dexstudios.dex.ui.history.HistoryState
+import com.dexstudios.dex.ui.history.HistoryType
 import com.dexstudios.dex.ui.history.HistoryViewMode
+import com.dexstudios.dex.ui.util.Formatters
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import java.util.Calendar
 import java.util.Locale
+import com.dexstudios.dex.ui.icons.MaterialSymbols as DeXIcons
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun HistoryScreen(
-    modifier: Modifier = Modifier,
-    listState: LazyListState = rememberLazyListState()
-) {
+fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = rememberLazyListState()) {
     val context = LocalContext.current
     val allItems by TransferHistory.items.collectAsStateWithLifecycle()
     val search = HistoryState.searchQuery
@@ -91,8 +89,11 @@ fun HistoryScreen(
                 }
             }
             .filter {
-                if (typeFilter == HistoryType.ALL) true
-                else getHistoryType(it.name) == typeFilter
+                if (typeFilter == HistoryType.ALL) {
+                    true
+                } else {
+                    getHistoryType(it.name) == typeFilter
+                }
             }
             .sortedWith { a, b ->
                 when (sortOrder) {
@@ -155,14 +156,15 @@ fun HistoryScreen(
     }
     val collapseThreshold = 200f
 
-    Box(modifier = modifier
+    Box(
+        modifier = modifier
         .fillMaxSize()
-        .clip(RoundedCornerShape(24.dp))
+        .clip(RoundedCornerShape(24.dp)),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(contentBackdrop)
+                .layerBackdrop(contentBackdrop),
         ) {
             // Dynamic Header
             Column(
@@ -174,7 +176,7 @@ fun HistoryScreen(
                         alpha = 1f - factor
                     }
                     .padding(top = statusBarHeight + 84.dp)
-                    .zIndex(2f)
+                    .zIndex(2f),
             ) {
                 if (selectionActive) {
                     Row(
@@ -182,7 +184,7 @@ fun HistoryScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 24.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { selectedIds = emptySet() }) {
@@ -193,7 +195,7 @@ fun HistoryScreen(
                                 text = "${selectedIds.size} Selected",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
                             )
                         }
                         Row {
@@ -214,23 +216,39 @@ fun HistoryScreen(
                             .fillMaxWidth()
                             .padding(start = 24.dp, end = 16.dp, bottom = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = stringResource(R.string.history_title),
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onBackground
+                            color = MaterialTheme.colorScheme.onBackground,
                         )
                         if (!isSearchExpanded) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { HistoryState.isFilterVisible = !isFilterVisible }) {
-                                    Icon(DeXIcons.FilterList, null, tint = if (isFilterVisible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                                    Icon(
+                                        DeXIcons.FilterList,
+                                        null,
+                                        tint = if (isFilterVisible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
                                 }
                                 IconButton(onClick = {
                                     HistoryState.viewMode = if (viewMode == HistoryViewMode.LIST) HistoryViewMode.GRID else HistoryViewMode.LIST
                                 }) {
-                                    Icon(if (viewMode == HistoryViewMode.LIST) DeXIcons.GridView else DeXIcons.ViewList, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                                    Icon(
+                                        if (viewMode ==
+                                        HistoryViewMode.LIST
+                                        ) {
+                                            DeXIcons.GridView
+                                        } else {
+                                            DeXIcons.ViewList
+                                        },
+                                            null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
                                 }
                                 var showMoreMenu by remember { mutableStateOf(false) }
                                 Box {
@@ -244,26 +262,37 @@ fun HistoryScreen(
                                             text = { Text("Sort by...") },
                                             onClick = { showSortSubmenu = true },
                                             leadingIcon = { Icon(DeXIcons.Sort, null, modifier = Modifier.size(18.dp)) },
-                                            trailingIcon = { Icon(DeXIcons.ExpandMore, null, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = -90f }) }
+                                            trailingIcon = { Icon(DeXIcons.ExpandMore, null, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = -90f }) },
                                         )
                                         if (items.isNotEmpty()) {
                                             DropdownMenuItem(
                                                 text = { Text(stringResource(R.string.history_clear_all)) },
-                                                onClick = { showClearConfirm = true; showMoreMenu = false },
-                                                leadingIcon = { Icon(DeXIcons.Delete, null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) }
+                                                onClick = {
+                                                    showClearConfirm = true
+                                                    showMoreMenu = false
+                                                },
+                                                leadingIcon = { Icon(DeXIcons.Delete, null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) },
                                             )
                                         }
 
                                         DropdownMenu(expanded = showSortSubmenu, onDismissRequest = { showSortSubmenu = false }) {
                                             HistorySort.entries.forEach { order ->
                                                 DropdownMenuItem(
-                                                    text = { Text(when(order) {
+                                                    text = {
+                                                        Text(
+                                                            when (order) {
                                                         HistorySort.DATE_DESC -> "Newest"
                                                         HistorySort.SIZE_DESC -> "Largest"
                                                         HistorySort.NAME_ASC -> "A-Z"
-                                                    }) },
-                                                    onClick = { HistoryState.sortOrder = order; showSortSubmenu = false; showMoreMenu = false },
-                                                    leadingIcon = { if (sortOrder == order) Icon(DeXIcons.Check, null, modifier = Modifier.size(18.dp)) }
+                                                    },
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        HistoryState.sortOrder = order
+                                                        showSortSubmenu = false
+                                                        showMoreMenu = false
+                                                    },
+                                                    leadingIcon = { if (sortOrder == order) Icon(DeXIcons.Check, null, modifier = Modifier.size(18.dp)) },
                                                 )
                                             }
                                         }
@@ -276,14 +305,14 @@ fun HistoryScreen(
                     AnimatedVisibility(
                         visible = isFilterVisible && !isSearchExpanded,
                         enter = expandVertically() + fadeIn(),
-                        exit = shrinkVertically() + fadeOut()
+                        exit = shrinkVertically() + fadeOut(),
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             HistoryDirection.entries.forEach { dir ->
                                 HistoryFilterChip(label = dir.name.lowercase().replaceFirstChar { it.uppercase() }, selected = dirFilter == dir, onClick = { HistoryState.directionFilter = dir })
@@ -302,7 +331,12 @@ fun HistoryScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 32.dp)) {
                         Icon(DeXIcons.History, null, modifier = Modifier.size(80.dp).graphicsLayer { alpha = 0.2f }, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.height(16.dp))
-                        Text(text = if (search.isNotBlank()) "No matching records" else stringResource(R.string.history_empty), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                        Text(
+                            text = if (search.isNotBlank()) "No matching records" else stringResource(R.string.history_empty),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
             } else {
@@ -311,7 +345,7 @@ fun HistoryScreen(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = statusBarHeight + 200.dp, bottom = 88.dp - navBarInset),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         groupOrder.forEach { label ->
                             val groupItems = groupedItems[label] ?: emptyList()
@@ -324,6 +358,7 @@ fun HistoryScreen(
                                 items(groupItems, key = { it.id }, contentType = { "history_row" }) { record ->
                                     var showItemMenu by remember { mutableStateOf(false) }
                                     val isSelected = selectedIds.contains(record.id)
+
                                     // confirmValueChange is deprecated without replacement; the
                                     // swipe-veto behavior here is intentional, so suppress the warning.
                                     @Suppress("DEPRECATION")
@@ -342,16 +377,20 @@ fun HistoryScreen(
                                                             putExtra(Intent.EXTRA_STREAM, uri)
                                                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                                                         }
-                                                        context.startActivity(Intent.createChooser(intent, "Share file").apply {
+                                                        context.startActivity(
+                                                            Intent.createChooser(intent, "Share file").apply {
                                                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                        })
+                                                        },
+                                                        )
                                                     }.onFailure {
                                                         Toast.makeText(context, "Unable to share file", Toast.LENGTH_SHORT).show()
                                                     }
                                                 }
                                                 false
-                                            } else false
-                                        }
+                                            } else {
+                                                false
+                                            }
+                                        },
                                     )
 
                                     SwipeToDismissBox(
@@ -374,12 +413,12 @@ fun HistoryScreen(
                                             }
                                             Box(
                                                 modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(color).padding(horizontal = 24.dp),
-                                                contentAlignment = alignment
+                                                contentAlignment = alignment,
                                             ) {
                                                 icon?.let { Icon(it, null, tint = if (alignment == Alignment.CenterStart) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
                                             }
                                         },
-                                        modifier = Modifier.animateItem()
+                                        modifier = Modifier.animateItem(),
                                     ) {
                                         HistoryRow(
                                             record = record,
@@ -397,13 +436,16 @@ fun HistoryScreen(
                                             },
                                             onThumbnailClick = {
                                                 lightboxRecord = record
-                                            }
+                                            },
                                         )
                                     }
 
                                     if (showItemMenu) {
                                         DropdownMenu(expanded = showItemMenu, onDismissRequest = { showItemMenu = false }) {
-                                            DropdownMenuItem(text = { Text("Delete") }, onClick = { TransferHistory.delete(context, record.id); showItemMenu = false }, leadingIcon = { Icon(DeXIcons.Close, null, modifier = Modifier.size(18.dp)) })
+                                            DropdownMenuItem(text = { Text("Delete") }, onClick = {
+                                                TransferHistory.delete(context, record.id)
+                                                showItemMenu = false
+                                            }, leadingIcon = { Icon(DeXIcons.Close, null, modifier = Modifier.size(18.dp)) })
                                             DropdownMenuItem(text = { Text("Share") }, onClick = {
                                                 val uri = record.uri?.toUri()
                                                 if (uri != null) {
@@ -414,16 +456,21 @@ fun HistoryScreen(
                                                             putExtra(Intent.EXTRA_STREAM, uri)
                                                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                                                         }
-                                                        context.startActivity(Intent.createChooser(intent, "Share file").apply {
+                                                        context.startActivity(
+                                                            Intent.createChooser(intent, "Share file").apply {
                                                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                        })
+                                                        },
+                                                        )
                                                     }.onFailure {
                                                         Toast.makeText(context, "Unable to share file", Toast.LENGTH_SHORT).show()
                                                     }
                                                 }
                                                 showItemMenu = false
                                             }, leadingIcon = { Icon(DeXIcons.IosShare, null, modifier = Modifier.size(18.dp)) })
-                                            DropdownMenuItem(text = { Text("Open Folder") }, onClick = { record.uri?.toUri()?.let { openFolderOf(context, it) }; showItemMenu = false }, leadingIcon = { Icon(DeXIcons.Folder, null, modifier = Modifier.size(18.dp)) })
+                                            DropdownMenuItem(text = { Text("Open Folder") }, onClick = {
+                                                record.uri?.toUri()?.let { openFolderOf(context, it) }
+                                                showItemMenu = false
+                                            }, leadingIcon = { Icon(DeXIcons.Folder, null, modifier = Modifier.size(18.dp)) })
                                         }
                                     }
                                 }
@@ -437,7 +484,7 @@ fun HistoryScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = statusBarHeight + 200.dp, bottom = 88.dp - navBarInset),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         groupOrder.forEach { label ->
                             val groupItems = groupedItems[label] ?: emptyList()
@@ -462,7 +509,7 @@ fun HistoryScreen(
                                         },
                                         onLongClick = {
                                             if (!selectionActive) selectedIds = setOf(record.id)
-                                        }
+                                        },
                                     )
                                 }
                             }
@@ -478,13 +525,16 @@ fun HistoryScreen(
                 title = { Text(stringResource(R.string.history_clear_confirm_title)) },
                 text = { Text(stringResource(R.string.history_clear_confirm_desc)) },
                 confirmButton = {
-                    TextButton(onClick = { TransferHistory.clear(context); showClearConfirm = false }) {
+                    TextButton(onClick = {
+                        TransferHistory.clear(context)
+                        showClearConfirm = false
+                    }) {
                         Text(stringResource(R.string.history_clear_all), color = MaterialTheme.colorScheme.error)
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showClearConfirm = false }) { Text(stringResource(R.string.cancel)) }
-                }
+                },
             )
         }
 
@@ -504,7 +554,7 @@ fun HistoryScreen(
                 },
                 dismissButton = {
                     TextButton(onClick = { showBulkDeleteConfirm = false }) { Text(stringResource(R.string.cancel)) }
-                }
+                },
             )
         }
 
@@ -512,12 +562,11 @@ fun HistoryScreen(
             HistoryLightbox(
                 record = it,
                 onDismiss = { lightboxRecord = null },
-                backdrop = contentBackdrop
+                backdrop = contentBackdrop,
             )
         }
     }
 }
-
 
 @Composable
 private fun HistoryFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
@@ -526,21 +575,20 @@ private fun HistoryFilterChip(label: String, selected: Boolean, onClick: () -> U
         modifier = Modifier.clip(CircleShape).bubbleFluidity(targetScale = 0.95f),
         color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent,
         shape = CircleShape,
-        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
     ) {
-        Text(text = label, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text = label,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
 @Composable
-private fun HistoryRow(
-    record: TransferRecord,
-    isSelected: Boolean = false,
-    isSelectionMode: Boolean = false,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onThumbnailClick: () -> Unit
-) {
+private fun HistoryRow(record: TransferRecord, isSelected: Boolean = false, isSelectionMode: Boolean = false, onClick: () -> Unit, onLongClick: () -> Unit, onThumbnailClick: () -> Unit) {
     val isSent = record.direction == "sent"
     val fileIcon = remember(record.name) { getFileIcon(record.name) }
     val type = remember(record.name) { getHistoryType(record.name) }
@@ -551,28 +599,44 @@ private fun HistoryRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
-            .background(if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else if (isFailed) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .background(
+                if (isSelected) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                } else if (isFailed) {
+                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f)
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            },
+            )
             .graphicsLayer { alpha = if (isFailed && !isSelected) 0.6f else 1f }
-            .bubbleFluidity(targetScale = 0.98f, pullFactor = 0.1f)
+            .bubbleFluidity(targetScale = 0.98f, pullFactor = DynamicFluidityConfig.PULL_FACTOR)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         if (isSelectionMode) {
             Icon(
                 imageVector = if (isSelected) DeXIcons.CheckCircle else DeXIcons.CheckCircleOutlined,
                 contentDescription = null,
                 tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                modifier = Modifier.padding(end = 12.dp).size(20.dp)
+                modifier = Modifier.padding(end = 12.dp).size(20.dp),
             )
         }
         Box(
             modifier = Modifier
                 .size(40.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(if (isFailed) MaterialTheme.colorScheme.error.copy(alpha = 0.12f) else if (isSent) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f))
+                .background(
+                    if (isFailed) {
+                        MaterialTheme.colorScheme.error.copy(alpha = 0.12f)
+                    } else if (isSent) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                },
+                )
                 .clickable(enabled = hasThumbnail, onClick = onThumbnailClick),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             if (hasThumbnail) {
                 val context = LocalContext.current
@@ -589,45 +653,72 @@ private fun HistoryRow(
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
-                    error = errorPainter
+                    error = errorPainter,
                 )
                 if (isFailed) {
                     Box(modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error))
                 }
             } else {
-                Icon(imageVector = fileIcon, contentDescription = null, tint = if (isFailed) MaterialTheme.colorScheme.error else if (isSent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
+                Icon(
+                    imageVector = fileIcon,
+                    contentDescription = null,
+                    tint = if (isFailed) {
+                        MaterialTheme.colorScheme.error
+                    } else if (isSent) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                },
+                    modifier = Modifier.size(20.dp),
+                )
             }
             Icon(
                 imageVector = if (isSent) DeXIcons.FileUpload else DeXIcons.FileDownload,
                 contentDescription = null,
                 tint = (if (isSent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary).copy(alpha = 0.5f),
-                modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp).size(10.dp)
+                modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp).size(10.dp),
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = record.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = record.name,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Spacer(modifier = Modifier.height(2.dp))
             val subText = buildString {
                 append(Formatters.formatBytes(record.size))
-                record.peerDevice?.let { append(" · "); append(it) }
+                record.peerDevice?.let {
+                    append(" · ")
+                    append(it)
+                }
             }
-            Text(text = subText, style = MaterialTheme.typography.bodySmall, color = if (isFailed) MaterialTheme.colorScheme.error.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = subText,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isFailed) MaterialTheme.colorScheme.error.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         if (isFailed) {
-            Text(text = record.status.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp))
+            Text(
+                text = record.status.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun HistoryGridItem(
-    record: TransferRecord,
-    isSelected: Boolean = false,
-    isSelectionMode: Boolean = false,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit
-) {
+private fun HistoryGridItem(record: TransferRecord, isSelected: Boolean = false, isSelectionMode: Boolean = false, onClick: () -> Unit, onLongClick: () -> Unit) {
     val isSent = record.direction == "sent"
     val fileIcon = remember(record.name) { getFileIcon(record.name) }
     val type = remember(record.name) { getHistoryType(record.name) }
@@ -638,20 +729,36 @@ private fun HistoryGridItem(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else if (isFailed) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .background(
+                if (isSelected) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                } else if (isFailed) {
+                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f)
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            },
+            )
             .graphicsLayer { alpha = if (isFailed && !isSelected) 0.6f else 1f }
-            .bubbleFluidity(targetScale = 0.95f, pullFactor = 0.1f)
+            .bubbleFluidity(targetScale = 0.95f, pullFactor = DynamicFluidityConfig.PULL_FACTOR)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
                 .aspectRatio(1f)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (isFailed) MaterialTheme.colorScheme.error.copy(alpha = 0.12f) else if (isSent) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)),
-            contentAlignment = Alignment.Center
+                .background(
+                    if (isFailed) {
+                        MaterialTheme.colorScheme.error.copy(alpha = 0.12f)
+                    } else if (isSent) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                },
+                ),
+            contentAlignment = Alignment.Center,
         ) {
             if (hasThumbnail) {
                 val context = LocalContext.current
@@ -668,10 +775,21 @@ private fun HistoryGridItem(
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
-                    error = errorPainter
+                    error = errorPainter,
                 )
             } else {
-                Icon(imageVector = fileIcon, contentDescription = null, tint = if (isFailed) MaterialTheme.colorScheme.error else if (isSent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(32.dp))
+                Icon(
+                    imageVector = fileIcon,
+                    contentDescription = null,
+                    tint = if (isFailed) {
+                        MaterialTheme.colorScheme.error
+                    } else if (isSent) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                },
+                    modifier = Modifier.size(32.dp),
+                )
             }
 
             if (isSelectionMode) {
@@ -683,7 +801,7 @@ private fun HistoryGridItem(
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f))
                         .border(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     if (isSelected) {
                         Icon(DeXIcons.Check, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
@@ -695,7 +813,7 @@ private fun HistoryGridItem(
                 imageVector = if (isSent) DeXIcons.FileUpload else DeXIcons.FileDownload,
                 contentDescription = null,
                 tint = (if (isSent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary).copy(alpha = 0.5f),
-                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(12.dp)
+                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(12.dp),
             )
         }
 
@@ -709,7 +827,7 @@ private fun HistoryGridItem(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 4.dp)
+            modifier = Modifier.padding(horizontal = 4.dp),
         )
 
         Text(
@@ -717,7 +835,7 @@ private fun HistoryGridItem(
             style = MaterialTheme.typography.bodySmall,
             color = if (isFailed) MaterialTheme.colorScheme.error.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -730,9 +848,11 @@ private fun openFolderOf(context: Context, fileUri: Uri) {
             setDataAndType(targetUri, "vnd.android.document/directory")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(Intent.createChooser(intent, "Open Folder").apply {
+        context.startActivity(
+            Intent.createChooser(intent, "Open Folder").apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        })
+        },
+        )
     } catch (e: Exception) {
         Toast.makeText(context, "No app found to open folders", Toast.LENGTH_SHORT).show()
     }
@@ -804,7 +924,7 @@ fun HistoryGridPreview() {
             contentPadding = PaddingValues(16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
         ) {
             items(5) { i ->
                 HistoryGridItem(
@@ -814,10 +934,10 @@ fun HistoryGridPreview() {
                         size = 1250000L,
                         timestamp = System.currentTimeMillis(),
                         direction = if (i % 2 == 0) "received" else "sent",
-                        peerDevice = "Device $i"
+                        peerDevice = "Device $i",
                     ),
                     onClick = {},
-                    onLongClick = {}
+                    onLongClick = {},
                 )
             }
         }

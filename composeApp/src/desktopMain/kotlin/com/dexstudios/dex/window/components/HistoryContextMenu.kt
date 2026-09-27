@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
 import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
 import com.dexstudios.dex.core.designsystem.components.glass.frostedSurface
+import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.core.designsystem.generated.resources.Res
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_article
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_delete
@@ -88,7 +89,7 @@ fun HistoryItemContextMenu(
                 backgroundColor = MaterialTheme.colorScheme.surfaceVariant,
                 opacity = 1.0f,
             )
-            .bubbleFluidity(targetScale = 0.98f, pullFactor = 0.04f),
+            .bubbleFluidity(targetScale = 0.98f, pullFactor = DynamicFluidityConfig.PULL_FACTOR),
     ) {
         // 1. Open
         ContextMenuItemRow(
@@ -190,7 +191,7 @@ fun HistoryCanvasContextMenu(
                 backgroundColor = MaterialTheme.colorScheme.surfaceVariant,
                 opacity = 1.0f,
             )
-            .bubbleFluidity(targetScale = 0.98f, pullFactor = 0.04f),
+            .bubbleFluidity(targetScale = 0.98f, pullFactor = DynamicFluidityConfig.PULL_FACTOR),
     ) {
         ContextMenuItemRow(
             icon = painterResource(Res.drawable.ic_fluent_folder),
@@ -301,7 +302,7 @@ private fun ContextMenuItemRow(icon: Painter, title: String, modifier: Modifier 
         onClick = onClick,
         enabled = enabled,
         interactionSource = itemInteraction,
-        modifier = modifier.bubbleFluidity(targetScale = 0.97f, pullFactor = 0.05f),
+        modifier = modifier.bubbleFluidity(targetScale = 0.97f, pullFactor = DynamicFluidityConfig.PULL_FACTOR),
         colors = MenuDefaults.itemColors(
             textColor = contentColor,
             disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),

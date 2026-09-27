@@ -1,10 +1,15 @@
 package com.dexstudios.dex.ui.components.island
 
+import android.content.ClipData
+import android.widget.Toast
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,33 +40,28 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import android.content.ClipData
-import android.widget.Toast
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.toClipEntry
-import androidx.compose.ui.zIndex
-import kotlinx.coroutines.launch
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.toClipEntry
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.dexstudios.dex.ui.components.DynamicDismissButton
 import com.dexstudios.dex.ui.components.DynamicDismissButtonDefaults
 import com.dexstudios.dex.ui.components.DynamicDismissButtonSize
@@ -70,6 +69,7 @@ import com.dexstudios.dex.ui.components.bubbleFluidity
 import com.dexstudios.dex.ui.components.glass.LiquidGlassShadowProperties
 import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.kyant.backdrop.Backdrop
+import kotlinx.coroutines.launch
 import timber.log.Timber
 
 /**
@@ -83,7 +83,7 @@ enum class PlaygroundSettingsCategory(val title: String) {
     PARALLAX("Parallax Scaling"),
     SHADOWS("Shadow Variants"),
     COLORS("Button Colors"),
-    BLUR("Content Blur")
+    BLUR("Content Blur"),
 }
 
 /**
@@ -91,11 +91,7 @@ enum class PlaygroundSettingsCategory(val title: String) {
  * physics, springs, and morphing states in real time.
  */
 @Composable
-fun DynamicIslandPlayground(
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-    backdrop: Backdrop? = null
-) {
+fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier, backdrop: Backdrop? = null) {
     var isPillExpanded by remember { mutableStateOf(false) }
     var isCompanionExpanded by remember { mutableStateOf(false) }
 
@@ -104,7 +100,7 @@ fun DynamicIslandPlayground(
     var collapseDamping by remember { mutableFloatStateOf(0.56f) }
     var stiffness by remember { mutableFloatStateOf(170f) }
     var pressScale by remember { mutableFloatStateOf(1.08f) }
-    var pullFactor by remember { mutableFloatStateOf(0.14f) }
+    var pullFactor by remember { mutableFloatStateOf(DynamicFluidityConfig.PULL_FACTOR) }
     var elasticity by remember { mutableFloatStateOf(0.13f) }
     var scalePressSpeed by remember { mutableFloatStateOf(288f) }
     var scalePressDamping by remember { mutableFloatStateOf(0.35f) }
@@ -162,7 +158,7 @@ fun DynamicIslandPlayground(
         anticipationSquishScale,
         anticipationDuration,
         overshootVelocityMultiplier,
-        anticipationNudgeSpeed
+        anticipationNudgeSpeed,
     ) {
         DynamicAnticipationConfig(
             enabled = enableAnticipation,
@@ -170,7 +166,7 @@ fun DynamicIslandPlayground(
             squishScale = anticipationSquishScale,
             anticipationDurationMillis = anticipationDuration.toInt(),
             overshootVelocityMultiplier = overshootVelocityMultiplier,
-            nudgeSpeed = anticipationNudgeSpeed
+            nudgeSpeed = anticipationNudgeSpeed,
         )
     }
 
@@ -183,7 +179,7 @@ fun DynamicIslandPlayground(
         unexpandedShadowAlpha,
         unexpandedInnerShadowRadius,
         unexpandedInnerShadowOffsetY,
-        unexpandedInnerShadowAlpha
+        unexpandedInnerShadowAlpha,
     ) {
         LiquidGlassShadowProperties(
             radius = unexpandedShadowRadius.dp,
@@ -193,7 +189,7 @@ fun DynamicIslandPlayground(
             innerRadius = unexpandedInnerShadowRadius.dp,
             innerColor = Color.Black,
             innerAlpha = unexpandedInnerShadowAlpha,
-            innerOffset = DpOffset(0.dp, unexpandedInnerShadowOffsetY.dp)
+            innerOffset = DpOffset(0.dp, unexpandedInnerShadowOffsetY.dp),
         )
     }
 
@@ -203,7 +199,7 @@ fun DynamicIslandPlayground(
         expandedShadowAlpha,
         expandedInnerShadowRadius,
         expandedInnerShadowOffsetY,
-        expandedInnerShadowAlpha
+        expandedInnerShadowAlpha,
     ) {
         LiquidGlassShadowProperties(
             radius = expandedShadowRadius.dp,
@@ -213,7 +209,7 @@ fun DynamicIslandPlayground(
             innerRadius = expandedInnerShadowRadius.dp,
             innerColor = Color.Black,
             innerAlpha = expandedInnerShadowAlpha,
-            innerOffset = DpOffset(0.dp, expandedInnerShadowOffsetY.dp)
+            innerOffset = DpOffset(0.dp, expandedInnerShadowOffsetY.dp),
         )
     }
 
@@ -222,7 +218,7 @@ fun DynamicIslandPlayground(
         DynamicMotionConfig(
             expandDampingRatio = expandDamping,
             collapseDampingRatio = collapseDamping,
-            stiffness = stiffness
+            stiffness = stiffness,
         )
     }
 
@@ -232,7 +228,7 @@ fun DynamicIslandPlayground(
         elasticity,
         scalePressSpeed,
         scalePressDamping,
-        scaleSettleSpeed
+        scaleSettleSpeed,
     ) {
         DynamicFluidityConfig(
             enabled = true,
@@ -241,14 +237,14 @@ fun DynamicIslandPlayground(
             elasticity = elasticity,
             scalePressSpeed = scalePressSpeed,
             scalePressDamping = scalePressDamping,
-            scaleSettleSpeed = scaleSettleSpeed
+            scaleSettleSpeed = scaleSettleSpeed,
         )
     }
 
     val liveShadows = remember(liveUnexpandedShadow, liveExpandedShadow) {
         DynamicShadowVariants(
             unexpanded = liveUnexpandedShadow,
-            expanded = liveExpandedShadow
+            expanded = liveExpandedShadow,
         )
     }
 
@@ -256,13 +252,13 @@ fun DynamicIslandPlayground(
         restingButtonColor,
         restingButtonAlpha,
         expandedButtonColor,
-        expandedButtonAlpha
+        expandedButtonAlpha,
     ) {
         DynamicColorVariants(
             restingColor = restingButtonColor,
             restingAlpha = restingButtonAlpha,
             expandedColor = expandedButtonColor,
-            expandedAlpha = expandedButtonAlpha
+            expandedAlpha = expandedButtonAlpha,
         )
     }
 
@@ -271,14 +267,14 @@ fun DynamicIslandPlayground(
         maxContentBlur,
         blurRiseDuration,
         blurOnExpand,
-        blurOnCollapse
+        blurOnCollapse,
     ) {
         DynamicContentBlurConfig(
             enabled = enableContentBlur,
             maxBlur = maxContentBlur.dp,
             blurOnExpand = blurOnExpand,
             blurOnCollapse = blurOnCollapse,
-            riseDurationMillis = blurRiseDuration.toInt()
+            riseDurationMillis = blurRiseDuration.toInt(),
         )
     }
 
@@ -367,7 +363,7 @@ fun DynamicIslandPlayground(
 
     Surface(
         modifier = modifier.fillMaxSize(),
-        color = Color.White
+        color = Color.White,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             // Screen-level background scrim for outside-tap dismissal (sits behind stage)
@@ -382,8 +378,8 @@ fun DynamicIslandPlayground(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 isPillExpanded = false
                                 isCompanionExpanded = false
-                            }
-                        )
+                            },
+                        ),
                 )
             }
 
@@ -392,11 +388,11 @@ fun DynamicIslandPlayground(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(bottom = 90.dp),
-                contentAlignment = Alignment.BottomCenter
+                contentAlignment = Alignment.BottomCenter,
             ) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     DynamicPillButton(
                         isExpanded = isPillExpanded,
@@ -423,13 +419,13 @@ fun DynamicIslandPlayground(
                                         .size(36.dp)
                                         .clip(CircleShape)
                                         .background(if (isRestingDark) MaterialTheme.colorScheme.primaryContainer else Color.Black.copy(alpha = 0.08f)),
-                                    contentAlignment = Alignment.Center
+                                    contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
                                         imageVector = MaterialSymbols.CheckCircle,
                                         contentDescription = "Pill Action",
                                         tint = if (isRestingDark) MaterialTheme.colorScheme.onPrimaryContainer else Color(0xFF1E1E24),
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                             }
@@ -449,24 +445,24 @@ fun DynamicIslandPlayground(
                                     .fillMaxSize()
                                     .padding(horizontal = 14.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .size(34.dp)
                                             .clip(CircleShape)
                                             .background(pillIconBg),
-                                        contentAlignment = Alignment.Center
+                                        contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
                                             imageVector = MaterialSymbols.CheckCircle,
                                             contentDescription = null,
                                             tint = pillIconTint,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(18.dp),
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(10.dp))
@@ -476,13 +472,13 @@ fun DynamicIslandPlayground(
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 14.sp,
                                             color = pillTitleColor,
-                                            maxLines = 1
+                                            maxLines = 1,
                                         )
                                         Text(
                                             text = "Stadium Capsule Morph",
                                             fontSize = 11.sp,
                                             color = pillSubtitleColor,
-                                            maxLines = 1
+                                            maxLines = 1,
                                         )
                                     }
                                 }
@@ -498,7 +494,7 @@ fun DynamicIslandPlayground(
                                     contentDescription = "Close",
                                 )
                             }
-                        }
+                        },
                     )
 
                     // Companion Button: Fully expandable pill (mirrors the left pill's kinematics)
@@ -536,9 +532,9 @@ fun DynamicIslandPlayground(
                                                 isCompanionActive -> MaterialTheme.colorScheme.primary
                                                 isRestingDark -> MaterialTheme.colorScheme.primaryContainer
                                                 else -> Color.Black.copy(alpha = 0.08f)
-                                            }
+                                            },
                                         ),
-                                    contentAlignment = Alignment.Center
+                                    contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
                                         imageVector = MaterialSymbols.Check,
@@ -548,7 +544,7 @@ fun DynamicIslandPlayground(
                                             isRestingDark -> MaterialTheme.colorScheme.onPrimaryContainer
                                             else -> Color(0xFF1E1E24)
                                         },
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                             }
@@ -574,24 +570,24 @@ fun DynamicIslandPlayground(
                                     .fillMaxSize()
                                     .padding(horizontal = 14.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .size(34.dp)
                                             .clip(CircleShape)
                                             .background(pillIconBg),
-                                        contentAlignment = Alignment.Center
+                                        contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
                                             imageVector = MaterialSymbols.Check,
                                             contentDescription = null,
                                             tint = pillIconTint,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(18.dp),
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(10.dp))
@@ -601,13 +597,13 @@ fun DynamicIslandPlayground(
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 14.sp,
                                             color = pillTitleColor,
-                                            maxLines = 1
+                                            maxLines = 1,
                                         )
                                         Text(
                                             text = "Expandable Action",
                                             fontSize = 11.sp,
                                             color = pillSubtitleColor,
-                                            maxLines = 1
+                                            maxLines = 1,
                                         )
                                     }
                                 }
@@ -624,15 +620,15 @@ fun DynamicIslandPlayground(
                                             onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 isCompanionActive = !isCompanionActive
-                                            }
+                                            },
                                         ),
-                                    contentAlignment = Alignment.Center
+                                    contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
                                         imageVector = MaterialSymbols.Check,
                                         contentDescription = "Toggle Action",
                                         tint = pillActionTint,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(16.dp),
                                     )
                                 }
 
@@ -649,7 +645,7 @@ fun DynamicIslandPlayground(
                                     contentDescription = "Close",
                                 )
                             }
-                        }
+                        },
                     )
                 }
             }
@@ -660,28 +656,28 @@ fun DynamicIslandPlayground(
                     .fillMaxWidth()
                     .statusBarsPadding()
                     .padding(16.dp)
-                    .zIndex(150f)
+                    .zIndex(150f),
             ) {
                 // Header Bar: Title and Exit Button
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = "Dynamic Island Lab",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.Black
+                        color = Color.Black,
                     )
                     Button(
                         onClick = onDismiss,
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         ),
-                        modifier = Modifier.height(36.dp)
+                        modifier = Modifier.height(36.dp),
                     ) {
                         Text("Exit", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
@@ -693,16 +689,16 @@ fun DynamicIslandPlayground(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Button(
                         onClick = exportConfigToClipboard,
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
                         ),
-                        modifier = Modifier.height(36.dp)
+                        modifier = Modifier.height(36.dp),
                     ) {
                         Text("Export Config", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
@@ -711,15 +707,15 @@ fun DynamicIslandPlayground(
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Color(0xFFF1F5F9),
-                            contentColor = Color.Black
+                            contentColor = Color.Black,
                         ),
-                        modifier = Modifier.height(36.dp)
+                        modifier = Modifier.height(36.dp),
                     ) {
                         Text(
                             text = if (showControls) "Hide Sliders" else "Tweak Sliders",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.Black
+                            color = Color.Black,
                         )
                     }
                     Button(
@@ -729,7 +725,7 @@ fun DynamicIslandPlayground(
                             collapseDamping = 0.56f
                             stiffness = 170f
                             pressScale = 1.08f
-                            pullFactor = 0.14f
+                            pullFactor = DynamicFluidityConfig.PULL_FACTOR
                             elasticity = 0.13f
                             scalePressSpeed = 288f
                             scalePressDamping = 0.35f
@@ -767,15 +763,15 @@ fun DynamicIslandPlayground(
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Color(0xFFF1F5F9),
-                            contentColor = Color.Black
+                            contentColor = Color.Black,
                         ),
-                        modifier = Modifier.height(36.dp)
+                        modifier = Modifier.height(36.dp),
                     ) {
                         Text(
                             text = "Default",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.Black
+                            color = Color.Black,
                         )
                     }
                 }
@@ -788,13 +784,13 @@ fun DynamicIslandPlayground(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 380.dp)
+                            .heightIn(max = 380.dp),
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .verticalScroll(rememberScrollState())
-                                .padding(16.dp)
+                                .padding(16.dp),
                         ) {
                             // Configuration Group Selector Chips
                             Text("CONFIGURATION GROUPS", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -803,7 +799,7 @@ fun DynamicIslandPlayground(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 PlaygroundSettingsCategory.values().forEach { category ->
                                     FilterChip(
@@ -812,8 +808,8 @@ fun DynamicIslandPlayground(
                                         label = { Text(category.title, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                        )
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                        ),
                                     )
                                 }
                             }
@@ -825,7 +821,7 @@ fun DynamicIslandPlayground(
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     PresetChip("Default", expandDamping == 0.5f && collapseDamping == 0.56f && stiffness == 170f) {
                                         expandDamping = 0.5f
@@ -850,7 +846,7 @@ fun DynamicIslandPlayground(
                                 Slider(
                                     value = expandDamping,
                                     onValueChange = { expandDamping = it },
-                                    valueRange = 0.15f..1.20f
+                                    valueRange = 0.15f..1.20f,
                                 )
 
                                 // Collapsing Damping Ratio Slider
@@ -858,7 +854,7 @@ fun DynamicIslandPlayground(
                                 Slider(
                                     value = collapseDamping,
                                     onValueChange = { collapseDamping = it },
-                                    valueRange = 0.15f..1.20f
+                                    valueRange = 0.15f..1.20f,
                                 )
 
                                 // Stiffness Slider
@@ -866,7 +862,7 @@ fun DynamicIslandPlayground(
                                 Slider(
                                     value = stiffness,
                                     onValueChange = { stiffness = it },
-                                    valueRange = 30f..1500f
+                                    valueRange = 30f..1500f,
                                 )
                             }
 
@@ -880,12 +876,16 @@ fun DynamicIslandPlayground(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     PresetChip("Anticipation: ${if (enableAnticipation) "ENABLED" else "DISABLED"}", selected = enableAnticipation) {
                                         enableAnticipation = !enableAnticipation
                                     }
-                                    PresetChip("Default (+32dp)", enableAnticipation && anticipationNudge == 32f && anticipationSquishScale == 1.25f && anticipationDuration == 70f && overshootVelocityMultiplier == -20f && anticipationNudgeSpeed == 350f) {
+                                    PresetChip(
+                                        "Default (+32dp)",
+                                        enableAnticipation && anticipationNudge == 32f && anticipationSquishScale == 1.25f && anticipationDuration == 70f && overshootVelocityMultiplier == -20f &&
+                                            anticipationNudgeSpeed == 350f,
+                                    ) {
                                         enableAnticipation = true
                                         anticipationNudge = 32f
                                         anticipationSquishScale = 1.25f
@@ -936,7 +936,7 @@ fun DynamicIslandPlayground(
                                 Slider(
                                     value = anticipationNudge,
                                     onValueChange = { anticipationNudge = it },
-                                    valueRange = -35f..35f
+                                    valueRange = -35f..35f,
                                 )
 
                                 // Nudge Speed Slider (50f to 1500f)
@@ -949,7 +949,7 @@ fun DynamicIslandPlayground(
                                 Slider(
                                     value = anticipationNudgeSpeed,
                                     onValueChange = { anticipationNudgeSpeed = it },
-                                    valueRange = 100f..1500f
+                                    valueRange = 100f..1500f,
                                 )
 
                                 // Scale Slider (0.50x to 1.40x)
@@ -962,7 +962,7 @@ fun DynamicIslandPlayground(
                                 Slider(
                                     value = anticipationSquishScale,
                                     onValueChange = { anticipationSquishScale = it },
-                                    valueRange = 0.50f..1.40f
+                                    valueRange = 0.50f..1.40f,
                                 )
 
                                 // Windup Duration Slider (0ms to 400ms)
@@ -970,7 +970,7 @@ fun DynamicIslandPlayground(
                                 Slider(
                                     value = anticipationDuration,
                                     onValueChange = { anticipationDuration = it },
-                                    valueRange = 0f..400f
+                                    valueRange = 0f..400f,
                                 )
 
                                 // Overshoot Velocity Multiplier Slider (-40f to +70f)
@@ -984,7 +984,7 @@ fun DynamicIslandPlayground(
                                 Slider(
                                     value = overshootVelocityMultiplier,
                                     onValueChange = { overshootVelocityMultiplier = it },
-                                    valueRange = -40f..70f
+                                    valueRange = -40f..70f,
                                 )
                             }
 
@@ -997,7 +997,7 @@ fun DynamicIslandPlayground(
                                 // Expanded State Fluidity Exemption Control
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     PresetChip("Expanded Stadium: ${if (pillExpandedFluidity) "ACTIVE" else "EXEMPT"}", selected = pillExpandedFluidity) {
                                         pillExpandedFluidity = !pillExpandedFluidity
@@ -1016,7 +1016,7 @@ fun DynamicIslandPlayground(
                                 Slider(
                                     value = pressScale,
                                     onValueChange = { pressScale = it },
-                                    valueRange = 0.70f..1.50f
+                                    valueRange = 0.70f..1.50f,
                                 )
 
                                 // Pull Factor Slider
@@ -1024,7 +1024,7 @@ fun DynamicIslandPlayground(
                                 Slider(
                                     value = pullFactor,
                                     onValueChange = { pullFactor = it },
-                                    valueRange = 0.00f..0.45f
+                                    valueRange = 0.00f..0.45f,
                                 )
 
                                 // Jelly Elasticity Slider
@@ -1037,7 +1037,7 @@ fun DynamicIslandPlayground(
                                 Slider(
                                     value = elasticity,
                                     onValueChange = { elasticity = it },
-                                    valueRange = 0.00f..1.00f
+                                    valueRange = 0.00f..1.00f,
                                 )
                             }
 
@@ -1057,7 +1057,7 @@ fun DynamicIslandPlayground(
                                 Slider(
                                     value = scalePressSpeed,
                                     onValueChange = { scalePressSpeed = it },
-                                    valueRange = 150f..1500f
+                                    valueRange = 150f..1500f,
                                 )
 
                                 // Press Parallax Smoothness / Damping Slider
@@ -1070,7 +1070,7 @@ fun DynamicIslandPlayground(
                                 Slider(
                                     value = scalePressDamping,
                                     onValueChange = { scalePressDamping = it },
-                                    valueRange = 0.35f..1.00f
+                                    valueRange = 0.35f..1.00f,
                                 )
 
                                 // Scale Settle Speed Slider
@@ -1083,7 +1083,7 @@ fun DynamicIslandPlayground(
                                 Slider(
                                     value = scaleSettleSpeed,
                                     onValueChange = { scaleSettleSpeed = it },
-                                    valueRange = 300f..3000f
+                                    valueRange = 300f..3000f,
                                 )
                             }
 
@@ -1094,14 +1094,14 @@ fun DynamicIslandPlayground(
                                     "SHADOW PROPERTIES (TWO VARIANTS)",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.primary,
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
 
                                 // Variant Selector Tabs: Unexpanded vs Expanded
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     FilterChip(
                                         selected = shadowVariantTab == 0,
@@ -1109,8 +1109,8 @@ fun DynamicIslandPlayground(
                                         label = { Text("Unexpanded Variant", fontSize = 11.sp) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                        )
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                        ),
                                     )
                                     FilterChip(
                                         selected = shadowVariantTab == 1,
@@ -1118,8 +1118,8 @@ fun DynamicIslandPlayground(
                                         label = { Text("Expanded Variant", fontSize = 11.sp) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                        )
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                        ),
                                     )
                                 }
 
@@ -1128,7 +1128,7 @@ fun DynamicIslandPlayground(
                                 // Preset chips for shadows
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     PresetChip("Default", selected = unexpandedShadowRadius == 23f && expandedShadowRadius == 28f) {
                                         unexpandedShadowRadius = 23f
@@ -1176,42 +1176,42 @@ fun DynamicIslandPlayground(
                                     Slider(
                                         value = unexpandedShadowRadius,
                                         onValueChange = { unexpandedShadowRadius = it },
-                                        valueRange = 0f..60f
+                                        valueRange = 0f..60f,
                                     )
 
                                     Text("Outer Drop Shadow Offset Y: ${unexpandedShadowOffsetY.toInt()}dp", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     Slider(
                                         value = unexpandedShadowOffsetY,
                                         onValueChange = { unexpandedShadowOffsetY = it },
-                                        valueRange = 0f..60f
+                                        valueRange = 0f..60f,
                                     )
 
                                     Text("Outer Drop Shadow Alpha: ${"%.2f".format(unexpandedShadowAlpha)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     Slider(
                                         value = unexpandedShadowAlpha,
                                         onValueChange = { unexpandedShadowAlpha = it },
-                                        valueRange = 0f..1f
+                                        valueRange = 0f..1f,
                                     )
 
                                     Text("Inner Shadow Radius: ${unexpandedInnerShadowRadius.toInt()}dp", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     Slider(
                                         value = unexpandedInnerShadowRadius,
                                         onValueChange = { unexpandedInnerShadowRadius = it },
-                                        valueRange = 0f..40f
+                                        valueRange = 0f..40f,
                                     )
 
                                     Text("Inner Shadow Offset Y: ${unexpandedInnerShadowOffsetY.toInt()}dp", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     Slider(
                                         value = unexpandedInnerShadowOffsetY,
                                         onValueChange = { unexpandedInnerShadowOffsetY = it },
-                                        valueRange = 0f..40f
+                                        valueRange = 0f..40f,
                                     )
 
                                     Text("Inner Shadow Alpha: ${"%.2f".format(unexpandedInnerShadowAlpha)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     Slider(
                                         value = unexpandedInnerShadowAlpha,
                                         onValueChange = { unexpandedInnerShadowAlpha = it },
-                                        valueRange = 0f..1f
+                                        valueRange = 0f..1f,
                                     )
                                 } else {
                                     // 2. Expanded Variant Tuning (All Shadow Parameters)
@@ -1219,42 +1219,42 @@ fun DynamicIslandPlayground(
                                     Slider(
                                         value = expandedShadowRadius,
                                         onValueChange = { expandedShadowRadius = it },
-                                        valueRange = 0f..80f
+                                        valueRange = 0f..80f,
                                     )
 
                                     Text("Outer Drop Shadow Offset Y: ${expandedShadowOffsetY.toInt()}dp", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     Slider(
                                         value = expandedShadowOffsetY,
                                         onValueChange = { expandedShadowOffsetY = it },
-                                        valueRange = 0f..60f
+                                        valueRange = 0f..60f,
                                     )
 
                                     Text("Outer Drop Shadow Alpha: ${"%.2f".format(expandedShadowAlpha)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     Slider(
                                         value = expandedShadowAlpha,
                                         onValueChange = { expandedShadowAlpha = it },
-                                        valueRange = 0f..1f
+                                        valueRange = 0f..1f,
                                     )
 
                                     Text("Inner Shadow Radius: ${expandedInnerShadowRadius.toInt()}dp", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     Slider(
                                         value = expandedInnerShadowRadius,
                                         onValueChange = { expandedInnerShadowRadius = it },
-                                        valueRange = 0f..40f
+                                        valueRange = 0f..40f,
                                     )
 
                                     Text("Inner Shadow Offset Y: ${expandedInnerShadowOffsetY.toInt()}dp", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     Slider(
                                         value = expandedInnerShadowOffsetY,
                                         onValueChange = { expandedInnerShadowOffsetY = it },
-                                        valueRange = 0f..50f
+                                        valueRange = 0f..50f,
                                     )
 
                                     Text("Inner Shadow Alpha: ${"%.2f".format(expandedInnerShadowAlpha)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     Slider(
                                         value = expandedInnerShadowAlpha,
                                         onValueChange = { expandedInnerShadowAlpha = it },
-                                        valueRange = 0f..1f
+                                        valueRange = 0f..1f,
                                     )
                                 }
                             }
@@ -1266,14 +1266,14 @@ fun DynamicIslandPlayground(
                                     "BUTTON COLOR OPTIONS (SURFACE TINT & OPACITY)",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.primary,
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
 
                                 // State Selector Tabs: Resting vs Expanded
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     FilterChip(
                                         selected = colorStateTab == 0,
@@ -1281,8 +1281,8 @@ fun DynamicIslandPlayground(
                                         label = { Text("Resting State Color", fontSize = 11.sp) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                        )
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                        ),
                                     )
                                     FilterChip(
                                         selected = colorStateTab == 1,
@@ -1290,8 +1290,8 @@ fun DynamicIslandPlayground(
                                         label = { Text("Expanded State Color", fontSize = 11.sp) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                        )
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                        ),
                                     )
                                 }
 
@@ -1303,7 +1303,7 @@ fun DynamicIslandPlayground(
                                 Text(
                                     text = if (colorStateTab == 0) "Resting Color Palette" else "Expanded Color Palette",
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
 
@@ -1318,14 +1318,14 @@ fun DynamicIslandPlayground(
                                     "Emerald" to Color(0xFF064E3B),
                                     "Crimson" to Color(0xFF881337),
                                     "Amber" to Color(0xFF78350F),
-                                    "Ocean" to Color(0xFF0C4A6E)
+                                    "Ocean" to Color(0xFF0C4A6E),
                                 )
 
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     swatches.forEach { (name, color) ->
                                         val isSelected = currentColor == color
@@ -1337,9 +1337,9 @@ fun DynamicIslandPlayground(
                                                 .border(
                                                     BorderStroke(
                                                         if (isSelected) 2.5.dp else 1.dp,
-                                                        if (isSelected) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.4f)
+                                                        if (isSelected) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.4f),
                                                     ),
-                                                    CircleShape
+                                                    CircleShape,
                                                 )
                                                 .clickable {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1349,14 +1349,14 @@ fun DynamicIslandPlayground(
                                                         expandedButtonColor = color
                                                     }
                                                 },
-                                            contentAlignment = Alignment.Center
+                                            contentAlignment = Alignment.Center,
                                         ) {
                                             if (isSelected) {
                                                 Icon(
                                                     imageVector = MaterialSymbols.Check,
                                                     contentDescription = name,
                                                     tint = if (color.luminance() > 0.5f) Color.Black else Color.White,
-                                                    modifier = Modifier.size(18.dp)
+                                                    modifier = Modifier.size(18.dp),
                                                 )
                                             }
                                         }
@@ -1368,7 +1368,7 @@ fun DynamicIslandPlayground(
                                 Text(
                                     text = "${if (colorStateTab == 0) "Resting" else "Expanded"} Opacity (Alpha): ${"%.2f".format(currentAlpha)} (${(currentAlpha * 100).toInt()}%)",
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                                 Slider(
                                     value = currentAlpha,
@@ -1379,7 +1379,7 @@ fun DynamicIslandPlayground(
                                             expandedButtonAlpha = it
                                         }
                                     },
-                                    valueRange = 0.0f..1.0f
+                                    valueRange = 0.0f..1.0f,
                                 )
                             }
 
@@ -1390,14 +1390,14 @@ fun DynamicIslandPlayground(
                                     "TRANSIENT OPTICAL CONTENT BLUR (EXPANSION & COLLAPSE)",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.primary,
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
 
                                 // Presets for Content Blur
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     PresetChip("Default (8dp)", enableContentBlur && maxContentBlur == 8f && blurRiseDuration == 75f) {
                                         enableContentBlur = true
@@ -1430,7 +1430,7 @@ fun DynamicIslandPlayground(
                                 // Master Toggle & Activation Phase Chips
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     PresetChip("Master Blur: ${if (enableContentBlur) "ACTIVE" else "DISABLED"}", selected = enableContentBlur) {
                                         enableContentBlur = !enableContentBlur
@@ -1451,7 +1451,7 @@ fun DynamicIslandPlayground(
                                     value = maxContentBlur,
                                     onValueChange = { maxContentBlur = it },
                                     valueRange = 0f..25f,
-                                    enabled = enableContentBlur
+                                    enabled = enableContentBlur,
                                 )
 
                                 // Blur Rise Duration Slider
@@ -1460,7 +1460,7 @@ fun DynamicIslandPlayground(
                                     value = blurRiseDuration,
                                     onValueChange = { blurRiseDuration = it },
                                     valueRange = 30f..200f,
-                                    enabled = enableContentBlur
+                                    enabled = enableContentBlur,
                                 )
                             }
                         }
@@ -1479,8 +1479,8 @@ private fun PresetChip(label: String, selected: Boolean, onClick: () -> Unit) {
         label = { Text(label, fontSize = 11.sp) },
         colors = FilterChipDefaults.filterChipColors(
             selectedContainerColor = MaterialTheme.colorScheme.primary,
-            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-        )
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+        ),
     )
 }
 
@@ -1493,13 +1493,13 @@ private fun StatusPill(label: String, color: Color, selected: Boolean, modifier:
             .border(1.dp, if (selected) color else Color.Transparent, CircleShape)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
+        horizontalArrangement = Arrangement.Center,
     ) {
         Box(
             modifier = Modifier
                 .size(8.dp)
                 .clip(CircleShape)
-                .background(color)
+                .background(color),
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(text = label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)

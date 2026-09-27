@@ -55,7 +55,7 @@ object DeXCloseButtonDefaults {
     val Fluidity = DynamicFluidityConfig(
         enabled = true,
         pressScale = 0.88f,
-        pullFactor = 0.08f,
+        pullFactor = DynamicFluidityConfig.PULL_FACTOR,
         elasticity = 0.12f,
         scalePressSpeed = 350f,
         scalePressDamping = 0.40f,

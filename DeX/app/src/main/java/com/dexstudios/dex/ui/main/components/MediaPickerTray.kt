@@ -1,10 +1,4 @@
 package com.dexstudios.dex.ui.main.components
-import timber.log.Timber
-
-import com.dexstudios.dex.network.checkHasMediaPermission
-import com.dexstudios.dex.network.getMediaPermissions
-import com.dexstudios.dex.ui.util.Formatters
-
 import android.Manifest
 import android.content.ContentUris
 import android.content.Context
@@ -18,10 +12,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,6 +54,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,47 +73,28 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.video.VideoFrameDecoder
 import coil3.video.videoFrameMillis
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.dexstudios.dex.network.checkHasMediaPermission
+import com.dexstudios.dex.network.getMediaPermissions
 import com.dexstudios.dex.ui.components.LiquidGlassButton
 import com.dexstudios.dex.ui.components.bubbleFluidity
+import com.dexstudios.dex.ui.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.ui.icons.MaterialSymbols
+import com.dexstudios.dex.ui.util.Formatters
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 
-data class RecentMediaItem(
-    val uri: Uri,
-    val name: String,
-    val size: Long = 0L,
-    val dateAdded: Long = 0L,
-    val isVideo: Boolean = false,
-)
+data class RecentMediaItem(val uri: Uri, val name: String, val size: Long = 0L, val dateAdded: Long = 0L, val isVideo: Boolean = false)
 
-data class RecentAudioItem(
-    val uri: Uri,
-    val name: String,
-    val title: String,
-    val artist: String,
-    val album: String,
-    val durationMs: Long,
-    val size: Long,
-    val dateAdded: Long,
-    val albumArtUri: Uri?,
-)
+data class RecentAudioItem(val uri: Uri, val name: String, val title: String, val artist: String, val album: String, val durationMs: Long, val size: Long, val dateAdded: Long, val albumArtUri: Uri?)
 
-data class RecentFileItem(
-    val uri: Uri,
-    val name: String,
-    val size: Long = 0L,
-    val dateAdded: Long = 0L,
-    val mimeType: String = "",
-    val extension: String = "",
-)
+data class RecentFileItem(val uri: Uri, val name: String, val size: Long = 0L, val dateAdded: Long = 0L, val mimeType: String = "", val extension: String = "")
 
 enum class MediaTrayTab {
     PhotosAndVideos,
     Audio,
-    Files
+    Files,
 }
 
 @Composable
@@ -140,7 +116,7 @@ fun MediaPickerTray(
 
     val pagerState = rememberPagerState(
         initialPage = currentTab.ordinal,
-        pageCount = { MediaTrayTab.entries.size }
+        pageCount = { MediaTrayTab.entries.size },
     )
 
     // Synchronize pager when currentTab changes from outside (e.g. navbar click)
@@ -184,7 +160,7 @@ fun MediaPickerTray(
 
     // Permission launcher for accessing device media and storage
     val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) { permissions ->
         val granted = permissions.values.any { it }
         hasPermission = granted
@@ -195,7 +171,7 @@ fun MediaPickerTray(
 
     // Storage Document Picker for deep browsing
     val systemDocPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments()
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
         if (uris.isNotEmpty()) {
             uris.forEach { if (!selectedUris.contains(it)) selectedUris.add(it) }
@@ -204,7 +180,7 @@ fun MediaPickerTray(
 
     // Camera capture launcher
     val cameraCapture = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicturePreview()
+        contract = ActivityResultContracts.TakePicturePreview(),
     ) { bitmap ->
         if (bitmap != null) {
             try {
@@ -278,20 +254,18 @@ fun MediaPickerTray(
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 6.dp),
     ) {
-
-
         // --- 2. Main Tray Body (Photos/Videos Grid vs. Audio List vs. Files List) ---
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(24.dp)),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             if (isLoading) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(36.dp),
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
                 )
             } else if (!hasPermission) {
                 // Permission Request Callout
@@ -300,13 +274,13 @@ fun MediaPickerTray(
                     verticalArrangement = Arrangement.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp)
+                        .padding(horizontal = 24.dp),
                 ) {
                     Icon(
                         imageVector = MaterialSymbols.Folder,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier.size(48.dp),
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -315,7 +289,7 @@ fun MediaPickerTray(
                         text = "Device Storage Access",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
 
                     Spacer(modifier = Modifier.height(4.dp))
@@ -324,7 +298,7 @@ fun MediaPickerTray(
                         text = "Allow access to easily select and share your photos, audio, and files",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
                     )
 
                     Spacer(modifier = Modifier.height(14.dp))
@@ -336,12 +310,12 @@ fun MediaPickerTray(
                         shape = RoundedCornerShape(20.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        )
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
                     ) {
                         Text(
                             text = "Grant Access",
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
@@ -376,8 +350,11 @@ fun MediaPickerTray(
                                         item = item,
                                         isSelected = isItemSelected,
                                         onToggle = {
-                                            if (isItemSelected) selectedUris.remove(item.uri)
-                                            else selectedUris.add(item.uri)
+                                            if (isItemSelected) {
+                                                selectedUris.remove(item.uri)
+                                            } else {
+                                                selectedUris.add(item.uri)
+                                            }
                                         },
                                     )
                                 }
@@ -389,23 +366,23 @@ fun MediaPickerTray(
                             if (audioItems.isEmpty()) {
                                 Box(
                                     modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
+                                    contentAlignment = Alignment.Center,
                                 ) {
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
+                                        verticalArrangement = Arrangement.Center,
                                     ) {
                                         Icon(
                                             imageVector = MaterialSymbols.MusicNote,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                            modifier = Modifier.size(40.dp)
+                                            modifier = Modifier.size(40.dp),
                                         )
                                         Spacer(modifier = Modifier.height(6.dp))
                                         Text(
                                             text = "No audio files found on device",
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                         )
                                     }
                                 }
@@ -413,7 +390,7 @@ fun MediaPickerTray(
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    contentPadding = PaddingValues(bottom = 80.dp)
+                                    contentPadding = PaddingValues(bottom = 80.dp),
                                 ) {
                                     items(audioItems, key = { it.uri.toString() }) { audio ->
                                         val isSelected = selectedUris.contains(audio.uri)
@@ -424,12 +401,15 @@ fun MediaPickerTray(
                                             isSelected = isSelected,
                                             isPlaying = isPlaying,
                                             onToggleSelect = {
-                                                if (isSelected) selectedUris.remove(audio.uri)
-                                                else selectedUris.add(audio.uri)
+                                                if (isSelected) {
+                                                    selectedUris.remove(audio.uri)
+                                                } else {
+                                                    selectedUris.add(audio.uri)
+                                                }
                                             },
                                             onTogglePlay = {
                                                 toggleAudioPreview(audio)
-                                            }
+                                            },
                                         )
                                     }
                                 }
@@ -441,12 +421,12 @@ fun MediaPickerTray(
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
-                                contentPadding = PaddingValues(bottom = 80.dp)
+                                contentPadding = PaddingValues(bottom = 80.dp),
                             ) {
                                 // Deep Browse Storage action header
                                 item(key = "browse_storage_header") {
                                     BrowseStorageHeaderCard(
-                                        onClick = { systemDocPicker.launch(arrayOf("*/*")) }
+                                        onClick = { systemDocPicker.launch(arrayOf("*/*")) },
                                     )
                                 }
 
@@ -457,19 +437,19 @@ fun MediaPickerTray(
                                             verticalArrangement = Arrangement.Center,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(vertical = 32.dp)
+                                                .padding(vertical = 32.dp),
                                         ) {
                                             Icon(
                                                 imageVector = MaterialSymbols.Article,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                                modifier = Modifier.size(36.dp)
+                                                modifier = Modifier.size(36.dp),
                                             )
                                             Spacer(modifier = Modifier.height(6.dp))
                                             Text(
                                                 text = "No recent files found in storage",
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                             )
                                         }
                                     }
@@ -481,9 +461,12 @@ fun MediaPickerTray(
                                             item = file,
                                             isSelected = isSelected,
                                             onToggleSelect = {
-                                                if (isSelected) selectedUris.remove(file.uri)
-                                                else selectedUris.add(file.uri)
-                                            }
+                                                if (isSelected) {
+                                                    selectedUris.remove(file.uri)
+                                                } else {
+                                                    selectedUris.add(file.uri)
+                                                }
+                                            },
                                         )
                                     }
                                 }
@@ -493,7 +476,6 @@ fun MediaPickerTray(
                 }
             }
         }
-
     }
 }
 
@@ -501,10 +483,7 @@ fun MediaPickerTray(
  * Modern Camera Capture Tile placed as the first box in the Photos grid.
  */
 @Composable
-private fun CameraCaptureCard(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun CameraCaptureCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val itemShape = RoundedCornerShape(22.dp)
     val isDark = isSystemInDarkTheme()
 
@@ -512,7 +491,7 @@ private fun CameraCaptureCard(
         modifier =
             modifier
                 .aspectRatio(1f)
-                .bubbleFluidity(targetScale = 1.04f, pullFactor = 0.05f)
+                .bubbleFluidity(targetScale = 1.04f, pullFactor = DynamicFluidityConfig.PULL_FACTOR)
                 .clip(itemShape)
                 .border(
                     width = 1.dp,
@@ -520,8 +499,11 @@ private fun CameraCaptureCard(
                     shape = itemShape,
                 )
                 .background(
-                    if (isDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                    if (isDark) {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                    },
                 )
                 .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -565,16 +547,13 @@ private fun CameraCaptureCard(
  * Header card to open the system Document Picker to browse all phone directories.
  */
 @Composable
-private fun BrowseStorageHeaderCard(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun BrowseStorageHeaderCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val cardShape = RoundedCornerShape(22.dp)
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .bubbleFluidity(targetScale = 1.02f, pullFactor = 0.03f)
+            .bubbleFluidity(targetScale = 1.02f, pullFactor = DynamicFluidityConfig.PULL_FACTOR)
             .clip(cardShape)
             .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f))
             .clickable(onClick = onClick)
@@ -586,13 +565,13 @@ private fun BrowseStorageHeaderCard(
                 .size(38.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = MaterialSymbols.Folder,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(20.dp),
             )
         }
 
@@ -603,13 +582,13 @@ private fun BrowseStorageHeaderCard(
                 text = "Browse Storage...",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
             )
             Text(
                 text = "Pick files from Downloads, Drive, SD Card",
                 style = MaterialTheme.typography.bodySmall,
                 fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             )
         }
     }
@@ -619,12 +598,7 @@ private fun BrowseStorageHeaderCard(
  * High-performance File/Document Card in the Sheet (Standard Material 3, No Liquid Glass overhead).
  */
 @Composable
-private fun FileDocumentCard(
-    item: RecentFileItem,
-    isSelected: Boolean,
-    onToggleSelect: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun FileDocumentCard(item: RecentFileItem, isSelected: Boolean, onToggleSelect: () -> Unit, modifier: Modifier = Modifier) {
     val cardShape = RoundedCornerShape(22.dp)
     val bgColor = if (isSelected) {
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
@@ -647,12 +621,12 @@ private fun FileDocumentCard(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .bubbleFluidity(targetScale = 1.02f, pullFactor = 0.03f)
+            .bubbleFluidity(targetScale = 1.02f, pullFactor = DynamicFluidityConfig.PULL_FACTOR)
             .clip(cardShape)
             .border(
                 width = if (isSelected) 1.5.dp else 0.5.dp,
                 color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.12f),
-                shape = cardShape
+                shape = cardShape,
             )
             .background(bgColor)
             .clickable(onClick = onToggleSelect)
@@ -665,21 +639,21 @@ private fun FileDocumentCard(
                 .size(46.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(badgeBgColor.copy(alpha = 0.18f)),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             if (ext.isNotEmpty() && ext.length <= 4) {
                 Text(
                     text = ext,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp,
-                    color = badgeBgColor
+                    color = badgeBgColor,
                 )
             } else {
                 Icon(
                     imageVector = MaterialSymbols.Article,
                     contentDescription = null,
                     tint = badgeBgColor,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
@@ -689,7 +663,7 @@ private fun FileDocumentCard(
         // 2. Middle: File Name, Size & Date
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.Center,
         ) {
             Text(
                 text = item.name,
@@ -698,7 +672,7 @@ private fun FileDocumentCard(
                 fontSize = 14.sp,
                 color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
 
             Spacer(modifier = Modifier.height(2.dp))
@@ -711,7 +685,7 @@ private fun FileDocumentCard(
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
         }
 
@@ -725,19 +699,19 @@ private fun FileDocumentCard(
                 .border(
                     width = if (isSelected) 0.dp else 1.5.dp,
                     color = if (isSelected) Color.Transparent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                    shape = CircleShape
+                    shape = CircleShape,
                 )
                 .background(
-                    if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
+                    if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
                 ),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             if (isSelected) {
                 Icon(
                     imageVector = MaterialSymbols.Check,
                     contentDescription = "Selected",
                     tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(14.dp),
                 )
             }
         }
@@ -748,14 +722,7 @@ private fun FileDocumentCard(
  * High-performance Custom Audio Track Card in the Sheet (Standard Material 3, No Liquid Glass overhead).
  */
 @Composable
-private fun AudioTrackCard(
-    item: RecentAudioItem,
-    isSelected: Boolean,
-    isPlaying: Boolean,
-    onToggleSelect: () -> Unit,
-    onTogglePlay: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun AudioTrackCard(item: RecentAudioItem, isSelected: Boolean, isPlaying: Boolean, onToggleSelect: () -> Unit, onTogglePlay: () -> Unit, modifier: Modifier = Modifier) {
     val cardShape = RoundedCornerShape(22.dp)
     val bgColor = if (isSelected) {
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
@@ -766,12 +733,12 @@ private fun AudioTrackCard(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .bubbleFluidity(targetScale = 1.02f, pullFactor = 0.03f)
+            .bubbleFluidity(targetScale = 1.02f, pullFactor = DynamicFluidityConfig.PULL_FACTOR)
             .clip(cardShape)
             .border(
                 width = if (isSelected) 1.5.dp else 0.5.dp,
                 color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.12f),
-                shape = cardShape
+                shape = cardShape,
             )
             .background(bgColor)
             .clickable(onClick = onToggleSelect)
@@ -784,7 +751,7 @@ private fun AudioTrackCard(
                 .size(46.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             if (item.albumArtUri != null) {
                 AsyncImage(
@@ -794,14 +761,14 @@ private fun AudioTrackCard(
                         .build(),
                     contentDescription = item.title,
                     modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
+                    contentScale = ContentScale.Crop,
                 )
             } else {
                 Icon(
                     imageVector = MaterialSymbols.MusicNote,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(24.dp),
                 )
             }
         }
@@ -811,7 +778,7 @@ private fun AudioTrackCard(
         // 2. Middle: Track Title, Artist, Duration & File Size
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.Center,
         ) {
             Text(
                 text = item.title.ifEmpty { item.name },
@@ -820,7 +787,7 @@ private fun AudioTrackCard(
                 fontSize = 14.sp,
                 color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
 
             Spacer(modifier = Modifier.height(2.dp))
@@ -833,7 +800,7 @@ private fun AudioTrackCard(
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
         }
 
@@ -845,16 +812,16 @@ private fun AudioTrackCard(
                 .size(32.dp)
                 .clip(CircleShape)
                 .background(
-                    if (isPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                    if (isPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                 )
                 .clickable(onClick = onTogglePlay),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = if (isPlaying) MaterialSymbols.Pause else MaterialSymbols.PlayArrow,
                 contentDescription = if (isPlaying) "Pause" else "Preview Play",
                 tint = if (isPlaying) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(18.dp),
             )
         }
 
@@ -868,19 +835,19 @@ private fun AudioTrackCard(
                 .border(
                     width = if (isSelected) 0.dp else 1.5.dp,
                     color = if (isSelected) Color.Transparent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                    shape = CircleShape
+                    shape = CircleShape,
                 )
                 .background(
-                    if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
+                    if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
                 ),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             if (isSelected) {
                 Icon(
                     imageVector = MaterialSymbols.Check,
                     contentDescription = "Selected",
                     tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(14.dp),
                 )
             }
         }
@@ -891,27 +858,22 @@ private fun AudioTrackCard(
  * Card for each photo/video media item in the grid.
  */
 @Composable
-private fun MediaThumbnailCard(
-    item: RecentMediaItem,
-    isSelected: Boolean,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun MediaThumbnailCard(item: RecentMediaItem, isSelected: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val itemShape = RoundedCornerShape(20.dp)
 
     Box(
         modifier = modifier
             .aspectRatio(1f)
-            .bubbleFluidity(targetScale = 1.04f, pullFactor = 0.05f)
+            .bubbleFluidity(targetScale = 1.04f, pullFactor = DynamicFluidityConfig.PULL_FACTOR)
             .clip(itemShape)
             .border(
                 width = if (isSelected) 2.5.dp else 0.5.dp,
                 color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.15f),
-                shape = itemShape
+                shape = itemShape,
             )
             .clickable(onClick = onToggle)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         val context = LocalContext.current
         val imageRequest = remember(item.uri, item.isVideo) {
@@ -931,7 +893,7 @@ private fun MediaThumbnailCard(
             model = imageRequest,
             contentDescription = item.name,
             modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop
+            contentScale = ContentScale.Crop,
         )
 
         // Video Indicator Badge
@@ -942,13 +904,13 @@ private fun MediaThumbnailCard(
                     .padding(6.dp)
                     .clip(RoundedCornerShape(4.dp))
                     .background(Color.Black.copy(alpha = 0.6f))
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
             ) {
                 Text(
                     text = "VIDEO",
                     fontSize = 8.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = Color.White,
                 )
             }
         }
@@ -961,16 +923,16 @@ private fun MediaThumbnailCard(
                 .size(22.dp)
                 .clip(CircleShape)
                 .background(
-                    if (isSelected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.5f)
+                    if (isSelected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.5f),
                 ),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             if (isSelected) {
                 Icon(
                     imageVector = MaterialSymbols.Check,
                     contentDescription = "Selected",
                     tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(14.dp),
                 )
             }
         }
@@ -987,7 +949,7 @@ private fun loadRecentMedia(context: Context): List<RecentMediaItem> {
             MediaStore.Images.Media._ID,
             MediaStore.Images.Media.DISPLAY_NAME,
             MediaStore.Images.Media.SIZE,
-            MediaStore.Images.Media.DATE_ADDED
+            MediaStore.Images.Media.DATE_ADDED,
         )
         val imgSort = "${MediaStore.Images.Media.DATE_ADDED} DESC"
         context.contentResolver.query(
@@ -995,7 +957,7 @@ private fun loadRecentMedia(context: Context): List<RecentMediaItem> {
             imgProjection,
             null,
             null,
-            imgSort
+            imgSort,
         )?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
             val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
@@ -1022,7 +984,7 @@ private fun loadRecentMedia(context: Context): List<RecentMediaItem> {
             MediaStore.Video.Media._ID,
             MediaStore.Video.Media.DISPLAY_NAME,
             MediaStore.Video.Media.SIZE,
-            MediaStore.Video.Media.DATE_ADDED
+            MediaStore.Video.Media.DATE_ADDED,
         )
         val vidSort = "${MediaStore.Video.Media.DATE_ADDED} DESC"
         context.contentResolver.query(
@@ -1030,7 +992,7 @@ private fun loadRecentMedia(context: Context): List<RecentMediaItem> {
             vidProjection,
             null,
             null,
-            vidSort
+            vidSort,
         )?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
             val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
@@ -1067,7 +1029,7 @@ private fun loadRecentAudio(context: Context): List<RecentAudioItem> {
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.SIZE,
             MediaStore.Audio.Media.DATE_ADDED,
-            MediaStore.Audio.Media.ALBUM_ID
+            MediaStore.Audio.Media.ALBUM_ID,
         )
         val sortOrder = "${MediaStore.Audio.Media.DATE_ADDED} DESC"
         context.contentResolver.query(
@@ -1075,7 +1037,7 @@ private fun loadRecentAudio(context: Context): List<RecentAudioItem> {
             projection,
             null,
             null,
-            sortOrder
+            sortOrder,
         )?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
             val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
@@ -1103,7 +1065,9 @@ private fun loadRecentAudio(context: Context): List<RecentAudioItem> {
                 val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
                 val albumArtUri = if (albumId > 0) {
                     ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)
-                } else null
+                } else {
+                    null
+                }
 
                 items.add(
                     RecentAudioItem(
@@ -1115,8 +1079,8 @@ private fun loadRecentAudio(context: Context): List<RecentAudioItem> {
                         durationMs = durationMs,
                         size = size,
                         dateAdded = dateAdded,
-                        albumArtUri = albumArtUri
-                    )
+                        albumArtUri = albumArtUri,
+                    ),
                 )
                 count++
             }
@@ -1136,7 +1100,7 @@ private fun loadRecentFiles(context: Context): List<RecentFileItem> {
             MediaStore.Files.FileColumns.DISPLAY_NAME,
             MediaStore.Files.FileColumns.SIZE,
             MediaStore.Files.FileColumns.DATE_ADDED,
-            MediaStore.Files.FileColumns.MIME_TYPE
+            MediaStore.Files.FileColumns.MIME_TYPE,
         )
         val selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} = ${MediaStore.Files.FileColumns.MEDIA_TYPE_NONE} AND ${MediaStore.Files.FileColumns.SIZE} > 0"
         val sortOrder = "${MediaStore.Files.FileColumns.DATE_ADDED} DESC"
@@ -1145,7 +1109,7 @@ private fun loadRecentFiles(context: Context): List<RecentFileItem> {
             projection,
             selection,
             null,
-            sortOrder
+            sortOrder,
         )?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
             val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)
@@ -1170,8 +1134,8 @@ private fun loadRecentFiles(context: Context): List<RecentFileItem> {
                         size = size,
                         dateAdded = dateAdded,
                         mimeType = mimeType,
-                        extension = extension
-                    )
+                        extension = extension,
+                    ),
                 )
                 count++
             }
@@ -1189,14 +1153,14 @@ private fun loadRecentFiles(context: Context): List<RecentFileItem> {
                 MediaStore.Downloads.DISPLAY_NAME,
                 MediaStore.Downloads.SIZE,
                 MediaStore.Downloads.DATE_ADDED,
-                MediaStore.Downloads.MIME_TYPE
+                MediaStore.Downloads.MIME_TYPE,
             )
             context.contentResolver.query(
                 downloadUri,
                 downloadProjection,
                 null,
                 null,
-                "${MediaStore.Downloads.DATE_ADDED} DESC"
+                "${MediaStore.Downloads.DATE_ADDED} DESC",
             )?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)
                 val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.DISPLAY_NAME)
@@ -1222,8 +1186,8 @@ private fun loadRecentFiles(context: Context): List<RecentFileItem> {
                                 size = size,
                                 dateAdded = dateAdded,
                                 mimeType = mimeType,
-                                extension = extension
-                            )
+                                extension = extension,
+                            ),
                         )
                         count++
                     }

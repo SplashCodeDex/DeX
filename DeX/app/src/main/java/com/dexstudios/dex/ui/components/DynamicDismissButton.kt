@@ -29,13 +29,10 @@ import com.dexstudios.dex.ui.icons.MaterialSymbols
 /**
  * Standardized sizing presets for [DynamicDismissButton].
  */
-enum class DynamicDismissButtonSize(
-    val buttonSize: Dp,
-    val iconSize: Dp
-) {
+enum class DynamicDismissButtonSize(val buttonSize: Dp, val iconSize: Dp) {
     Small(buttonSize = 22.dp, iconSize = 12.dp),
     Medium(buttonSize = 28.dp, iconSize = 16.dp),
-    Large(buttonSize = 36.dp, iconSize = 20.dp)
+    Large(buttonSize = 36.dp, iconSize = 20.dp),
 }
 
 /**
@@ -46,7 +43,7 @@ data class DynamicDismissButtonColors(
     val containerColor: Color,
     val contentColor: Color,
     val disabledContainerColor: Color = containerColor.copy(alpha = 0.04f),
-    val disabledContentColor: Color = contentColor.copy(alpha = 0.38f)
+    val disabledContentColor: Color = contentColor.copy(alpha = 0.38f),
 )
 
 /**
@@ -62,18 +59,15 @@ object DynamicDismissButtonDefaults {
     val Fluidity = DynamicFluidityConfig(
         enabled = true,
         pressScale = 0.88f,
-        pullFactor = 0.08f,
+        pullFactor = DynamicFluidityConfig.PULL_FACTOR,
         elasticity = 0.12f,
         scalePressSpeed = 350f,
         scalePressDamping = 0.40f,
-        scaleSettleSpeed = 380f
+        scaleSettleSpeed = 380f,
     )
 
     @Composable
-    fun colors(
-        containerColor: Color = Color.Unspecified,
-        contentColor: Color = LocalContentColor.current
-    ): DynamicDismissButtonColors {
+    fun colors(containerColor: Color = Color.Unspecified, contentColor: Color = LocalContentColor.current): DynamicDismissButtonColors {
         val resolvedContainer = if (containerColor.isSpecified) {
             containerColor
         } else {
@@ -81,7 +75,7 @@ object DynamicDismissButtonDefaults {
         }
         return DynamicDismissButtonColors(
             containerColor = resolvedContainer,
-            contentColor = contentColor
+            contentColor = contentColor,
         )
     }
 }
@@ -111,7 +105,7 @@ fun DynamicDismissButton(
     icon: ImageVector = MaterialSymbols.Close,
     contentDescription: String? = "Dismiss",
     hapticFeedbackType: HapticFeedbackType? = HapticFeedbackType.TextHandleMove,
-    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() }
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     DynamicDismissButton(
         onClick = onClick,
@@ -125,7 +119,7 @@ fun DynamicDismissButton(
         icon = icon,
         contentDescription = contentDescription,
         hapticFeedbackType = hapticFeedbackType,
-        interactionSource = interactionSource
+        interactionSource = interactionSource,
     )
 }
 
@@ -145,7 +139,7 @@ fun DynamicDismissButton(
     icon: ImageVector = MaterialSymbols.Close,
     contentDescription: String? = "Dismiss",
     hapticFeedbackType: HapticFeedbackType? = HapticFeedbackType.TextHandleMove,
-    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() }
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     val haptic = LocalHapticFeedback.current
 
@@ -168,15 +162,15 @@ fun DynamicDismissButton(
                         haptic.performHapticFeedback(hapticFeedbackType)
                     }
                     onClick()
-                }
+                },
             ),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = currentContentColor,
-            modifier = Modifier.size(iconSize)
+            modifier = Modifier.size(iconSize),
         )
     }
 }

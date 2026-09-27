@@ -113,7 +113,8 @@ enum class DynamicPillStage {
     Collapsed,
     Compact,
     Expanded,
-    FullIsland;
+    FullIsland,
+    ;
 
     val isExpanded: Boolean get() = this == Expanded || this == FullIsland
     val isVisible: Boolean get() = this != Collapsed
@@ -128,43 +129,30 @@ enum class DynamicPillStage {
  * - [stiffness]: Response speed and elastic force.
  * - [springSpec]: Optional explicit animation spec override.
  */
-data class DynamicMotionConfig(
-    val expandDampingRatio: Float = 0.5f,
-    val collapseDampingRatio: Float = 0.56f,
-    val stiffness: Float = 170f,
-    val springSpec: AnimationSpec<Dp>? = null,
-) {
+data class DynamicMotionConfig(val expandDampingRatio: Float = 0.5f, val collapseDampingRatio: Float = 0.56f, val stiffness: Float = 170f, val springSpec: AnimationSpec<Dp>? = null) {
     /** Resolves active direction-aware spring specification based on [isExpanded]. */
-    fun resolveSpringSpec(isExpanded: Boolean): AnimationSpec<Dp> {
-        return springSpec ?: spring(
+    fun resolveSpringSpec(isExpanded: Boolean): AnimationSpec<Dp> = springSpec ?: spring(
             dampingRatio = if (isExpanded) expandDampingRatio else collapseDampingRatio,
-            stiffness = stiffness
+            stiffness = stiffness,
         )
-    }
 
     /** Direction-aware generic spring spec for any type (Float, Dp, Color, Int, etc.). */
-    fun <T> springSpec(isExpanded: Boolean): AnimationSpec<T> {
-        return spring(
+    fun <T> springSpec(isExpanded: Boolean): AnimationSpec<T> = spring(
             dampingRatio = if (isExpanded) expandDampingRatio else collapseDampingRatio,
-            stiffness = stiffness
+            stiffness = stiffness,
         )
-    }
 
     /** Standard expand spring spec. */
-    fun <T> expandSpec(): AnimationSpec<T> {
-        return spring(
+    fun <T> expandSpec(): AnimationSpec<T> = spring(
             dampingRatio = expandDampingRatio,
-            stiffness = stiffness
+            stiffness = stiffness,
         )
-    }
 
     /** Standard collapse spring spec. */
-    fun <T> collapseSpec(): AnimationSpec<T> {
-        return spring(
+    fun <T> collapseSpec(): AnimationSpec<T> = spring(
             dampingRatio = collapseDampingRatio,
-            stiffness = stiffness
+            stiffness = stiffness,
         )
-    }
 
     companion object {
         /** CodeDeX tuned signature fluid overshoot kinematics. */
@@ -174,14 +162,14 @@ data class DynamicMotionConfig(
         val Bouncy = DynamicMotionConfig(
             expandDampingRatio = 0.50f,
             collapseDampingRatio = 0.65f,
-            stiffness = 350f
+            stiffness = 350f,
         )
 
         /** Snappy responsive kinematics with minimal overshoot for productivity surfaces. */
         val Snappy = DynamicMotionConfig(
             expandDampingRatio = 0.75f,
             collapseDampingRatio = 0.85f,
-            stiffness = 600f
+            stiffness = 600f,
         )
     }
 }
@@ -200,28 +188,33 @@ data class DynamicMotionConfig(
 data class DynamicFluidityConfig(
     val enabled: Boolean = true,
     val pressScale: Float = 1.08f,
-    val pullFactor: Float = 0.14f,
+    val pullFactor: Float = PULL_FACTOR,
     val elasticity: Float = 0.13f,
     val scalePressSpeed: Float = 288f,
     val scalePressDamping: Float = 0.35f,
     val scaleSettleSpeed: Float = 300f,
 ) {
     companion object {
+        /**
+         * Centralized master drag pull displacement factor inherited from the core design system.
+         */
+        const val PULL_FACTOR: Float = com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig.PULL_FACTOR
+
         /** CodeDeX tuned authentic tactile fluidity defaults. */
         val Default = DynamicFluidityConfig()
 
         /** Subtle, minimal tactile deformation. */
         val Subtle = DynamicFluidityConfig(
             pressScale = 0.95f,
-            pullFactor = 0.10f,
-            elasticity = 0.30f
+            pullFactor = PULL_FACTOR,
+            elasticity = 0.30f,
         )
 
         /** Highly expressive fluid jelly kinematics. */
         val HighBouncy = DynamicFluidityConfig(
             pressScale = 0.85f,
             pullFactor = 0.25f,
-            elasticity = 0.75f
+            elasticity = 0.75f,
         )
 
         /** Completely disabled bubble fluidity. */
@@ -313,12 +306,7 @@ data class DynamicShadowVariants(
  * @param expandedColor Background tint color when expanded.
  * @param expandedAlpha Background tint opacity when expanded (0f..1f).
  */
-data class DynamicColorVariants(
-    val restingColor: Color = Color(0xFF121214),
-    val restingAlpha: Float = 0.85f,
-    val expandedColor: Color = Color(0xFF1E1E24),
-    val expandedAlpha: Float = 0.88f,
-) {
+data class DynamicColorVariants(val restingColor: Color = Color(0xFF121214), val restingAlpha: Float = 0.85f, val expandedColor: Color = Color(0xFF1E1E24), val expandedAlpha: Float = 0.88f) {
     companion object {
         /** Default signature dark liquid glass colors. */
         val Default = DynamicColorVariants()
@@ -377,13 +365,7 @@ data class DynamicColorVariants(
  * @param blurOnCollapse Whether blur is applied when collapsing inward.
  * @param riseDurationMillis Duration in milliseconds for the blur to reach peak intensity.
  */
-data class DynamicContentBlurConfig(
-    val enabled: Boolean = true,
-    val maxBlur: Dp = 8.dp,
-    val blurOnExpand: Boolean = true,
-    val blurOnCollapse: Boolean = true,
-    val riseDurationMillis: Int = 75,
-) {
+data class DynamicContentBlurConfig(val enabled: Boolean = true, val maxBlur: Dp = 8.dp, val blurOnExpand: Boolean = true, val blurOnCollapse: Boolean = true, val riseDurationMillis: Int = 75) {
     /** Standard rise animation spec for transient content blur. */
     val riseAnimationSpec: AnimationSpec<Float>
         get() = tween(durationMillis = riseDurationMillis, easing = FastOutSlowInEasing)
@@ -395,13 +377,13 @@ data class DynamicContentBlurConfig(
         /** Delicate subtle content blur for minimal distraction. */
         val Subtle = DynamicContentBlurConfig(
             maxBlur = 5.dp,
-            riseDurationMillis = 60
+            riseDurationMillis = 60,
         )
 
         /** Pronounced cinematic motion blur for dramatic transitions. */
         val Cinematic = DynamicContentBlurConfig(
             maxBlur = 14.dp,
-            riseDurationMillis = 90
+            riseDurationMillis = 90,
         )
 
         /** Completely disabled content blur (tack sharp at all times). */
@@ -420,7 +402,7 @@ enum class ExpansionAnchor {
     End,
 
     /** Center anchored: expands symmetrically with zero horizontal displacement during anticipation. */
-    Center
+    Center,
 }
 
 /**
@@ -493,4 +475,3 @@ data class DynamicPillConfig(
         val Default = DynamicPillConfig()
     }
 }
-

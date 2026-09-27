@@ -3,7 +3,6 @@ package com.dexstudios.dex.ui.share
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
-import com.dexstudios.dex.ui.util.Formatters
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,7 +43,9 @@ import com.dexstudios.dex.network.UploadState
 import com.dexstudios.dex.ui.components.DeXButton
 import com.dexstudios.dex.ui.components.DeXTextButton
 import com.dexstudios.dex.ui.components.bubbleFluidity
+import com.dexstudios.dex.ui.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.ui.icons.MaterialSymbols
+import com.dexstudios.dex.ui.util.Formatters
 
 /**
  * Device picker body for the share flow. Host-agnostic by design: it renders
@@ -60,7 +61,7 @@ fun ShareTargetSheetContent(
     showOverlayOptIn: Boolean,
     onEnableOverlay: () -> Unit,
     onSaveToSandbox: () -> Unit,
-    onSendToDevice: (DiscoveredDevice) -> Unit
+    onSendToDevice: (DiscoveredDevice) -> Unit,
 ) {
     val context = LocalContext.current
     val totalSize = remember(sharedUris, context) { sharedUris.sumOf { resolveFileSize(context, it) } }
@@ -69,18 +70,18 @@ fun ShareTargetSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 32.dp, start = 16.dp, end = 16.dp, top = 24.dp)
+            .padding(bottom = 32.dp, start = 16.dp, end = 16.dp, top = 24.dp),
     ) {
         Text(
             text = "Send to Device",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
             text = "${sharedUris.size} file(s) • $sizeStr",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -90,7 +91,7 @@ fun ShareTargetSheetContent(
             Spacer(modifier = Modifier.height(12.dp))
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(bottom = 16.dp)
+                contentPadding = PaddingValues(bottom = 16.dp),
             ) {
                 items(trustedDevices, key = { it.info.fingerprint }) { device ->
                     CompactDeviceCard(device, onClick = { onSendToDevice(device) })
@@ -103,7 +104,7 @@ fun ShareTargetSheetContent(
             Spacer(modifier = Modifier.height(12.dp))
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(bottom = 16.dp)
+                contentPadding = PaddingValues(bottom = 16.dp),
             ) {
                 items(untrustedDevices, key = { it.info.fingerprint }) { device ->
                     CompactDeviceCard(device, onClick = { onSendToDevice(device) })
@@ -127,7 +128,7 @@ fun ShareTargetSheetContent(
         DeXButton(
             onClick = onSaveToSandbox,
             modifier = Modifier.fillMaxWidth().height(56.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer),
         ) {
             Icon(MaterialSymbols.Folder, contentDescription = null)
             Spacer(Modifier.width(12.dp))
@@ -150,25 +151,25 @@ private fun OverlayOptInRow(onClick: () -> Unit) {
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             MaterialSymbols.IosShare,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 text = stringResource(R.string.share_enable_overlay_title),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 text = stringResource(R.string.share_enable_overlay_desc),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             )
         }
     }
@@ -180,21 +181,21 @@ private fun CompactDeviceCard(device: DiscoveredDevice, onClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .width(100.dp)
-            .bubbleFluidity(targetScale = 0.95f, pullFactor = 0.02f)
+            .bubbleFluidity(targetScale = 0.95f, pullFactor = DynamicFluidityConfig.PULL_FACTOR)
             .clickable(onClick = onClick)
-            .padding(8.dp)
+            .padding(8.dp),
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(64.dp)
-                .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
+                .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
         ) {
             Icon(
                 imageVector = if (device.info.deviceType == "desktop") MaterialSymbols.Computer else MaterialSymbols.Smartphone,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(32.dp)
+                modifier = Modifier.size(32.dp),
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
@@ -205,7 +206,7 @@ private fun CompactDeviceCard(device: DiscoveredDevice, onClick: () -> Unit) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Medium,
         )
     }
 }
@@ -216,24 +217,24 @@ private fun CompactDeviceCard(device: DiscoveredDevice, onClick: () -> Unit) {
  * window needs to know how cancellation or retry is performed.
  */
 @Composable
-fun UploadProgressContent(
-    uploadState: UploadState,
-    onCancel: () -> Unit,
-    onDone: () -> Unit,
-    onRetry: () -> Unit
-) {
+fun UploadProgressContent(uploadState: UploadState, onCancel: () -> Unit, onDone: () -> Unit, onRetry: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 32.dp, start = 16.dp, end = 16.dp, top = 24.dp)
+            .padding(bottom = 32.dp, start = 16.dp, end = 16.dp, top = 24.dp),
     ) {
         if (uploadState.isUploading) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(pluralStringResource(R.plurals.uploading_progress, uploadState.totalFiles, uploadState.currentFileIndex, uploadState.totalFiles), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    pluralStringResource(R.plurals.uploading_progress, uploadState.totalFiles, uploadState.currentFileIndex, uploadState.totalFiles),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
                 DeXTextButton(onClick = onCancel) {
                     Text(stringResource(R.string.cancel), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                 }
@@ -245,10 +246,15 @@ fun UploadProgressContent(
                 progress = { uploadState.aggregateProgress },
                 modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
                 color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
             Spacer(modifier = Modifier.height(12.dp))
-            Text("${(uploadState.aggregateProgress * 100).toInt()}% Total", style = MaterialTheme.typography.labelLarge, modifier = Modifier.align(Alignment.End), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+            Text(
+                "${(uploadState.aggregateProgress * 100).toInt()}% Total",
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.align(Alignment.End),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+            )
         } else if (uploadState.isSuccess) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 Icon(MaterialSymbols.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(64.dp))

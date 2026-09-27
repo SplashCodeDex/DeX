@@ -49,6 +49,7 @@ import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButton
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonDefaults
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonSize
 import com.dexstudios.dex.core.designsystem.components.glass.shinyGlare
+import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.core.designsystem.theme.OverlayPhysics
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -150,7 +151,7 @@ fun FluidOverlaySurface(
         modifier = modifier
             .then(
                 if (enableBubblePress) {
-                    Modifier.bubbleFluidity(targetScale = 0.97f, pullFactor = 0.04f)
+                    Modifier.bubbleFluidity(targetScale = 0.97f, pullFactor = DynamicFluidityConfig.PULL_FACTOR)
                 } else {
                     Modifier
                 },

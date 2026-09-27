@@ -1,12 +1,10 @@
 package com.dexstudios.dex.ui.components
 
 import androidx.compose.animation.*
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
-import com.dexstudios.dex.core.designsystem.theme.PopInEase
-import com.dexstudios.dex.core.designsystem.theme.SpatialPhysics
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,41 +12,42 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.dexstudios.dex.R
-import com.dexstudios.dex.network.AuthState
-import com.dexstudios.dex.network.DiscoveredDevice
-
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.layout.ContentScale
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Size
-import com.dexstudios.dex.ui.icons.MaterialSymbols
-import androidx.compose.runtime.remember
-
-import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dexstudios.dex.R
+import com.dexstudios.dex.core.designsystem.theme.PopInEase
+import com.dexstudios.dex.core.designsystem.theme.SpatialPhysics
+import com.dexstudios.dex.network.AuthState
+import com.dexstudios.dex.network.DiscoveredDevice
 import com.dexstudios.dex.network.WallpaperState
-import androidx.compose.ui.draw.shadow
 import com.dexstudios.dex.ui.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.ui.components.glass.LocalBackdrop
+import com.dexstudios.dex.ui.components.island.DynamicFluidityConfig
+import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.kyant.backdrop.drawBackdrop
 
 @Composable
@@ -66,7 +65,7 @@ fun DeviceListItem(
     onQrCode: () -> Unit = {},
     isConnecting: Boolean = false,
     sharedTransitionScope: SharedTransitionScope? = null,
-    animatedVisibilityScope: AnimatedVisibilityScope? = null
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val context = LocalContext.current
     val wallpaperRevision by WallpaperState.revision.collectAsStateWithLifecycle()
@@ -124,10 +123,10 @@ fun DeviceListItem(
                 boundsTransform = { _, _ ->
                     tween(
                         durationMillis = SpatialPhysics.POP_IN_DURATION_MS,
-                        easing = PopInEase
+                        easing = PopInEase,
                     )
                 },
-                renderInOverlayDuringTransition = true
+                renderInOverlayDuringTransition = true,
             )
         }
     } else {
@@ -148,16 +147,18 @@ fun DeviceListItem(
             .height(300.dp)
             .then(sharedModifier)
             .graphicsLayer { alpha = contentAlpha }
-            .then(if (shouldApplyFluidity) Modifier.bubbleFluidity(targetScale = 0.98f, pullFactor = 0.02f) else Modifier)
+            .then(if (shouldApplyFluidity) Modifier.bubbleFluidity(targetScale = 0.98f, pullFactor = DynamicFluidityConfig.PULL_FACTOR) else Modifier)
             .then(
                 if (backdrop != null) {
                     Modifier.drawBackdrop(
                         backdrop = backdrop,
                         shape = { cardShape },
                         effects = {},
-                        highlight = { iconHighlight }
+                        highlight = { iconHighlight },
                     )
-                } else Modifier
+                } else {
+                    Modifier
+                },
             )
             .clip(cardShape)
             .then(
@@ -165,8 +166,8 @@ fun DeviceListItem(
                     Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
                 } else {
                     Modifier.clickable(onClick = onClick)
-                }
-            )
+                },
+            ),
     ) {
         // 1. The Background Layer (Wallpaper or Placeholder)
         if (imageRequest != null) {
@@ -178,14 +179,14 @@ fun DeviceListItem(
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentScale = ContentScale.Crop,
-                error = errorPainter
+                error = errorPainter,
             )
         } else {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = MaterialSymbols.Devices,
@@ -194,7 +195,7 @@ fun DeviceListItem(
                         .size(120.dp)
                         .offset(y = (-32).dp)
                         .alpha(0.15f),
-                    tint = MaterialTheme.colorScheme.onSurface
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
         }
@@ -207,9 +208,9 @@ fun DeviceListItem(
                     .background(
                         Brush.verticalGradient(
                             0.1f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.95f)
-                        )
-                    )
+                            1f to Color.Black.copy(alpha = 0.95f),
+                        ),
+                    ),
             )
         }
 
@@ -219,13 +220,13 @@ fun DeviceListItem(
             transitionSpec = {
                 fadeIn(tween(300)) togetherWith fadeOut(tween(300))
             },
-            label = "device_card_content_morph"
+            label = "device_card_content_morph",
         ) { isPairing ->
             if (isPairing) {
                 DeviceCardPairingContent(
                     device = device,
                     onPinCode = onPinCode,
-                    onQrCode = onQrCode
+                    onQrCode = onQrCode,
                 )
             } else {
                 DeviceCardUIContent(
@@ -233,7 +234,7 @@ fun DeviceListItem(
                     isTrusted = isTrusted,
                     realBattery = realBattery,
                     batteryIcon = batteryIcon,
-                    onButtonClick = onButtonClick
+                    onButtonClick = onButtonClick,
                 )
             }
         }
@@ -241,13 +242,7 @@ fun DeviceListItem(
 }
 
 @Composable
-private fun DeviceCardUIContent(
-    device: DiscoveredDevice,
-    isTrusted: Boolean,
-    realBattery: Int?,
-    batteryIcon: ImageVector,
-    onButtonClick: () -> Unit
-) {
+private fun DeviceCardUIContent(device: DiscoveredDevice, isTrusted: Boolean, realBattery: Int?, batteryIcon: ImageVector, onButtonClick: () -> Unit) {
     // Trusted devices use white text to contrast with the dark gradient dim.
     // Discovered devices use onBackground to match the Scan card.
     val textColor = if (isTrusted) Color.White else MaterialTheme.colorScheme.onBackground
@@ -258,12 +253,12 @@ private fun DeviceCardUIContent(
             .fillMaxSize()
             .padding(20.dp),
         verticalArrangement = Arrangement.Bottom,
-        horizontalAlignment = Alignment.Start
+        horizontalAlignment = Alignment.Start,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Start
+            horizontalArrangement = Arrangement.Start,
         ) {
             Text(
                 text = device.info.alias,
@@ -272,7 +267,7 @@ private fun DeviceCardUIContent(
                 color = textColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 150.dp)
+                modifier = Modifier.widthIn(max = 150.dp),
             )
 
             Spacer(modifier = Modifier.width(10.dp))
@@ -281,20 +276,20 @@ private fun DeviceCardUIContent(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.alpha(0.8f)
+                modifier = Modifier.alpha(0.8f),
             ) {
                 Icon(
                     imageVector = MaterialSymbols.Wifi,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
-                    tint = textColor
+                    tint = textColor,
                 )
                 if (isTrusted && realBattery != null) {
                     Icon(
                         imageVector = batteryIcon,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
-                        tint = textColor
+                        tint = textColor,
                     )
                 }
             }
@@ -308,7 +303,7 @@ private fun DeviceCardUIContent(
             color = subtitleColor,
             lineHeight = 20.sp,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
         )
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -316,7 +311,7 @@ private fun DeviceCardUIContent(
         val buttonColors = if (isTrusted) {
             ButtonDefaults.buttonColors(
                 containerColor = Color.White,
-                contentColor = Color.Black
+                contentColor = Color.Black,
             )
         } else {
             ButtonDefaults.buttonColors()
@@ -326,35 +321,31 @@ private fun DeviceCardUIContent(
             onClick = onButtonClick,
             modifier = Modifier.fillMaxWidth().height(48.dp),
             shape = CircleShape,
-            colors = buttonColors
+            colors = buttonColors,
         ) {
             Text(
                 text = if (isTrusted) "Send File" else "Connect",
                 fontWeight = FontWeight.Bold,
-                fontSize = 15.sp
+                fontSize = 15.sp,
             )
         }
     }
 }
 
 @Composable
-private fun DeviceCardPairingContent(
-    device: DiscoveredDevice,
-    onPinCode: () -> Unit,
-    onQrCode: () -> Unit
-) {
+private fun DeviceCardPairingContent(device: DiscoveredDevice, onPinCode: () -> Unit, onQrCode: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // Device Identity Header (Smaller version)
         Icon(
             imageVector = MaterialSymbols.Devices,
             contentDescription = null,
             modifier = Modifier.size(28.dp).alpha(0.6f),
-            tint = Color.White
+            tint = Color.White,
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
@@ -362,7 +353,7 @@ private fun DeviceCardPairingContent(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = Color.White,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
         )
 
         Spacer(modifier = Modifier.weight(1f))
@@ -372,41 +363,37 @@ private fun DeviceCardPairingContent(
             PairingOptionButton(
                 icon = MaterialSymbols.Pin,
                 label = stringResource(R.string.connect_option_pin),
-                onClick = onPinCode
+                onClick = onPinCode,
             )
             PairingOptionButton(
                 icon = MaterialSymbols.QrCodeScanner,
                 label = stringResource(R.string.connect_option_qr),
-                onClick = onQrCode
+                onClick = onQrCode,
             )
         }
     }
 }
 
 @Composable
-private fun PairingOptionButton(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit
-) {
+private fun PairingOptionButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     DeXButton(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().height(52.dp),
         shape = RoundedCornerShape(20.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = Color.White.copy(alpha = 0.15f),
-            contentColor = Color.White
-        )
+            contentColor = Color.White,
+        ),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
                     .size(36.dp)
                     .background(Color.White.copy(alpha = 0.1f), CircleShape),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp))
             }
@@ -415,5 +402,3 @@ private fun PairingOptionButton(
         }
     }
 }
-
-

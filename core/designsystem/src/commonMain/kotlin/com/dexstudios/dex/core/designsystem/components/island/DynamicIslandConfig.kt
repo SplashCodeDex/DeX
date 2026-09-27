@@ -122,20 +122,29 @@ data class DynamicMotionConfig(val expandDampingRatio: Float = 0.50f, val collap
 data class DynamicFluidityConfig(
     val enabled: Boolean = true,
     val pressScale: Float = 1.08f,
-    val pullFactor: Float = 0.14f,
+    val pullFactor: Float = PULL_FACTOR,
     val elasticity: Float = 0.13f,
     val scalePressSpeed: Float = 288f,
     val scalePressDamping: Float = 0.35f,
     val scaleSettleSpeed: Float = 300f,
 ) {
     companion object {
+        /**
+         * Centralized master drag pull displacement factor for all buttons, pills, cards,
+         * and interactive surfaces across both Desktop and Mobile.
+         *
+         * Modifying this single value updates touch/pointer drag tracking globally across
+         * all inheriting components.
+         */
+        const val PULL_FACTOR: Float = 0.08f
+
         /** Authentic tactile fluidity defaults. */
         val Default = DynamicFluidityConfig()
 
         /** Subtle, minimal tactile deformation. */
         val Subtle = DynamicFluidityConfig(
             pressScale = 0.95f,
-            pullFactor = 0.10f,
+            pullFactor = PULL_FACTOR,
             elasticity = 0.30f,
         )
 

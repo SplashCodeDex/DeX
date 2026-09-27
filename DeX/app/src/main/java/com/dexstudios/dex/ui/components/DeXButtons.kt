@@ -28,6 +28,7 @@ import com.dexstudios.dex.ui.components.glass.LiquidGlassPanel
 import com.dexstudios.dex.ui.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.ui.components.glass.LiquidGlassTokens
 import com.dexstudios.dex.ui.components.glass.LocalBackdrop
+import com.dexstudios.dex.ui.components.island.DynamicFluidityConfig
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.highlight.Highlight
@@ -45,7 +46,7 @@ fun DeXButton(
     colors: ButtonColors = ButtonDefaults.buttonColors(),
     shape: androidx.compose.ui.graphics.Shape = ButtonDefaults.shape,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
-    content: @Composable RowScope.() -> Unit
+    content: @Composable RowScope.() -> Unit,
 ) {
     val backdrop = LocalBackdrop.current
     Button(
@@ -58,15 +59,17 @@ fun DeXButton(
                         backdrop = backdrop,
                         shape = { shape },
                         effects = {},
-                        highlight = { Highlight.Ambient }
+                        highlight = { Highlight.Ambient },
                     )
-                } else Modifier
+                } else {
+                    Modifier
+                },
             ),
         enabled = enabled,
         colors = colors,
         shape = shape,
         interactionSource = interactionSource,
-        content = content
+        content = content,
     )
 }
 
@@ -78,7 +81,7 @@ fun DeXTextButton(
     colors: ButtonColors = ButtonDefaults.textButtonColors(),
     shape: androidx.compose.ui.graphics.Shape = ButtonDefaults.textShape,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
-    content: @Composable RowScope.() -> Unit
+    content: @Composable RowScope.() -> Unit,
 ) {
     val backdrop = LocalBackdrop.current
     TextButton(
@@ -91,15 +94,17 @@ fun DeXTextButton(
                         backdrop = backdrop,
                         shape = { shape },
                         effects = {},
-                        highlight = { Highlight.Ambient }
+                        highlight = { Highlight.Ambient },
                     )
-                } else Modifier
+                } else {
+                    Modifier
+                },
             ),
         enabled = enabled,
         colors = colors,
         shape = shape,
         interactionSource = interactionSource,
-        content = content
+        content = content,
     )
 }
 
@@ -107,23 +112,16 @@ fun DeXTextButton(
  * Spatial Frosted Liquid Glass Button with optical refraction, specular glare, and bubble physics.
  */
 @Composable
-fun LiquidGlassButton(
-    text: String,
-    onClick: () -> Unit,
-    backdrop: Backdrop?,
-    modifier: Modifier = Modifier,
-    icon: ImageVector? = null,
-    enabled: Boolean = true,
-) {
+fun LiquidGlassButton(text: String, onClick: () -> Unit, backdrop: Backdrop?, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true) {
     val buttonShape = RoundedCornerShape(24.dp)
 
     Box(
         modifier = modifier
             .height(52.dp)
-            .bubbleFluidity(targetScale = 1.04f, pullFactor = 0.05f)
+            .bubbleFluidity(targetScale = 1.04f, pullFactor = DynamicFluidityConfig.PULL_FACTOR)
             .clip(buttonShape)
             .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         if (backdrop != null) {
             LiquidGlassPanel(
@@ -135,29 +133,29 @@ fun LiquidGlassButton(
                     blurRadius = 14.dp,
                     surfaceTint = MaterialTheme.colorScheme.primary,
                     surfaceTintAlpha = 0.28f,
-                    glareFactor = LiquidGlassTokens.GlareFactor * 100f
+                    glareFactor = LiquidGlassTokens.GlareFactor * 100f,
                 ),
-                content = {}
+                content = {},
             )
         } else {
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
             )
         }
 
         Row(
             modifier = Modifier.padding(horizontal = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+            horizontalArrangement = Arrangement.Center,
         ) {
             if (icon != null) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(20.dp),
                 )
                 Spacer(modifier = Modifier.width(10.dp))
             }
@@ -166,7 +164,7 @@ fun LiquidGlassButton(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
     }

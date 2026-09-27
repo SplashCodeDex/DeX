@@ -210,7 +210,7 @@ fun MessageToast(
                             minHeight = 28.dp,
                             horizontalPadding = 10.dp,
                             verticalPadding = 0.dp,
-                            fluidity = DynamicFluidityConfig(enabled = true, pressScale = 0.94f, pullFactor = 0.05f),
+                            fluidity = DynamicFluidityConfig(enabled = true, pressScale = 0.94f, pullFactor = DynamicFluidityConfig.PULL_FACTOR),
                         )
                     },
                     containerColor = MaterialTheme.colorScheme.primaryContainer,

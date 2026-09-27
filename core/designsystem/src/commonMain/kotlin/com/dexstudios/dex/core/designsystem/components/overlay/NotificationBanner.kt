@@ -66,7 +66,7 @@ enum class BannerMorphState {
  * copy-pasted chains now differ by a single value.
  */
 private val compactBannerActionStyle = DeXButtonDefaults.dense.copy(
-    fluidity = DynamicFluidityConfig(enabled = true, pressScale = 0.93f, pullFactor = 0.04f),
+    fluidity = DynamicFluidityConfig(enabled = true, pressScale = 0.93f, pullFactor = DynamicFluidityConfig.PULL_FACTOR),
 )
 private val expandedBannerActionStyle = compactBannerActionStyle.copy(horizontalPadding = 10.dp)
 

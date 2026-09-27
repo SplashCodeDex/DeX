@@ -64,6 +64,7 @@ import com.dexstudios.dex.network.DiscoveredDevice
 import com.dexstudios.dex.network.DownloadState
 import com.dexstudios.dex.network.UploadState
 import com.dexstudios.dex.ui.components.bubbleFluidity
+import com.dexstudios.dex.ui.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -354,7 +355,7 @@ private fun AddDeviceCarouselCard(isFocused: Boolean, proximityScale: Float, pro
                 scaleY = proximityScale
                 alpha = proximityAlpha
             }
-            .bubbleFluidity(targetScale = 1.05f, pullFactor = 0.05f)
+            .bubbleFluidity(targetScale = 1.05f, pullFactor = DynamicFluidityConfig.PULL_FACTOR)
             .clip(RoundedCornerShape(24.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -458,7 +459,7 @@ private fun DeviceCarouselCard(
                 scaleY = proximityScale
                 alpha = proximityAlpha
             }
-            .bubbleFluidity(targetScale = 1.05f, pullFactor = 0.05f)
+            .bubbleFluidity(targetScale = 1.05f, pullFactor = DynamicFluidityConfig.PULL_FACTOR)
             .clip(RoundedCornerShape(24.dp))
             .combinedClickable(
                 onClick = {

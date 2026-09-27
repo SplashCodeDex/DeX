@@ -210,7 +210,7 @@ fun AlertActionButton(text: String, containerColor: Color, contentColor: Color, 
         enabled = !isLoading,
         style = remember {
             DeXButtonDefaults.stadium.copy(
-                fluidity = DynamicFluidityConfig(enabled = true, pressScale = 0.95f, pullFactor = 0.05f),
+                fluidity = DynamicFluidityConfig(enabled = true, pressScale = 0.95f, pullFactor = DynamicFluidityConfig.PULL_FACTOR),
             )
         },
         containerColor = containerColor,

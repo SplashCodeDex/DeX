@@ -17,7 +17,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.dexstudios.dex.ui.components.DeXGlareCard
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -27,16 +26,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dexstudios.dex.R
 import com.dexstudios.dex.ui.components.DeXButton
+import com.dexstudios.dex.ui.components.DeXGlareCard
 import com.dexstudios.dex.ui.components.bubbleFluidity
+import com.dexstudios.dex.ui.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.ui.icons.MaterialSymbols
 
 @OptIn(ExperimentalAnimationApi::class)
 @Composable
-fun ScanToAddDeviceCard(
-    showHelpHint: Boolean,
-    onScanClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
+fun ScanToAddDeviceCard(showHelpHint: Boolean, onScanClick: () -> Unit, modifier: Modifier = Modifier) {
     var showHelpContent by remember { mutableStateOf(false) }
 
     val cardShape = RoundedCornerShape(40.dp)
@@ -46,32 +43,27 @@ fun ScanToAddDeviceCard(
         modifier = modifier
             .width(260.dp)
             .height(300.dp)
-            .bubbleFluidity(targetScale = 0.97f, pullFactor = 0.02f)
+            .bubbleFluidity(targetScale = 0.97f, pullFactor = DynamicFluidityConfig.PULL_FACTOR),
     ) {
         // 2. The Content
         ScanCardContent(
             showHelpContent = showHelpContent,
             showHelpHint = showHelpHint,
             onScanClick = onScanClick,
-            onToggleHelp = { showHelpContent = it }
+            onToggleHelp = { showHelpContent = it },
         )
     }
 }
 
 @OptIn(ExperimentalAnimationApi::class)
 @Composable
-private fun ScanCardContent(
-    showHelpContent: Boolean,
-    showHelpHint: Boolean,
-    onScanClick: () -> Unit,
-    onToggleHelp: (Boolean) -> Unit
-) {
+private fun ScanCardContent(showHelpContent: Boolean, showHelpHint: Boolean, onScanClick: () -> Unit, onToggleHelp: (Boolean) -> Unit) {
     AnimatedContent(
         targetState = showHelpContent,
         transitionSpec = {
             (fadeIn(tween(400)) + scaleIn(initialScale = 0.95f)).togetherWith(fadeOut(tween(400)) + scaleOut(targetScale = 0.95f))
         },
-        label = "scan_card_content"
+        label = "scan_card_content",
     ) { isHelp ->
         if (isHelp) {
             Column(
@@ -79,14 +71,14 @@ private fun ScanCardContent(
                     .fillMaxSize()
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
                     stringResource(R.string.discovery_help_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -100,7 +92,7 @@ private fun ScanCardContent(
                 DeXButton(
                     onClick = { onToggleHelp(false) },
                     modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = CircleShape
+                    shape = CircleShape,
                 ) {
                     Text(stringResource(R.string.discovery_help_close), fontWeight = FontWeight.Bold)
                 }
@@ -111,24 +103,24 @@ private fun ScanCardContent(
                     .fillMaxSize()
                     .padding(20.dp),
                 verticalArrangement = Arrangement.Bottom,
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // Icon centered in the top area
                 Box(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     Box(
                         modifier = Modifier
                             .size(90.dp)
                             .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = MaterialSymbols.QrCodeScanner,
                             contentDescription = "Scan",
                             modifier = Modifier.size(44.dp),
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.primary,
                         )
                     }
                 }
@@ -139,21 +131,21 @@ private fun ScanCardContent(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.padding(bottom = 6.dp),
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
                 )
 
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(enabled = showHelpHint) { onToggleHelp(true) },
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     AnimatedContent(
                         targetState = showHelpHint,
                         transitionSpec = {
                             fadeIn() togetherWith fadeOut()
                         },
-                        label = "hint_text"
+                        label = "hint_text",
                     ) { hintActive ->
                         if (hintActive) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -161,7 +153,7 @@ private fun ScanCardContent(
                                     imageVector = MaterialSymbols.CheckCircle,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
-                                    tint = MaterialTheme.colorScheme.primary
+                                    tint = MaterialTheme.colorScheme.primary,
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
@@ -169,7 +161,7 @@ private fun ScanCardContent(
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
-                                    textAlign = TextAlign.Center
+                                    textAlign = TextAlign.Center,
                                 )
                             }
                         } else {
@@ -178,7 +170,7 @@ private fun ScanCardContent(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 lineHeight = 18.sp,
-                                textAlign = TextAlign.Center
+                                textAlign = TextAlign.Center,
                             )
                         }
                     }
@@ -189,7 +181,7 @@ private fun ScanCardContent(
                 DeXButton(
                     onClick = onScanClick,
                     modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = CircleShape
+                    shape = CircleShape,
                 ) {
                     Text("Scan", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
@@ -204,14 +196,14 @@ fun DiscoveryHelpStep(number: String, text: String) {
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.primaryContainer,
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier.size(24.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
                     text = number,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
         }
@@ -219,8 +211,7 @@ fun DiscoveryHelpStep(number: String, text: String) {
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
-
