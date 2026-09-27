@@ -197,9 +197,9 @@ fun DeviceListPanel(
 }
 
 /**
- * Geometry for a device list row. A row rather than a button, so it stays transparent at rest,
- * keeps its own lateral WPF kinematics on the caller modifier, and hides the glare rim until it
- * is actually hovered or active.
+ * Geometry for a device list row. A row rather than a button, so it stays transparent at rest
+ * and keeps its own lateral WPF kinematics on the caller modifier. Its shadow is suppressed
+ * because a full-width row with a cast shadow reads as a floating slab rather than a list item.
  */
 private val deviceRowStyle = DeXButtonDefaults.dense.copy(
     shape = RoundedCornerShape(12.dp),
@@ -209,7 +209,6 @@ private val deviceRowStyle = DeXButtonDefaults.dense.copy(
     verticalPadding = 10.dp,
     shadow = DeXButtonShadow.None,
     hoverScale = 1.08f,
-    glareOnHoverOnly = true,
     fillWidth = true,
     // The row owns its own width; the surface has to match it rather than hug the text.
     fillSurface = true,

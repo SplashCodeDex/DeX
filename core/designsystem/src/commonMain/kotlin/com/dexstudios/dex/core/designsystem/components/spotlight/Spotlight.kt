@@ -18,10 +18,10 @@ import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.pow
 
@@ -34,11 +34,8 @@ import kotlin.math.pow
  * near-black dark-theme surfaces without a per-theme fork.
  */
 object SpotlightPhysics {
-    /** Peak light energy, in tint units, contributed by a fully lit pool. */
+    /** Peak light energy, in tint units, at full press. */
     const val DefaultIntensity = 0.24f
-
-    /** Additional light energy added when the surface is held at full press. */
-    const val DefaultPressBoost = 0.55f
 
     /** Pool radius expressed as a fraction of the surface's longest side. */
     const val DefaultRadius = 0.70f
@@ -53,12 +50,6 @@ object SpotlightPhysics {
     /** Beam colour. White adds neutral light, so surfaces keep their own hue underneath. */
     val DefaultTint = Color(0xFFFFFFFF)
 
-    /** Light-up spring: under-damped, so the beam overshoots slightly as it strikes. */
-    val DefaultEnterSpring: AnimationSpec<Float> = spring(dampingRatio = 0.58f, stiffness = 320f)
-
-    /** Light-down spring: near critically damped, so the surface settles without ringing. */
-    val DefaultExitSpring: AnimationSpec<Float> = spring(dampingRatio = 0.86f, stiffness = 420f)
-
     /**
      * Pointer-tracking spring. Stiff and mildly under-damped, so the beam trails the cursor by
      * a perceptible few frames — that lag is what reads as a physical light source rather than
@@ -70,15 +61,12 @@ object SpotlightPhysics {
 /**
  * Photometric configuration for [spotlight].
  *
- * @param intensity Peak light energy of the fully lit pool.
+ * @param intensity Peak light energy, reached at full press.
  * @param radius Pool radius as a fraction of the surface's longest side.
  * @param falloff Power-curve exponent; see [SpotlightPhysics.DefaultFalloff].
  * @param tint Beam colour.
- * @param pressBoost Extra light energy contributed at full press, as a fraction of [intensity].
  * @param followPointer When false the pool stays pinned to the surface centre and only its
- *   energy animates — useful on small targets, where tracking adds noise instead of life.
- * @param enterSpring Energy spring used while the beam strikes.
- * @param exitSpring Energy spring used while the beam fades.
+ *   energy changes — useful on small targets, where tracking adds noise instead of life.
  * @param pointerSpring Spring used to chase the pointer between move events.
  */
 @Immutable
@@ -87,10 +75,7 @@ data class SpotlightConfig(
     val radius: Float = SpotlightPhysics.DefaultRadius,
     val falloff: Float = SpotlightPhysics.DefaultFalloff,
     val tint: Color = SpotlightPhysics.DefaultTint,
-    val pressBoost: Float = SpotlightPhysics.DefaultPressBoost,
     val followPointer: Boolean = true,
-    val enterSpring: AnimationSpec<Float> = SpotlightPhysics.DefaultEnterSpring,
-    val exitSpring: AnimationSpec<Float> = SpotlightPhysics.DefaultExitSpring,
     val pointerSpring: AnimationSpec<Float> = SpotlightPhysics.DefaultPointerSpring,
 ) {
     companion object {
@@ -111,13 +96,12 @@ data class SpotlightConfig(
 }
 
 /**
- * Lights a surface with a cursor-tracking pool that fades in on hover, brightens under press,
- * and fades back out when the pointer leaves.
+ * Lights a surface with a pool that strikes under the pointer while the surface is pressed and
+ * decays with the press.
  *
- * This is a draw modifier, not a layout modifier, and it is deliberately self-contained: hover
- * is read straight off the pointer event stream, which already carries the position the beam
- * needs, so call sites need no extra interaction plumbing. All animation state lives in the
- * modifier node, so a moving cursor never recomposes the button or its subtree.
+ * This is a draw modifier, not a layout modifier, and it is deliberately self-contained: the
+ * energy comes from the caller's press progress and the position from the pointer event stream,
+ * which already carries both, so call sites need no extra interaction plumbing.
  *
  * Position in the chain matters, because it decides what the beam lands on and what stays
  * legible above it. Apply it after `clip`/`background` and before `clickable`:
@@ -128,16 +112,23 @@ data class SpotlightConfig(
  *     .background(surface)
  *     .spotlight(shape)              // beam lands on `surface`, confined by `shape`
  *     .shinyGlare(shape)             // rim stays above the beam
- *     .clickable(...)                // stay an ancestor so hover is still observed
+ *     .clickable(...)
  * ```
+ *
+ * The beam is **press-driven, not hover-driven**: it is dark until the surface is pressed, then
+ * strikes with the press deformation and decays with it. The energy is not a separate animation
+ * — it is read straight from [pressProgress] — so the light and the tactile squish are literally
+ * the same signal rather than two effects racing each other. That also makes it pointer-agnostic
+ * in the way that matters: a press is the one input every device has, including touch, where
+ * hover never arrives.
  *
  * The pool is composited before the node delegates to its own content, so icons and labels stay
  * crisp on top of the light, and additively, so it reads as light rather than paint.
  *
  * @param shape Outline the beam is confined to; must match the shape used for the surface clip.
  * @param config Photometric configuration.
- * @param enabled When false the beam is forced dark and stops tracking the pointer.
- * @param pressProgress Current press deformation, 0..1. Adds [SpotlightConfig.pressBoost] light.
+ * @param enabled When false the beam is never applied.
+ * @param pressProgress Current press deformation, 0..1. This *is* the beam's energy.
  */
 fun Modifier.spotlight(shape: Shape, config: SpotlightConfig = SpotlightConfig.Default, enabled: Boolean = true, pressProgress: Float = 0f): Modifier {
     if (!enabled) return this
@@ -154,10 +145,13 @@ private data class SpotlightElement(val shape: Shape, val config: SpotlightConfi
         node.pressProgress = pressProgress
         if (configChanged) {
             // Photometry changed: drop the placed pool so a stale chase target is not inherited
-            // from the previous radius, and force an energy retarget on the next tick.
+            // from the previous radius.
             node.forgetPool()
         }
-        node.retargetEnergy()
+        // pressProgress is a plain field rather than snapshot state, so the change has to ask for
+        // the repaint itself. This runs once per frame of the caller's press spring, which the
+        // button is already recomposing for.
+        node.invalidateDraw()
     }
 
     override fun InspectorInfo.inspectableProperties() {
@@ -176,20 +170,14 @@ private class SpotlightNode(var shape: Shape, var config: SpotlightConfig, var p
     DrawModifierNode,
     PointerInputModifierNode {
 
-    private val energy = Animatable(0f)
     private val poolX = Animatable(0f)
     private val poolY = Animatable(0f)
-
-    private var isHovered = false
 
     /** False until the first pointer position arrives, so the pool can rest on the centre. */
     private var isPoolPlaced = false
 
-    private var targetEnergy = 0f
-
     fun forgetPool() {
         isPoolPlaced = false
-        targetEnergy = -1f
     }
 
     private fun placePool(position: Offset?) {
@@ -212,55 +200,37 @@ private class SpotlightNode(var shape: Shape, var config: SpotlightConfig, var p
         }
     }
 
-    fun retargetEnergy() {
-        val press = pressProgress.coerceIn(0f, 1f)
-        val peak = if (isHovered) config.intensity * (1f + config.pressBoost * press) else 0f
-        if (abs(peak - targetEnergy) < 0.0005f) return
-        targetEnergy = peak
-        val spec = if (peak > 0f) config.enterSpring else config.exitSpring
-        coroutineScope.launch { energy.animateTo(peak, spec) }
-    }
-
     /**
-     * Hover is observed on [PointerEventPass.Initial] so the beam is seen before `clickable`'s
-     * own gesture detection runs and can swallow the move. Nothing is ever consumed here, so
-     * click semantics and drag tracking downstream are untouched.
+     * The pointer is observed only to place the pool, not to gate it. `Enter`/`Move` are
+     * observed on [PointerEventPass.Initial] and nothing is ever consumed, so click semantics and
+     * drag tracking downstream are untouched. A press-driven beam must survive its host having no
+     * usable hover at all, so this node is deliberately not in the energy path.
      */
     override fun onPointerEvent(event: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
         if (pass != PointerEventPass.Initial) return
         when (event.type) {
-            PointerEventType.Enter -> {
-                isHovered = true
-                placePool(event.changes.firstOrNull()?.position)
-            }
-
-            PointerEventType.Move -> {
-                isHovered = true
-                placePool(event.changes.firstOrNull()?.position)
-            }
-
-            PointerEventType.Exit -> isHovered = false
-
-            else -> return
+            PointerEventType.Enter -> placePool(event.changes.firstOrNull()?.position)
+            PointerEventType.Move -> placePool(event.changes.firstOrNull()?.position)
+            else -> Unit
         }
-        retargetEnergy()
     }
 
     override fun onCancelPointerInput() {
-        isHovered = false
-        retargetEnergy()
+        isPoolPlaced = false
     }
 
     override fun ContentDrawScope.draw() {
         // Painted before delegating, so the pool lands under the icons and labels rather than
-        // washing them out. Animatable reads here also register the draw invalidation that
-        // keeps the beam animating without any recomposition.
+        // washing them out. The Animatable reads here also register the draw invalidation that
+        // keeps the pool gliding without any recomposition.
         drawPool()
         drawContent()
     }
 
     private fun ContentDrawScope.drawPool() {
-        val lit = energy.value
+        // The beam's energy is the press deformation itself. No separate spring, no hover gate:
+        // the light strikes and dies with the squish, one signal, two expressions of it.
+        val lit = pressProgress.coerceIn(0f, 1f) * config.intensity
         if (lit <= 0.001f) return
         val radius = config.radius * max(size.width, size.height)
         if (radius <= 0f) return

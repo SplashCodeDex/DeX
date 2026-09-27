@@ -109,7 +109,6 @@ private fun alphasFor(elevation: Dp): Pair<Float, Float> = when {
  * @param spotlight Beam photometry. Ignored when [spotlightEnabled] is false.
  * @param spotlightEnabled Escape hatch for surfaces with nothing to light, such as a button
  *   whose child paints its own opaque fill.
- * @param glareOnHoverOnly Resting glare rim dark, flaring only on hover and press.
  * @param fillWidth Lets the content Row claim the full offered width instead of wrapping, which
  *   is what weighted spacers need for a content block that re-centres itself as it expands.
  * @param fillSurface Marks the button as adopting the size its caller imposed (weight,
@@ -133,7 +132,6 @@ data class DeXButtonStyle(
     val fluidity: DynamicFluidityConfig = DynamicFluidityConfig.Default,
     val spotlight: SpotlightConfig = SpotlightConfig.Default,
     val spotlightEnabled: Boolean = true,
-    val glareOnHoverOnly: Boolean = false,
     val fillWidth: Boolean = false,
     val fillSurface: Boolean = false,
     val contentGap: Dp = 8.dp,
@@ -149,7 +147,6 @@ object DeXButtonDefaults {
         shape = CircleShape,
         shadow = DeXButtonShadow.Base,
         hoverScale = 1.05f,
-        glareOnHoverOnly = true,
         contentGap = 0.dp,
     )
 
@@ -336,11 +333,9 @@ fun DeXButton(
                 )
                 .shinyGlare(
                     shape = style.shape,
-                    intensity = if (style.glareOnHoverOnly && !isActive && !isPressed) {
-                        0f
-                    } else {
-                        DefaultGlareIntensity * (1f + 0.60f * pressProgress)
-                    },
+                    // Always on: the rim is part of the surface's material, so it is never gated
+                    // on hover. It carries only the press flare, matching the beam's trigger.
+                    intensity = DefaultGlareIntensity * (1f + 0.60f * pressProgress),
                 )
                 .hoverable(interactionSource = interactionSource, enabled = enabled)
                 .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)

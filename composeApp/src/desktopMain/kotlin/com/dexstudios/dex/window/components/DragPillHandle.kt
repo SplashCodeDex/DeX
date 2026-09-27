@@ -136,7 +136,6 @@ fun DragPillHandle(controller: DockedWindowStateController, modifier: Modifier =
                         horizontalPadding = 0.dp,
                         verticalPadding = 0.dp,
                         shadow = DeXButtonShadow.None,
-                        glareOnHoverOnly = true,
                         contentGap = 0.dp,
                     ),
                     containerColor = Color.Transparent,
