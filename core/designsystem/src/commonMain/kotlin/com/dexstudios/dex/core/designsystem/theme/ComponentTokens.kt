@@ -1,7 +1,11 @@
 package com.dexstudios.dex.core.designsystem.theme
 
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.dexstudios.dex.core.designsystem.components.DampedDragConfig
+import com.dexstudios.dex.core.designsystem.components.spotlight.SpotlightConfig
 
 // ============================================================================
 // Component colour tokens.
@@ -35,17 +39,124 @@ object FluidSegmentedPickerTokens {
         val Light = Color(0xFFD0D4E0)
         val Dark = Color(0xFF33363F)
     }
+}
 
-    /** Fill of the selected option's pill. */
-    object ActivePill {
-        val Light = Color(0xFFFFFFFF)
-        val Dark = Color(0xFF363942)
+/**
+ * Colours, dimensions and optical constants for the liquid glass tab bar.
+ *
+ * Every value the bar needs is named here so no `Color(0x...)` or bare number lives in a
+ * composable body, and so a surface retune is one edit rather than a sweep.
+ */
+object LiquidTabsTokens {
+    /** Board height. The reference tab bar's proportions: 64dp tall, 4dp inset. */
+    val BoardHeight = 64.dp
+
+    /** Inset on each side, applied to the board and to the indicator. */
+    val HorizontalPadding = 4.dp
+
+    /** Board surface fill, drawn under the glass. */
+    object Container {
+        val Light = Color(0xFFFAFAFA).copy(alpha = 0.4f)
+        val Dark = Color(0xFF121212).copy(alpha = 0.4f)
     }
 
-    /** Hairline around the selected option's pill. */
-    object ActivePillBorder {
-        val Light = Color(0xFFCBD0DC)
-        val Dark = Color(0xFF4A4E5A)
+    /** Board blur and lens depth. */
+    val BoardBlur = 8.dp
+    val BoardLens = 24.dp
+
+    /**
+     * How far the board swells under press, as an absolute length divided by the board's own
+     * width — so the swell is a constant *proportion* of the surface rather than a fixed scale.
+     */
+    val BoardSwell = 16.dp
+
+    /** Pulled travel beyond either end before the elastic band saturates. */
+    val Overdrag = 4.dp
+
+    /** Indicator lens, both axes, scaled by press. */
+    val IndicatorLensHeight = 10.dp
+    val IndicatorLensAmount = 14.dp
+    val IndicatorInnerShadowRadius = 8.dp
+
+    /** Indicator surface: a neutral wash that fades out under press, and a dark one that fades in. */
+    val IndicatorRestTint = 0.1f
+    val IndicatorActiveTint = 0.03f
+
+    /** Velocity deform, matching the reference divisor and coefficients. */
+    const val VelocityNormalizer = 10f
+    const val VelocityStretchX = 0.75f
+    const val VelocitySquashY = 0.25f
+    const val VelocityMax = 0.2f
+
+    /** Reference indicator press scale, `78f / 56f`. */
+    const val PressedScale = 78f / 56f
+
+    /**
+     * Motion for the indicator.
+     *
+     * `dragGateEnabled = false` is the load-bearing value: without the slop gate the indicator
+     * tracks from the first pixel of travel, which is what a bar scrubbed across several slots
+     * needs. Elasticity and the vertical lean are off because this axis is horizontal and long —
+     * a rubber band would stretch the indicator while it is simultaneously snapping to a slot.
+     */
+    val dragConfig = DampedDragConfig(
+        pressedScale = PressedScale,
+        dragGateEnabled = false,
+        verticalPullFactor = 0f,
+        elasticity = 0f,
+    )
+
+    /** Spring returning the elastic band to rest on release. */
+    val OverdragReturnSpec: AnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 300f)
+
+    /** Tab content press response. */
+    val TabPressSpec: AnimationSpec<Float> = spring(dampingRatio = 0.6f, stiffness = 250f)
+
+    /** Beam that follows the indicator across the board and the sampled tabs. */
+    val interactiveHighlight = SpotlightConfig(
+        intensity = 0.16f,
+        radius = 0.7f,
+        falloff = 1.9f,
+        followPointer = false,
+    )
+}
+
+/**
+ * Optics shared by every moving glass surface in the product: the switch thumb and the
+ * navigation indicator are the same object at different sizes and slot counts.
+ *
+ * These are pebble properties, not toggle properties, so they live apart from
+ * [LiquidToggleTokens] — a navbar indicator must be able to read them without also reading a
+ * track palette it has no use for.
+ */
+object LiquidPebbleTokens {
+    /**
+     * How much of the layer beneath the pebble it refracts at rest (0f) versus under full press
+     * (1f). At rest the pebble samples almost nothing of it, so the pebble reads as solid glass;
+     * pressing "opens" the lens and the squashed layer floods in underneath.
+     */
+    object LayerSampleScale {
+        val RestX = 2f / 3f
+        val RestY = 0f
+        val PressedX = 0.75f
+        val PressedY = 0.75f
+    }
+
+    /**
+     * The pebble carries no specular rim at rest; pressing fades one in. Divided down because a
+     * full-width rim on a small capsule reads as an outline, not a highlight.
+     */
+    const val PressHighlightWidthDivisor = 1.5f
+
+    /**
+     * Velocity-driven squash and stretch. A fast flick along the track elongates the pebble
+     * against the direction of travel, the way a struck gel band does.
+     */
+    object VelocityDeform {
+        const val Normalizer = 50f
+        const val StretchX = 0.75f
+        const val SquashY = 0.25f
+        const val MaxDeform = 0.2f
     }
 }
 
@@ -58,7 +169,7 @@ object FluidSegmentedPickerTokens {
  * greyscale. It is a token rather than a literal so that decision stays explicit.
  *
  * The unchecked track is deliberately *translucent* rather than an opaque grey. The
- * toggle is a glass control whose thumb refracts the track behind it, so an opaque
+ * toggle is a glass control whose pebble refracts the track behind it, so an opaque
  * track would flatten the one effect the component exists to produce. Alpha is held
  * separately from the colour so a tint pass can move the hue without touching opacity.
  */
@@ -90,6 +201,9 @@ object LiquidToggleTokens {
         val Dark = Color(0xFF4F535C)
     }
 
+    /** Opacity the rim takes on once the track is fully checked and tinted with the accent. */
+    const val BorderAccentAlpha = 0.5f
+
     /** Applied to the whole control while disabled. */
     const val DisabledAlpha = 0.4f
 
@@ -106,37 +220,6 @@ object LiquidToggleTokens {
 
     /** Hairline drawn around the track. */
     val BorderWidth = 1.dp
-
-    // --- Optics ---------------------------------------------------------------
-
-    /**
-     * How much of the track the thumb refracts at rest (0f) versus under full press (1f).
-     * At rest the thumb samples almost nothing of the track, so it reads as solid glass;
-     * pressing "opens" the lens and the squashed track floods in underneath.
-     */
-    object TrackSampleScale {
-        val RestX = 2f / 3f
-        val RestY = 0f
-        val PressedX = 0.75f
-        val PressedY = 0.75f
-    }
-
-    /**
-     * The thumb carries no specular rim at rest; pressing fades one in. Divided down
-     * because a full-width rim on a 40x24 capsule reads as an outline, not a highlight.
-     */
-    const val PressHighlightWidthDivisor = 1.5f
-
-    /**
-     * Velocity-driven squash and stretch. A fast flick along the track elongates the
-     * thumb against the direction of travel, the way a struck gel band does.
-     */
-    object VelocityDeform {
-        const val Normalizer = 50f
-        const val StretchX = 0.75f
-        const val SquashY = 0.25f
-        const val MaxDeform = 0.2f
-    }
 }
 
 // Note: the spotlight's beam tint is intentionally NOT duplicated here. It already

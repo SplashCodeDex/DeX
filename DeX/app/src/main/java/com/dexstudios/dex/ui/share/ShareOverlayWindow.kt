@@ -9,15 +9,13 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import timber.log.Timber
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -29,6 +27,8 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.dexstudios.dex.core.designsystem.components.card.DeXGlareCard
+import timber.log.Timber
 
 /**
  * Minimal lifecycle machinery that lets Compose run inside a system overlay
@@ -37,7 +37,10 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
  * through the view tree — none of which exist above an activity — so this host
  * fabricates and drives all three.
  */
-private class OverlayLifecycleOwner : LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
+private class OverlayLifecycleOwner :
+    LifecycleOwner,
+    SavedStateRegistryOwner,
+    ViewModelStoreOwner {
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val savedStateRegistryController = SavedStateRegistryController.create(this)
 
@@ -73,10 +76,7 @@ private class OverlayLifecycleOwner : LifecycleOwner, SavedStateRegistryOwner, V
  * non-touchable), while `FLAG_WATCH_OUTSIDE_TOUCH` converts an outside tap into
  * [onDismissRequest] so the panel never traps the user.
  */
-class ShareOverlayWindow(
-    private val context: Context,
-    private val onDismissRequest: () -> Unit
-) {
+class ShareOverlayWindow(private val context: Context, private val onDismissRequest: () -> Unit) {
     private val windowManager = context.getSystemService(WindowManager::class.java)
     private var container: ViewGroup? = null
     private var owner: OverlayLifecycleOwner? = null
@@ -115,8 +115,8 @@ class ShareOverlayWindow(
                 },
                 android.widget.FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
             )
         }
 
@@ -126,7 +126,7 @@ class ShareOverlayWindow(
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                     WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
-            PixelFormat.TRANSLUCENT
+            PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.FILL_HORIZONTAL
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -172,16 +172,15 @@ class ShareOverlayWindow(
 
 /**
  * Sheet-like visual scaffold for overlay content — matches the ModalBottomSheet
- * look (surface color, 32dp top corners, tonal elevation) used by the in-activity
- * fallback so both presentations stay visually consistent.
+ * look used by the in-activity fallback so both presentations stay visually
+ * consistent.
  */
 @Composable
 private fun ShareOverlaySurface(content: @Composable () -> Unit) {
-    Surface(
+    DeXGlareCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 8.dp
+        backgroundColor = MaterialTheme.colorScheme.surface,
     ) {
         content()
     }
@@ -206,7 +205,7 @@ class ShareDimScrim(private val context: Context) {
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-            PixelFormat.TRANSLUCENT
+            PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.FILL
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

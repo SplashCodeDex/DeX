@@ -1,4 +1,4 @@
-package com.dexstudios.dex.ui.components
+package com.dexstudios.dex.core.designsystem.components.card
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -16,9 +16,18 @@ import com.dexstudios.dex.core.designsystem.components.glass.LocalBackdrop
 import com.kyant.backdrop.drawBackdrop
 
 /**
- * A standardized, reusable card component that replicates the "Scan" card style.
- * Uses a high-performance shiny glare border and a solid/semi-transparent background
- * instead of the expensive Liquid Glass blur panel.
+ * A card surface with a directional glare rim and a solid fill, replicating the "Scan" card style.
+ *
+ * This is the cheap counterpart to [com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPanel]:
+ * it borrows the shared glass highlight and drops the blur, the lens and the refraction, so it can
+ * sit on a large surface or inside a scroll without the shader cost. When a surface is small enough
+ * that a real backdrop is affordable, prefer the glass panel.
+ *
+ * Samples [LocalBackdrop] when one is provided — which [com.dexstudios.dex.core.designsystem.components.overlay.DeXDialogHost]
+ * and the app's screen-level backdrops both do — and degrades to a plain fill when it is not, so
+ * the card is never invisible.
+ *
+ * @param backgroundColor Overrides the fill. `null` uses the theme's surface variant.
  */
 @Composable
 fun DeXGlareCard(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(48.dp), backgroundColor: Color? = null, content: @Composable BoxScope.() -> Unit) {

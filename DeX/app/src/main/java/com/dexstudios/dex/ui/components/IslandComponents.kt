@@ -57,6 +57,9 @@ import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import com.dexstudios.dex.R
 import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonColors
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonSize
 import com.dexstudios.dex.network.DiscoveredDevice
 import com.dexstudios.dex.network.DownloadState
 import com.dexstudios.dex.network.GoogleProfile
@@ -864,13 +867,14 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                 .padding(6.dp)
                 .zIndex(10f),
         ) {
-            DynamicDismissButton(
+            DeXCloseButton(
                 onClick = onRemove,
-                size = DynamicDismissButtonSize.Small,
-                colors = DynamicDismissButtonDefaults.colors(
+                size = DeXCloseButtonSize.Small,
+                colors = DeXCloseButtonColors(
                     containerColor = Color.Black.copy(alpha = 0.55f),
                     contentColor = Color.White,
                 ),
+                icon = MaterialSymbols.Close,
             )
         }
     }
@@ -1071,13 +1075,14 @@ fun ExpandedSelectionDispatchContent(
                         )
                     }
 
-                    DynamicDismissButton(
+                    DeXCloseButton(
                         onClick = onDismiss,
-                        size = DynamicDismissButtonSize.Medium,
-                        colors = DynamicDismissButtonDefaults.colors(
+                        size = DeXCloseButtonSize.Medium,
+                        colors = DeXCloseButtonColors(
                             containerColor = Color.White.copy(alpha = 0.14f),
                             contentColor = Color.White,
                         ),
+                        icon = MaterialSymbols.Close,
                     )
                 }
             } else {
@@ -1172,13 +1177,14 @@ fun ExpandedSelectionDispatchContent(
                         alpha = dismissProgress.coerceIn(0f, 1f)
                     },
                 ) {
-                    DynamicDismissButton(
+                    DeXCloseButton(
                         onClick = onDismiss,
-                        size = DynamicDismissButtonSize.Medium,
-                        colors = DynamicDismissButtonDefaults.colors(
+                        size = DeXCloseButtonSize.Medium,
+                        colors = DeXCloseButtonColors(
                             containerColor = Color.White.copy(alpha = 0.14f),
                             contentColor = Color.White,
                         ),
+                        icon = MaterialSymbols.Close,
                     )
                 }
             }

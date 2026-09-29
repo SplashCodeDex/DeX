@@ -6,13 +6,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
-import com.dexstudios.dex.ui.components.bubbleFluidity
+import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
 import com.dexstudios.dex.ui.components.shake
 import org.junit.Rule
 import org.junit.Test
@@ -29,7 +29,7 @@ class ModifiersStabilityTest {
                 modifier = Modifier
                     .size(100.dp)
                     .testTag("bubble_box")
-                    .bubbleFluidity()
+                    .bubbleFluidity(),
             )
         }
 
@@ -51,7 +51,7 @@ class ModifiersStabilityTest {
             Box(
                 modifier = Modifier
                     .size(100.dp)
-                    .shake(isError)
+                    .shake(isError),
             )
         }
 
@@ -62,6 +62,4 @@ class ModifiersStabilityTest {
         isError = false
         composeTestRule.waitForIdle()
     }
-
-
 }

@@ -4,7 +4,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -117,6 +119,9 @@ private fun alphasFor(elevation: Dp): Pair<Float, Float> = when {
  *   off by default: a `Row` offers bounded constraints to every child, so filling
  *   unconditionally would stretch a circular icon button into a pill.
  * @param contentGap Spacing between content children (icon to label).
+ * @param border Rim drawn just inside the clipped edge. A translucent fill needs one: without a
+ *   rim there is nothing marking where the button stops on a busy background, which is why the
+ *   filter chips carry one rather than relying on their tint alone.
  */
 @Immutable
 data class DeXButtonStyle(
@@ -136,6 +141,7 @@ data class DeXButtonStyle(
     val fillWidth: Boolean = false,
     val fillSurface: Boolean = false,
     val contentGap: Dp = 8.dp,
+    val border: BorderStroke? = null,
 )
 
 /**
@@ -228,6 +234,72 @@ object DeXButtonDefaults {
         spotlightEnabled = false,
         glareEnabled = false,
         contentGap = 8.dp,
+    )
+
+    /**
+     * Flat icon button: the icon-shaped sibling of [text], for a circular control sitting on bare
+     * page background. A cast shadow on a transparent fill has nothing to sit on, so the material
+     * layers are off and only the press deformation survives. 44dp is the house size for a small
+     * circular touch target, so it matches the clear-search target rather than Material's 48dp.
+     *
+     * Where a control *does* sit on a surface with something behind it, prefer the glass
+     * treatment over this — a flat target on a backdrop is glass refusing to refract.
+     */
+    val flatIcon = DeXButtonStyle(
+        shape = CircleShape,
+        minWidth = 44.dp,
+        minHeight = 44.dp,
+        shadow = DeXButtonShadow.None,
+        spotlightEnabled = false,
+        glareEnabled = false,
+        contentGap = 0.dp,
+    )
+
+    /**
+     * Filter chip: a pill of translucent tint inside a hairline rim, carrying a short label.
+     *
+     * Every material layer is off. The fill is a tint of the page rather than an opaque surface, so
+     * a cast shadow would float on nothing and a glare rim would trace a shape the user cannot see.
+     * A rim is what actually defines the chip against a busy background, which is why [border]
+     * exists. Set it per-call from the selected state, not here — a chip is defined by being
+     * either picked or not.
+     */
+    val chip = DeXButtonStyle(
+        shape = CircleShape,
+        minHeight = 28.dp,
+        horizontalPadding = 14.dp,
+        verticalPadding = 6.dp,
+        shadow = DeXButtonShadow.None,
+        spotlightEnabled = false,
+        glareEnabled = false,
+        contentGap = 0.dp,
+    )
+
+    /**
+     * Settings / list row: a full-width tappable band of icon, label and optional trailing content.
+     *
+     * The one button surface that is a *container* rather than a control you can see. It carries no
+     * fill, no rim and no cast shadow, because a row in a list is identified by its position and
+     * text, not by a surface — the same reasoning as [flatIcon], stretched to full width.
+     *
+     * Press feedback is therefore the [spotlight] beam plus the squish, not a colour change. On a
+     * pointer that beam tracks the cursor, which is the whole affordance; on touch it is invisible
+     * and the squish carries it, so the row is never dead. `fillWidth` starts the content at the
+     * left edge instead of centring it, which is what a list row needs and a pill does not.
+     *
+     * The 48dp floor is a touch target, not a visual height: rows with only a label are shorter
+     * and this is what keeps them tappable.
+     */
+    val listRow = DeXButtonStyle(
+        shape = RoundedCornerShape(12.dp),
+        minHeight = 48.dp,
+        horizontalPadding = 16.dp,
+        verticalPadding = 12.dp,
+        shadow = DeXButtonShadow.None,
+        spotlight = SpotlightConfig.Focused,
+        glareEnabled = false,
+        fillWidth = true,
+        contentGap = 16.dp,
     )
 }
 
@@ -343,6 +415,7 @@ fun DeXButton(
                 )
                 .clip(style.shape)
                 .background(resolvedContainerColor)
+                .then(if (style.border != null) Modifier.border(style.border, style.shape) else Modifier)
                 .spotlight(
                     shape = style.shape,
                     config = style.spotlight,

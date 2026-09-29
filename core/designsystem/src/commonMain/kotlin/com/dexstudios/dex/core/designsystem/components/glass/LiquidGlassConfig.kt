@@ -51,16 +51,6 @@ object LiquidGlassTokens {
     val ChromaticAberration = false
     val DepthEffect = true
 
-    /**
-     * Drop shadow offset for the toggle thumb, `4.dp / 6`.
-     *
-     * The library's `Shadow` default offsets vertically by `radius / 6` so a shadow reads as
-     * ambient occlusion rather than a hard drop. `LiquidGlassConfig` carries the thumb's
-     * radius as a token, and stating the offset separately would let the two drift apart, so
-     * the ratio is captured here instead of the resolved value.
-     */
-    val ToggleThumbShadowOffset = 0.67.dp
-
     val InnerShadowRadius = 6.dp
     val InnerShadowOffset = DpOffset(x = 2.dp, y = 23.dp)
     val InnerShadowColor = Color.Black
@@ -361,15 +351,18 @@ object LiquidGlassPresets {
         }
 
     /**
-     * The thumb of [com.dexstudios.dex.core.designsystem.components.glass.LiquidToggle].
+     * The travelling glass bead: [LiquidPebble]'s optics.
      *
-     * Reads as a solid glass pebble at rest — no lens, no rim — and only comes alive under
-     * the pointer: blur sheds, the lens opens, dispersion kicks in and an ambient rim fades
-     * in. All of that is press-driven rather than ambient because a switch's job is to
-     * acknowledge the finger, and a control that is already fully dressed at rest spends its
-     * only opportunity to respond.
+     * Named for the pebble rather than for the switch, because the navigation indicator uses
+     * this same preset — it is the pebble's material, not a switch's.
+     *
+     * Reads as a solid glass bead at rest — no lens, no rim — and only comes alive under the
+     * pointer: blur sheds, the lens opens, dispersion kicks in and an ambient rim fades in. All
+     * of that is press-driven rather than ambient because a travelling control's job is to
+     * acknowledge the finger, and one that is already fully dressed at rest spends its only
+     * opportunity to respond.
      */
-    val ToggleThumb: LiquidGlassConfig
+    val Pebble: LiquidGlassConfig
         @Composable get() {
             val isDark = isSystemInDarkTheme()
             return MasterSpec.copy(
@@ -390,17 +383,24 @@ object LiquidGlassPresets {
                 pressLensHeight = 5.dp,
                 pressLensAmount = 10.dp,
                 useAmbientHighlight = true,
-                shadowRadius = 4.dp,
-                shadowColor = Color.Black.copy(alpha = 0.05f),
-                shadowOffset = DpOffset(0.dp, LiquidGlassTokens.ToggleThumbShadowOffset),
-                // MasterSpec ships these at alpha 0, so an inner shadow scaled by press
-                // would multiply 0 by progress and never draw at all. They are stated here
-                // as the *fully pressed* values; the toggle scales radius, offset and alpha
-                // by press progress so 0f draws nothing and 1f matches the reference.
-                innerShadowRadius = 4.dp,
-                innerShadowOffset = DpOffset(0.dp, 4.dp),
-                innerShadowColor = Color.Black.copy(alpha = 0.15f),
-                innerShadowAlpha = 1f,
+                // Structured rather than the four legacy scalar fields. The legacy
+                // `innerShadow` resolver is guarded by `alpha > 0f || radius > 0.dp`, so it
+                // happily returns a non-null inner shadow whose alpha is 0 — the exact trap
+                // that made this thumb's inner shadow invisible on the first pass. The
+                // structured resolver guards on `&&` and is correct.
+                shadowProperties = LiquidGlassShadowProperties(
+                    radius = 4.dp,
+                    color = Color.Black,
+                    alpha = 0.05f,
+                    // The library's `Shadow` default offsets by `radius / 6` so a shadow
+                    // reads as ambient occlusion rather than a hard drop. Stated as the
+                    // ratio rather than the resolved value so the two cannot drift.
+                    offset = DpOffset(0.dp, 4.dp / 6),
+                    innerRadius = 4.dp,
+                    innerColor = Color.Black,
+                    innerAlpha = 1f,
+                    innerOffset = DpOffset(0.dp, 4.dp),
+                ),
                 surfaceTint = MaterialTheme.colorScheme.surfaceVariant,
                 surfaceTintAlpha = if (isDark) LiquidGlassTokens.DarkTintAlpha else LiquidGlassTokens.LightTintAlpha,
             )

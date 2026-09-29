@@ -31,6 +31,16 @@ object OverlayPhysics {
     val BORDER_WIDTH = 1.dp
     val SCREEN_EDGE_MARGIN = 16.dp
 
+    /**
+     * Stacking order for a modal. Above app chrome and the dynamic island, and deliberately not
+     * pinned to the maximum: a dialog that outranks everything forever cannot be layered under a
+     * later system surface, which is how one ends up drawing over the IME or a permission prompt.
+     */
+    const val DIALOG_Z_INDEX = 100f
+
+    /** Dim opacity for a modal scrim. */
+    const val DIALOG_SCRIM_ALPHA = 0.4f
+
     // === Card Stack Geometry (Apple Shelf Peek & Fan-Out) ===
     val STACK_PEEK_OFFSET_DP = 8.dp
     const val STACK_PEEK_SCALE_STEP = 0.04f // Level 0: 1.0f, Level 1: 0.96f, Level 2: 0.92f

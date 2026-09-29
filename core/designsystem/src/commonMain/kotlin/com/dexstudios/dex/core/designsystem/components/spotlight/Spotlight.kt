@@ -92,6 +92,16 @@ data class SpotlightConfig(
 
         /** Tighter, hottest pool for primary calls to action. */
         val Focused = SpotlightConfig(intensity = 0.46f, radius = 0.62f, falloff = 2.4f)
+
+        /**
+         * Dimm, tighter beam for small targets — a switch thumb, a chip, a tab.
+         *
+         * A [Default] pool is sized against a surface big enough to host it; on a 40x24dp
+         * control the same radius and intensity flood the target and bury the refraction the
+         * beam exists to reveal. Tracking is off because on a target that is itself moving,
+         * a pool chasing the pointer is jitter rather than life.
+         */
+        val Narrow = SpotlightConfig(intensity = 0.20f, radius = 0.55f, falloff = 2.1f, followPointer = false)
     }
 }
 

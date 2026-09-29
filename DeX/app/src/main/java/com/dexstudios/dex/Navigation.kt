@@ -1500,11 +1500,6 @@ private fun MorphingSheetNavPill(
                     LiquidGlassSegmentedControl(
                         items = tabItems,
                         backdrop = backdrop,
-                        totalWidth = fullWidth,
-                        visibleHeight = height,
-                        samplingHeight = samplingHeight,
-                        lensHeight = lensHeight,
-                        expansionFraction = 1f,
                         modifier = Modifier.size(fullWidth, height),
                     )
                 }

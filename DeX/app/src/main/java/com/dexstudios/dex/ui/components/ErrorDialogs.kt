@@ -52,13 +52,18 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dexstudios.dex.R
 import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonColors
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonSize
+import com.dexstudios.dex.core.designsystem.components.card.DeXGlareCard
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPanel
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
+import com.dexstudios.dex.core.designsystem.components.overlay.DeXDialogActions
+import com.dexstudios.dex.core.designsystem.components.overlay.DeXDialogCard
 import com.dexstudios.dex.network.DeviceConfig
 import com.dexstudios.dex.network.GoogleSignInManager
 import com.dexstudios.dex.network.PermissionManager
 import com.dexstudios.dex.network.ProtocolKeys
-import com.dexstudios.dex.ui.components.DeXPanel
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -70,60 +75,16 @@ import com.dexstudios.dex.ui.icons.MaterialSymbols as DeXIcons
 
 @Composable
 fun NetworkErrorDialog(error: String, onDismiss: () -> Unit, title: String = stringResource(R.string.error_network_title), modifier: Modifier = Modifier) {
-    val dialogBackdrop = rememberLayerBackdrop()
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .zIndex(100f),
+    DeXDialogCard(
+        title = title,
+        onDismiss = onDismiss,
+        modifier = modifier,
+        titleColor = MaterialTheme.colorScheme.error,
     ) {
-        // 1. Capture the Dim Background
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(dialogBackdrop),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.4f)) // dim layer
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss,
-                    ),
-            )
-        }
-
-        // 2. Dialog sits ON TOP as a sibling, not being captured. Safe.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .imePadding(),
-            contentAlignment = Alignment.Center,
-        ) {
-            DeXGlareCard(
-                shape = RoundedCornerShape(32.dp),
-                modifier = Modifier
-                    .widthIn(max = 400.dp)
-                    .fillMaxWidth(0.9f)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}, // consume clicks on dialog
-                    ),
-            ) {
-                Column(modifier = Modifier.padding(24.dp)) {
-                    Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.height(16.dp))
-                    Text(error, color = MaterialTheme.colorScheme.onSurface)
-                    Spacer(Modifier.height(24.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        DeXTextButton(onClick = onDismiss) {
-                            Text(stringResource(R.string.dismiss), color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                }
+        Text(error, color = MaterialTheme.colorScheme.onSurface)
+        DeXDialogActions {
+            DeXTextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.dismiss), color = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -242,17 +203,18 @@ fun PairingRequestDialog(
                         .fillMaxWidth(0.9f),
                 ) {
                     // Close Button
-                    DynamicDismissButton(
+                    DeXCloseButton(
                         onClick = {
                             visible = false
                             onReject()
                         },
-                        size = DynamicDismissButtonSize.Large,
-                        colors = DynamicDismissButtonDefaults.colors(
+                        size = DeXCloseButtonSize.Large,
+                        colors = DeXCloseButtonColors(
                             containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f),
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         ),
                         contentDescription = "Close",
+                        icon = DeXIcons.Close,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(16.dp),

@@ -1,6 +1,7 @@
 package com.dexstudios.dex.core.designsystem.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -52,6 +53,12 @@ import kotlin.time.TimeSource
  * [minPressMillis] is the floor a press is held before it is allowed to release, ported from
  * `bubbleFluidity`. Without it the bounce of a quick tap is over before it is legible, so tap
  * speed would silently change the feel of the control.
+ *
+ * [dragGateEnabled] decides whether a drag must clear `touchSlop` before the value moves. The
+ * gate is right for a binary control, where a click that wobbles a pixel should still be a
+ * click. It is wrong for a travelling indicator on a long axis: the dead zone is felt as the
+ * control refusing to move, and a scrub across many slots multiplies that dead distance by the
+ * axis length. Set false there and the value tracks from the first frame.
  */
 @Immutable
 data class DampedDragConfig(
@@ -73,7 +80,13 @@ data class DampedDragConfig(
     val verticalPullFactor: Float = 0f,
     val pullDampingRatio: Float = 0.78f,
     val pullStiffness: Float = 400f,
+    val elasticity: Float = 0f,
+    val rubberBandRadiusPx: Float = 0f,
+    val stretchDampingRatio: Float = Spring.DampingRatioNoBouncy,
+    val stretchStiffness: Float = Spring.StiffnessMedium,
     val visibilityThreshold: Float = 0.001f,
+    val commitThreshold: Float = 0.5f,
+    val dragGateEnabled: Boolean = true,
 ) {
     /**
      * How long the vertical axis waits before catching up to the horizontal one on press.
@@ -126,6 +139,17 @@ data class DampedDragConfig(
         dampingRatio = pullDampingRatio,
         stiffness = pullStiffness,
     )
+
+    /**
+     * Spec chasing the rubber-band stretch target.
+     *
+     * Separate from [pullSpec] so a surface can be tuned to chase a finger fast while still
+     * settling a stretch out slowly — the stretch is the part the eye reads as "jelly".
+     */
+    fun stretchSpec(): SpringSpec<Float> = spring(
+        dampingRatio = stretchDampingRatio,
+        stiffness = stretchStiffness,
+    )
 }
 
 /**
@@ -161,6 +185,8 @@ class DampedDragPhysics internal constructor(
     private val scaleXAnimatable = Animatable(config.restScale)
     private val scaleYAnimatable = Animatable(config.restScale)
     private val pullYAnimatable = Animatable(0f)
+    private val stretchXAnimatable = Animatable(0f)
+    private val stretchYAnimatable = Animatable(0f)
 
     private var valueJob: Job? = null
     private var pressJob: Job? = null
@@ -180,6 +206,17 @@ class DampedDragPhysics internal constructor(
     /** 0f at rest, 1f fully pressed. Drives optical compression of the surface. */
     val pressProgress: Float get() = pressAnimatable.value
 
+    /**
+     * [pressProgress] clamped to `0f..1f`, for anything that feeds it into a shader parameter.
+     *
+     * The press spring is deliberately under-damped so the *deformation* overshoots, which is
+     * what makes a press feel physical. That same overshoot must not reach the optics: a press
+     * driving `blur(8dp * (1 - progress))` past 1.0 yields a negative blur radius, and a lens
+     * or rim alpha driven past 1.0 is just as invalid. Deformation may overshoot; a radius or an
+     * alpha may not. Consumers that only scale a shape can keep reading [pressProgress] raw.
+     */
+    val opticalPressProgress: Float get() = pressAnimatable.value.coerceIn(0f, 1f)
+
     val scaleX: Float get() = scaleXAnimatable.value
     val scaleY: Float get() = scaleYAnimatable.value
 
@@ -192,6 +229,16 @@ class DampedDragPhysics internal constructor(
     val translationY: Float get() = pullYAnimatable.value
 
     /**
+     * Jelly stretch from rubbing, as a *multiplier offset*: apply as `scale * (1 + stretch)`.
+     *
+     * Driven by [DampedDragConfig.elasticity]; both are 0 unless a consumer opted in and
+     * supplied a [DampedDragConfig.rubberBandRadiusPx], so a control that does not want the
+     * channel pays nothing for it.
+     */
+    val stretchX: Float get() = stretchXAnimatable.value
+    val stretchY: Float get() = stretchYAnimatable.value
+
+    /**
      * Attaches the press/drag gesture. Returns [Modifier] unchanged when [enabled] is false,
      * so a disabled control consumes no pointer input at all.
      */
@@ -200,6 +247,7 @@ class DampedDragPhysics internal constructor(
     } else {
         Modifier.pointerInput(this) {
             val touchSlop = viewConfiguration.touchSlop
+            val rubberBandRadiusPx = config.rubberBandRadiusPx
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val pressMark = TimeSource.Monotonic.markNow()
@@ -243,14 +291,47 @@ class DampedDragPhysics internal constructor(
                         // Measured from the touch-down point, not the surface centre: a
                         // small target pressed near an edge should not start out leaning,
                         // only respond to travel the finger actually makes.
+                        //
+                        // Deliberately NOT cancelling the previous chase. `Animatable` already
+                        // cancels the in-flight animation through its own MutatorMutex, and
+                        // that takeover carries the running velocity into the new one. Killing
+                        // the job instead restarts the spring from rest with zero velocity on
+                        // every frame, so it can never build momentum and the lean visibly
+                        // trails the finger.
                         val lean = (change.position.y - down.position.y) * config.verticalPullFactor
-                        pullJob?.cancel()
-                        pullJob = animationScope.launch {
+                        animationScope.launch {
                             pullYAnimatable.animateTo(lean, config.pullSpec())
                         }
                     }
 
-                    if (!didDrag && abs(unconsumedX) > touchSlop) {
+                    if (config.elasticity > 0f && rubberBandRadiusPx > 0f) {
+                        // Jelly elasticity, from the same house response `bubbleFluidity`
+                        // uses. Origin is the touch-down point rather than the surface
+                        // centre, because a control that scrubs along an axis has a different
+                        // correct origin than a button that is simply pressed.
+                        val target = rubberBandStretch(
+                            offsetX = change.position.x - down.position.x,
+                            offsetY = change.position.y - down.position.y,
+                            radiusPx = rubberBandRadiusPx,
+                            elasticity = config.elasticity,
+                        )
+                        if (target != RubberBandStretch.Unstretched) {
+                            animationScope.launch {
+                                launch { stretchXAnimatable.animateTo(target.x, config.stretchSpec()) }
+                                launch { stretchYAnimatable.animateTo(target.y, config.stretchSpec()) }
+                            }
+                        }
+                    }
+
+                    if (!didDrag && !config.dragGateEnabled) {
+                        // Ungated: the value tracks from the first pixel of travel, the way a
+                        // travelling indicator must. The frame still counts as a drag for
+                        // commit purposes, so release rounds to the nearest slot.
+                        didDrag = true
+                        change.consume()
+                        updateValue(onDragTarget(targetValue, Offset(unconsumedX, 0f)))
+                        unconsumedX = 0f
+                    } else if (!didDrag && abs(unconsumedX) > touchSlop) {
                         // Replay the pre-slop travel in full so the thumb lands under the
                         // cursor on the very frame the drag is recognised.
                         didDrag = true
@@ -305,6 +386,10 @@ class DampedDragPhysics internal constructor(
                 pullJob?.cancel()
                 pullJob = animationScope.launch {
                     pullYAnimatable.animateTo(0f, config.releaseSpec())
+                }
+                animationScope.launch {
+                    launch { stretchXAnimatable.animateTo(0f, config.stretchSpec()) }
+                    launch { stretchYAnimatable.animateTo(0f, config.stretchSpec()) }
                 }
 
                 val settled = onDragStopped(didDrag, targetValue)
@@ -373,7 +458,7 @@ fun rememberDampedDragPhysics(
     enabled: Boolean = true,
     onDragStarted: () -> Unit = {},
     onDragStopped: (didDrag: Boolean, draggedTarget: Float) -> Float = { _, draggedTarget ->
-        if (draggedTarget >= 0.5f) 1f else 0f
+        if (draggedTarget >= config.commitThreshold) 1f else 0f
     },
     onDragTarget: (currentTarget: Float, dragAmount: Offset) -> Float = { currentTarget, _ ->
         currentTarget

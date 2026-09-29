@@ -2,16 +2,21 @@ package com.dexstudios.dex.ui.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
+import com.dexstudios.dex.core.designsystem.components.card.DeXGlareCard
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidToggle
 import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
-import com.dexstudios.dex.ui.components.DeXPanel
 
 @Composable
 fun SettingsGroup(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
@@ -25,9 +30,10 @@ fun SettingsGroup(title: String, modifier: Modifier = Modifier, content: @Compos
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 8.dp),
         )
-        DeXPanel(
+        DeXGlareCard(
             modifier = Modifier.fillMaxWidth(),
-            shadowRadius = 0.dp,
+            shape = RoundedCornerShape(24.dp),
+            backgroundColor = MaterialTheme.colorScheme.surface,
         ) {
             Column(
                 modifier = Modifier
@@ -41,14 +47,12 @@ fun SettingsGroup(title: String, modifier: Modifier = Modifier, content: @Compos
 
 @Composable
 fun SettingsClickableRow(title: String, modifier: Modifier = Modifier, subtitle: String? = null, icon: ImageVector? = null, onClick: () -> Unit) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .bubbleFluidity(targetScale = 0.98f, pullFactor = DynamicFluidityConfig.PULL_FACTOR)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    DeXButton(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        style = DeXButtonDefaults.listRow,
+        containerColor = Color.Transparent,
+        hoverContainerColor = Color.Transparent,
     ) {
         if (icon != null) {
             Icon(
@@ -112,7 +116,6 @@ fun SettingsSwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -147,7 +150,11 @@ fun SettingsSwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean
                 )
             }
         }
-        Switch(
+        // The design system toggle, shared with the desktop settings panel. The whole 64x28dp
+        // track is the gesture target, so a tap on the track toggles exactly as a tap on the
+        // row does — the two targets never disagree, and the row itself stays tappable for
+        // the label and icon.
+        LiquidToggle(
             checked = checked,
             onCheckedChange = onCheckedChange,
         )

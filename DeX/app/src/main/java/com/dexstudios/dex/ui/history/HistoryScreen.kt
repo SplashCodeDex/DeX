@@ -50,7 +50,12 @@ import coil3.request.crossfade
 import coil3.size.Size
 import com.dexstudios.dex.R
 import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassIconButton
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
+import com.dexstudios.dex.core.designsystem.components.overlay.ConfirmationDialog
 import com.dexstudios.dex.network.TransferHistory
 import com.dexstudios.dex.network.TransferRecord
 import com.dexstudios.dex.ui.history.HistoryDirection
@@ -187,7 +192,13 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { selectedIds = emptySet() }) {
+                            LiquidGlassIconButton(
+                                onClick = { selectedIds = emptySet() },
+                                width = 44.dp,
+                                height = 44.dp,
+                                backdrop = contentBackdrop,
+                                config = LiquidGlassPresets.IconButton,
+                            ) {
                                 Icon(DeXIcons.Close, contentDescription = "Cancel")
                             }
                             Spacer(modifier = Modifier.width(8.dp))
@@ -199,13 +210,25 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                             )
                         }
                         Row {
-                            IconButton(onClick = {
-                                val allIds = items.map { it.id }.toSet()
-                                selectedIds = if (selectedIds.size == allIds.size) emptySet() else allIds
-                            }) {
+                            LiquidGlassIconButton(
+                                onClick = {
+                                    val allIds = items.map { it.id }.toSet()
+                                    selectedIds = if (selectedIds.size == allIds.size) emptySet() else allIds
+                                },
+                                width = 44.dp,
+                                height = 44.dp,
+                                backdrop = contentBackdrop,
+                                config = LiquidGlassPresets.IconButton,
+                            ) {
                                 Icon(if (selectedIds.size == items.size) DeXIcons.CheckCircle else DeXIcons.CheckCircleOutlined, null)
                             }
-                            IconButton(onClick = { showBulkDeleteConfirm = true }) {
+                            LiquidGlassIconButton(
+                                onClick = { showBulkDeleteConfirm = true },
+                                width = 44.dp,
+                                height = 44.dp,
+                                backdrop = contentBackdrop,
+                                config = LiquidGlassPresets.IconButton,
+                            ) {
                                 Icon(DeXIcons.Delete, null, tint = MaterialTheme.colorScheme.error)
                             }
                         }
@@ -226,7 +249,12 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                         )
                         if (!isSearchExpanded) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = { HistoryState.isFilterVisible = !isFilterVisible }) {
+                                DeXButton(
+                                    onClick = { HistoryState.isFilterVisible = !isFilterVisible },
+                                    style = DeXButtonDefaults.flatIcon,
+                                    containerColor = Color.Transparent,
+                                    hoverContainerColor = Color.Transparent,
+                                ) {
                                     Icon(
                                         DeXIcons.FilterList,
                                         null,
@@ -234,9 +262,14 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
-                                IconButton(onClick = {
-                                    HistoryState.viewMode = if (viewMode == HistoryViewMode.LIST) HistoryViewMode.GRID else HistoryViewMode.LIST
-                                }) {
+                                DeXButton(
+                                    onClick = {
+                                        HistoryState.viewMode = if (viewMode == HistoryViewMode.LIST) HistoryViewMode.GRID else HistoryViewMode.LIST
+                                    },
+                                    style = DeXButtonDefaults.flatIcon,
+                                    containerColor = Color.Transparent,
+                                    hoverContainerColor = Color.Transparent,
+                                ) {
                                     Icon(
                                         if (viewMode ==
                                         HistoryViewMode.LIST
@@ -252,7 +285,12 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                 }
                                 var showMoreMenu by remember { mutableStateOf(false) }
                                 Box {
-                                    IconButton(onClick = { showMoreMenu = true }) {
+                                    DeXButton(
+                                        onClick = { showMoreMenu = true },
+                                        style = DeXButtonDefaults.flatIcon,
+                                        containerColor = Color.Transparent,
+                                        hoverContainerColor = Color.Transparent,
+                                    ) {
                                         Icon(DeXIcons.MoreVert, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                                     }
                                     DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
@@ -520,41 +558,33 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
         }
 
         if (showClearConfirm) {
-            AlertDialog(
-                onDismissRequest = { showClearConfirm = false },
-                title = { Text(stringResource(R.string.history_clear_confirm_title)) },
-                text = { Text(stringResource(R.string.history_clear_confirm_desc)) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        TransferHistory.clear(context)
-                        showClearConfirm = false
-                    }) {
-                        Text(stringResource(R.string.history_clear_all), color = MaterialTheme.colorScheme.error)
-                    }
+            ConfirmationDialog(
+                title = stringResource(R.string.history_clear_confirm_title),
+                message = stringResource(R.string.history_clear_confirm_desc),
+                confirmButtonText = stringResource(R.string.history_clear_all),
+                cancelButtonText = stringResource(R.string.cancel),
+                isDestructive = true,
+                onConfirm = {
+                    TransferHistory.clear(context)
+                    showClearConfirm = false
                 },
-                dismissButton = {
-                    TextButton(onClick = { showClearConfirm = false }) { Text(stringResource(R.string.cancel)) }
-                },
+                onCancel = { showClearConfirm = false },
             )
         }
 
         if (showBulkDeleteConfirm) {
-            AlertDialog(
-                onDismissRequest = { showBulkDeleteConfirm = false },
-                title = { Text("Delete ${selectedIds.size} records?") },
-                text = { Text("This will permanently remove these records from your history.") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        selectedIds.forEach { id -> TransferHistory.delete(context, id) }
-                        selectedIds = emptySet()
-                        showBulkDeleteConfirm = false
-                    }) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
-                    }
+            ConfirmationDialog(
+                title = "Delete ${selectedIds.size} records?",
+                message = "This will permanently remove these records from your history.",
+                confirmButtonText = "Delete",
+                cancelButtonText = stringResource(R.string.cancel),
+                isDestructive = true,
+                onConfirm = {
+                    selectedIds.forEach { id -> TransferHistory.delete(context, id) }
+                    selectedIds = emptySet()
+                    showBulkDeleteConfirm = false
                 },
-                dismissButton = {
-                    TextButton(onClick = { showBulkDeleteConfirm = false }) { Text(stringResource(R.string.cancel)) }
-                },
+                onCancel = { showBulkDeleteConfirm = false },
             )
         }
 
@@ -570,16 +600,23 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
 
 @Composable
 private fun HistoryFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(
+    val rimColor = if (selected) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+    }
+    val style = remember(selected, rimColor) {
+        DeXButtonDefaults.chip.copy(border = BorderStroke(1.dp, rimColor))
+    }
+
+    DeXButton(
         onClick = onClick,
-        modifier = Modifier.clip(CircleShape).bubbleFluidity(targetScale = 0.95f),
-        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent,
-        shape = CircleShape,
-        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+        style = style,
+        containerColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent,
+        hoverContainerColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent,
     ) {
         Text(
             text = label,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,

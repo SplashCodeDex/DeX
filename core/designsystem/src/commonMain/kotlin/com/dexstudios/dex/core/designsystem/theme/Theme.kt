@@ -130,6 +130,29 @@ private fun subtleRipple(darkTheme: Boolean): RippleConfiguration = RippleConfig
 )
 
 /**
+ * Whether the current theme is dark, resolved the same way by every component in the module.
+ *
+ * The desktop app wraps its tree in [DeXTheme], so its scheme is one of ours and the answer is
+ * a direct comparison. The Android app supplies its own Material scheme instead, and a bare
+ * `background == DarkBackground` test there is silently false forever — which renders every
+ * dark-aware component permanently in its light palette rather than failing loudly. That is
+ * exactly the class of bug a shared accessor exists to prevent, so hosts that do not opt into
+ * [DeXTheme] fall back to the system setting instead.
+ *
+ * Comparing against both scheme backgrounds rather than a luminance midpoint keeps the decision
+ * exact for the surfaces this product actually ships.
+ */
+@Composable
+fun isDeXDarkTheme(): Boolean {
+    val background = MaterialTheme.colorScheme.background
+    return when (background) {
+        DarkBackground -> true
+        LightBackground -> false
+        else -> isSystemInDarkTheme()
+    }
+}
+
+/**
  * Wraps [content] in the one and only DeX theme: colour scheme, typography,
  * shapes and ripple tuning, resolved once and shared by Android and Desktop.
  *

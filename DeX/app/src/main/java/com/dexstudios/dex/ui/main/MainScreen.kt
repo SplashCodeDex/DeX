@@ -1,70 +1,69 @@
 package com.dexstudios.dex.ui.main
-import timber.log.Timber
-
 import android.net.Uri
-import androidx.core.net.toUri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.*
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.*
-import com.dexstudios.dex.R
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.dexstudios.dex.network.AuthState
-import com.dexstudios.dex.network.DeXPorts
-import com.dexstudios.dex.network.DeviceConfig
-import com.dexstudios.dex.network.DiscoveredDevice
-import com.dexstudios.dex.network.PunchState
-import com.dexstudios.dex.network.TcpDownloadService
-import com.dexstudios.dex.network.TransferWorkKeys
-import kotlinx.coroutines.launch
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.workDataOf
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.encodeToString
-
-import androidx.compose.ui.unit.sp
-
-import org.koin.androidx.compose.koinViewModel
-import org.koin.compose.koinInject
+import com.dexstudios.dex.R
+import com.dexstudios.dex.core.designsystem.components.overlay.DeXDialogActions
+import com.dexstudios.dex.core.designsystem.components.overlay.DeXDialogCard
+import com.dexstudios.dex.network.AuthState
+import com.dexstudios.dex.network.DeXPorts
+import com.dexstudios.dex.network.DeviceConfig
 import com.dexstudios.dex.network.DeviceManager
-import com.dexstudios.dex.ui.components.NetworkErrorDialog
+import com.dexstudios.dex.network.DiscoveredDevice
+import com.dexstudios.dex.network.PunchState
+import com.dexstudios.dex.network.TcpDownloadService
+import com.dexstudios.dex.network.TransferWorkKeys
 import com.dexstudios.dex.ui.components.*
-import com.dexstudios.dex.ui.main.components.ScanToAddDeviceCard
+import com.dexstudios.dex.ui.components.NetworkErrorDialog
 import com.dexstudios.dex.ui.main.components.MainScreenCompact
 import com.dexstudios.dex.ui.main.components.MainScreenGrid
-import androidx.compose.ui.text.style.TextAlign
+import com.dexstudios.dex.ui.main.components.ScanToAddDeviceCard
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
+import timber.log.Timber
+import kotlin.time.Duration.Companion.seconds
 
 @android.annotation.SuppressLint("LocalContextGetResourceValueCall", "UnusedMaterial3ScaffoldPaddingParameter")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class)
@@ -73,7 +72,7 @@ fun MainScreen(
     modifier: Modifier = Modifier,
     listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
     viewModel: MainScreenViewModel = koinViewModel(),
-    windowSizeClass: WindowSizeClass
+    windowSizeClass: WindowSizeClass,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -105,7 +104,7 @@ fun MainScreen(
     }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
+        contract = ActivityResultContracts.RequestPermission(),
     ) { _ -> }
 
     LaunchedEffect(Unit) {
@@ -149,7 +148,10 @@ fun MainScreen(
         uploadQueueScope.launch {
             try {
                 viewModel.clientEngine.activeWorkId = com.dexstudios.dex.network.UploadWorkRequestFactory.enqueue(
-                    context, device, urisJson, punch = punch
+                    context,
+                    device,
+                    urisJson,
+                    punch = punch,
                 )
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -205,7 +207,7 @@ fun MainScreen(
         containerColor = Color.Transparent,
         // Full-window content: the scrolling content passes behind the native
         // status bar and navigation bar — the glass edge fades keep it readable.
-        contentWindowInsets = WindowInsets(0, 0, 0, 0)
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { _ ->
         // Status bar height — content scrolls behind the native status bar, so
         // the glass header and the "My Devices" rest position clear it explicitly.
@@ -215,14 +217,16 @@ fun MainScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(contentBackdrop)
+                    .layerBackdrop(contentBackdrop),
             ) {
                     val discoveredDevicesList = discoveredDevices
                     val deviceConfig: DeviceConfig = koinInject()
 
                     val (trustedLocal, untrustedDevices) = discoveredDevicesList.partition { device ->
-                        (AuthState.pairedFingerprints.contains(device.info.fingerprint) ||
-                                (device.info.identityHash != null && device.info.identityHash == deviceConfig.identityHash))
+                        (
+                            AuthState.pairedFingerprints.contains(device.info.fingerprint) ||
+                                (device.info.identityHash != null && device.info.identityHash == deviceConfig.identityHash)
+                        )
                     }
 
                     // Consolidated and prioritized: Real Trusted Devices (Active Transfer > Recency)
@@ -237,7 +241,7 @@ fun MainScreen(
                             compareByDescending<DiscoveredDevice> {
                                 (it.info.fingerprint == uploadState.targetFingerprint || it.info.fingerprint == downloadState.sourceFingerprint)
                             }.thenByDescending { AuthState.pairedTimes[it.info.fingerprint] ?: 0L }
-                                .thenByDescending { it.lastSeenTimestamp }
+                                .thenByDescending { it.lastSeenTimestamp },
                         ).toList()
                     }
 
@@ -266,7 +270,7 @@ fun MainScreen(
                                 contextMenuDevice = device
                             },
                             onScanClick = { launchQrScanner() },
-                            statusBarHeight = statusBarHeight
+                            statusBarHeight = statusBarHeight,
                         )
                     } else {
                         MainScreenGrid(
@@ -289,7 +293,7 @@ fun MainScreen(
                                 contextMenuDevice = device
                             },
                             onScanClick = { launchQrScanner() },
-                            statusBarHeight = statusBarHeight
+                            statusBarHeight = statusBarHeight,
                         )
                     }
             }
@@ -299,34 +303,33 @@ fun MainScreen(
     if (uploadState.error != null) {
         NetworkErrorDialog(
             error = stringResource(R.string.upload_failed, humanizeTransferError(uploadState.error ?: "")),
-            onDismiss = { viewModel.clientEngine.resetUploadState() }
+            onDismiss = { viewModel.clientEngine.resetUploadState() },
         )
     }
 
     if (downloadState.error != null) {
         NetworkErrorDialog(
             error = stringResource(R.string.download_failed, humanizeTransferError(downloadState.error ?: "")),
-            onDismiss = { com.dexstudios.dex.network.TcpDownloadService.resetDownloadState() }
+            onDismiss = { com.dexstudios.dex.network.TcpDownloadService.resetDownloadState() },
         )
     }
 
     if (showTroubleshootDialog) {
-        AlertDialog(
-            onDismissRequest = { showTroubleshootDialog = false },
-            title = { Text(text = "Troubleshooting") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("1. Ensure both devices are powered on.")
-                    Text("2. Check that both devices are connected to the same Wi-Fi network.")
-                    Text("3. Try restarting the app on both devices.")
-                }
-            },
-            confirmButton = {
+        DeXDialogCard(
+            title = "Troubleshooting",
+            onDismiss = { showTroubleshootDialog = false },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("1. Ensure both devices are powered on.")
+                Text("2. Check that both devices are connected to the same Wi-Fi network.")
+                Text("3. Try restarting the app on both devices.")
+            }
+            DeXDialogActions {
                 DeXTextButton(onClick = { showTroubleshootDialog = false }) {
                     Text("Close")
                 }
             }
-        )
+        }
     }
 
     contextMenuDevice?.let { device ->
@@ -346,7 +349,7 @@ fun MainScreen(
                 DeviceManager.removePairedFingerprint(device.info.fingerprint)
                 Toast.makeText(context, "Forgotten ${device.info.alias}", Toast.LENGTH_SHORT).show()
             },
-            onDismiss = { contextMenuDevice = null }
+            onDismiss = { contextMenuDevice = null },
         )
     }
 
@@ -370,7 +373,7 @@ fun MainScreen(
                 }
             },
             onQrCode = { launchQrScanner() },
-            onDismiss = { connectOptionsDevice = null }
+            onDismiss = { connectOptionsDevice = null },
         )
     }
 }
@@ -379,13 +382,18 @@ private fun humanizeTransferError(raw: String): String = when {
     raw.contains("HTTP 404", ignoreCase = true) ||
         raw.contains("HTTP 403", ignoreCase = true) ||
         raw.contains("HTTP 410", ignoreCase = true) -> "Transfer link expired"
+
     raw.contains("no connection to PC", ignoreCase = true) ||
         raw.contains("ConnectException", ignoreCase = true) ||
         raw.contains("SocketTimeoutException", ignoreCase = true) ||
         raw.contains("Failed to connect", ignoreCase = true) ||
         raw.contains("Cronet", ignoreCase = true) -> "Cannot connect to device"
+
     raw.contains("Cannot write to Downloads/DeX", ignoreCase = true) -> "Permission error on storage"
+
     raw.contains("cancelled", ignoreCase = true) -> "Transfer cancelled"
+
     raw.contains("Upload failed for all files", ignoreCase = true) -> "Upload failed"
+
     else -> raw
 }

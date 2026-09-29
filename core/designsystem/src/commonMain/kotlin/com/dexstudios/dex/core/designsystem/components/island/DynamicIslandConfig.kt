@@ -203,6 +203,11 @@ data class DynamicFluidityConfig(
     val scalePressDamping: Float = 0.35f,
     val scaleSettleSpeed: Float = 300f,
 ) {
+    /**
+     * Release damping ratio for this fluidity, extracted so every surface rebounds the same way.
+     * See [releaseDampingRatioFor].
+     */
+    fun releaseDampingRatio(): Float = releaseDampingRatioFor(elasticity)
     companion object {
         /**
          * Centralized master drag pull displacement factor for all buttons, pills, cards,
@@ -234,6 +239,17 @@ data class DynamicFluidityConfig(
         val Disabled = DynamicFluidityConfig(enabled = false)
     }
 }
+
+/**
+ * Release damping ratio for a fluid surface with the given [elasticity], the single source for
+ * how every bubble surface rebounds.
+ *
+ * Elasticity is a proxy for how much life a surface holds, so a springier surface gets a
+ * bouncier release. Clamped to 0.28-0.85: below that it never settles, above that it reads as a
+ * fault rather than a bounce. Takes a raw [Float] rather than a [DynamicFluidityConfig] because
+ * the modifier nodes unpack the config into scalars and need the same formula.
+ */
+internal fun releaseDampingRatioFor(elasticity: Float): Float = (Spring.DampingRatioHighBouncy - (0.20f * (elasticity.coerceIn(0f, 1f) - 0.55f))).coerceIn(0.28f, 0.85f)
 
 /**
  * Physics configuration for the expanded state of dynamic islands and pills.

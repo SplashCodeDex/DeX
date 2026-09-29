@@ -48,13 +48,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonColors
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonSize
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassShadowProperties
 import com.dexstudios.dex.core.designsystem.components.island.*
 import com.dexstudios.dex.network.DiscoveredDevice
-import com.dexstudios.dex.ui.components.DynamicDismissButton
-import com.dexstudios.dex.ui.components.DynamicDismissButtonDefaults
-import com.dexstudios.dex.ui.components.DynamicDismissButtonSize
 import com.dexstudios.dex.ui.components.ExpandedSelectionDispatchContent
 import com.dexstudios.dex.ui.components.MediaThumbnailDisc
 import com.dexstudios.dex.ui.icons.MaterialSymbols
@@ -71,7 +71,7 @@ import com.kyant.backdrop.Backdrop
  *    (Profile, History, Devices) takes center stage or during sheet scroll. Morphs down to a 56.dp circular capsule
  *    displaying the latest selected media thumbnail disc + floating odometer count badge with elastic pulse.
  * 3. [DynamicPillStage.Expanded] (180.dp - 220.dp): Full stadium pill with stacked circular previews (up to 3 + overflow badge),
- *    total payload size telemetry, dedicated Send action button, and centralized [DynamicDismissButton] ('✕').
+ *    total payload size telemetry, dedicated Send action button, and centralized [DeXCloseButton] ('✕').
  *    - Tapping preview stack directly opens In-Island Inspection mode in the Big Island.
  *    - Tapping telemetry expands to standard Big Island gallery.
  *    - Tapping Send immediately dispatches to the primary/active target device.
@@ -450,16 +450,17 @@ fun SelectedItemsCounterPill(
                         )
                     }
 
-                    DynamicDismissButton(
+                    DeXCloseButton(
                         onClick = {
                             collapse()
                             onClear()
                         },
-                        size = DynamicDismissButtonSize.Medium,
-                        colors = DynamicDismissButtonDefaults.colors(
+                        size = DeXCloseButtonSize.Medium,
+                        colors = DeXCloseButtonColors(
                             containerColor = contentTint.copy(alpha = 0.14f),
                             contentColor = contentTint,
                         ),
+                        icon = MaterialSymbols.Close,
                     )
                 }
             }

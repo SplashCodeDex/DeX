@@ -12,6 +12,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -48,6 +51,13 @@ data class DeXCloseButtonColors(
  */
 object DeXCloseButtonDefaults {
     val DefaultSize = DeXCloseButtonSize.Medium
+
+    /**
+     * The mechanical click a dismiss target fires on tap. A light drag-detent tick rather than a
+     * heavy impact: this button sits in the path of a gesture that is usually about to be
+     * cancelled, so it confirms contact without claiming the gesture was destructive.
+     */
+    val DefaultHapticFeedbackType: HapticFeedbackType? = HapticFeedbackType.TextHandleMove
 
     /**
      * Tactile bubble fluidity physics tuned for dismiss and cancel touch targets.
@@ -127,7 +137,14 @@ object DeXCloseButtonDefaults {
  *    Ghost colors are lit safely: the beam is additive, so it only becomes visible once the
  *    hover container paints.
  * 4. Glare rim dark at rest, flaring on hover and press.
- * 5. Zero liquid-glass / backdrop overhead, safely usable anywhere in the application.
+ * 5. A mechanical haptic click, so a touch target confirms it was struck. No-op on desktop,
+ *    where there is nothing to buzz.
+ * 6. Zero liquid-glass / backdrop overhead, safely usable anywhere in the application.
+ *
+ * @param icon Overrides the close glyph. `null` uses the shared [DeXIcons.Close]. Android passes
+ *   its own narrower Material glyph; the button itself stays identical on both platforms, so this
+ *   is a per-platform asset choice rather than a per-platform component.
+ * @param hapticFeedbackType The mechanical click, or `null` to opt out entirely.
  */
 @Composable
 fun DeXCloseButton(
@@ -137,8 +154,11 @@ fun DeXCloseButton(
     colors: DeXCloseButtonColors = DeXCloseButtonDefaults.ghostColors(),
     enabled: Boolean = true,
     contentDescription: String = "Close",
+    icon: ImageVector? = null,
+    hapticFeedbackType: HapticFeedbackType? = DeXCloseButtonDefaults.DefaultHapticFeedbackType,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
+    val haptic = LocalHapticFeedback.current
     val isHovered by interactionSource.collectIsHoveredAsState()
     val isPressedRaw by interactionSource.collectIsPressedAsState()
     val isActive = isHovered || isPressedRaw
@@ -162,7 +182,10 @@ fun DeXCloseButton(
     }
 
     DeXButton(
-        onClick = onClick,
+        onClick = {
+            hapticFeedbackType?.let(haptic::performHapticFeedback)
+            onClick()
+        },
         modifier = modifier,
         enabled = enabled,
         style = style,
@@ -170,11 +193,20 @@ fun DeXCloseButton(
         hoverContainerColor = colors.hoverContainerColor,
         interactionSource = interactionSource,
     ) {
-        Icon(
-            painter = painterResource(DeXIcons.Close),
-            contentDescription = contentDescription,
-            tint = currentContentColor,
-            modifier = Modifier.size(size.iconSize),
-        )
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = currentContentColor,
+                modifier = Modifier.size(size.iconSize),
+            )
+        } else {
+            Icon(
+                painter = painterResource(DeXIcons.Close),
+                contentDescription = contentDescription,
+                tint = currentContentColor,
+                modifier = Modifier.size(size.iconSize),
+            )
+        }
     }
 }

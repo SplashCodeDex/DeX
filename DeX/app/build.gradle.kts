@@ -10,7 +10,7 @@ android {
     compileSdk = 37
     defaultConfig {
         applicationId = "com.dexstudios.dex"
-        minSdk = 26
+        minSdk = 33
         targetSdk = 37
         versionCode = 2
         versionName = "1.1"

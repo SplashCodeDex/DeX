@@ -1,6 +1,4 @@
 package com.dexstudios.dex.ui.settings
-import timber.log.Timber
-
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -28,19 +26,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.dexstudios.dex.BuildConfig
 import com.dexstudios.dex.R
+import com.dexstudios.dex.core.designsystem.components.overlay.DeXDialogActions
+import com.dexstudios.dex.core.designsystem.components.overlay.DeXDialogCard
 import com.dexstudios.dex.network.DeviceConfig
+import com.dexstudios.dex.ui.components.DeXTextButton
 import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import timber.log.Timber
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(
-    modifier: Modifier = Modifier,
-    deviceConfig: DeviceConfig = koinInject()
-) {
+fun SettingsScreen(modifier: Modifier = Modifier, deviceConfig: DeviceConfig = koinInject()) {
     val googleProfile by deviceConfig.googleProfileFlow.collectAsState()
     val alias by deviceConfig.aliasFlow.collectAsState()
     val clipboardSyncEnabled by deviceConfig.clipboardSyncEnabledFlow.collectAsState()
@@ -59,12 +58,12 @@ fun SettingsScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(contentBackdrop)
+                .layerBackdrop(contentBackdrop),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
+                    .background(MaterialTheme.colorScheme.background),
             )
 
             LazyColumn(
@@ -73,9 +72,9 @@ fun SettingsScreen(
                     start = 16.dp,
                     end = 16.dp,
                     top = 24.dp,
-                    bottom = 88.dp
+                    bottom = 88.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(24.dp)
+                verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 // Account Section
                 item {
@@ -98,7 +97,7 @@ fun SettingsScreen(
                                             }
                                         }
                                     }
-                                }
+                                },
                             )
                         } else {
                             Row(
@@ -106,7 +105,7 @@ fun SettingsScreen(
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
                             ) {
                                 AsyncImage(
                                     model = googleProfile.picture,
@@ -114,17 +113,17 @@ fun SettingsScreen(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(CircleShape),
-                                    contentScale = ContentScale.Crop
+                                    contentScale = ContentScale.Crop,
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = googleProfile.name,
-                                        style = MaterialTheme.typography.bodyLarge
+                                        style = MaterialTheme.typography.bodyLarge,
                                     )
                                     Text(
                                         text = googleProfile.email,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
@@ -132,7 +131,7 @@ fun SettingsScreen(
                             SettingsClickableRow(
                                 title = stringResource(R.string.settings_sign_out),
                                 icon = MaterialSymbols.Tune, // Placeholder for Exit
-                                onClick = { deviceConfig.signOut() }
+                                onClick = { deviceConfig.signOut() },
                             )
                         }
                     }
@@ -148,25 +147,25 @@ fun SettingsScreen(
                             onClick = {
                                 tempAlias = alias.ifBlank { com.dexstudios.dex.network.getDeviceName(context) }
                                 showAliasDialog = true
-                            }
+                            },
                         )
                         SettingsSwitchRow(
                             title = stringResource(R.string.settings_clipboard_sync),
                             subtitle = stringResource(R.string.settings_clipboard_sync_desc),
                             icon = MaterialSymbols.CheckCircle, // Placeholder for clipboard
                             checked = clipboardSyncEnabled,
-                            onCheckedChange = { deviceConfig.clipboardSyncEnabled = it }
+                            onCheckedChange = { deviceConfig.clipboardSyncEnabled = it },
                         )
                         SettingsInfoRow(
                             title = stringResource(R.string.settings_ip_address),
                             value = deviceConfig.publicAddress.ifBlank { "Unknown" },
-                            icon = MaterialSymbols.Wifi
+                            icon = MaterialSymbols.Wifi,
                         )
                         val fingerprint by deviceConfig.fingerprintFlow.collectAsStateWithLifecycle()
                         SettingsInfoRow(
                             title = stringResource(R.string.settings_device_fingerprint),
                             value = fingerprint,
-                            icon = MaterialSymbols.Smartphone
+                            icon = MaterialSymbols.Smartphone,
                         )
                     }
                 }
@@ -189,7 +188,7 @@ fun SettingsScreen(
                                     data = Uri.parse("package:${context.packageName}")
                                 }
                                 context.startActivity(intent)
-                            }
+                            },
                         )
 
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -206,11 +205,11 @@ fun SettingsScreen(
                                             CharSequence::class.java,
                                             android.graphics.drawable.Icon::class.java,
                                             java.util.concurrent.Executor::class.java,
-                                            java.util.function.Consumer::class.java
+                                            java.util.function.Consumer::class.java,
                                         )
                                         val componentName = android.content.ComponentName(
                                             context,
-                                            com.dexstudios.dex.network.DexTileService::class.java
+                                            com.dexstudios.dex.network.DexTileService::class.java,
                                         )
                                         method?.invoke(
                                             sbm,
@@ -218,12 +217,12 @@ fun SettingsScreen(
                                             context.getString(R.string.app_name),
                                             android.graphics.drawable.Icon.createWithResource(context, R.drawable.ic_stat_dex),
                                             context.mainExecutor,
-                                            java.util.function.Consumer<Int> { }
+                                            java.util.function.Consumer<Int> { },
                                         )
                                     } catch (e: Exception) {
                                         Timber.e(e, "Operation failed")
                                     }
-                                }
+                                },
                             )
                         }
                     }
@@ -235,7 +234,7 @@ fun SettingsScreen(
                         SettingsInfoRow(
                             title = stringResource(R.string.settings_app_version),
                             value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                            icon = MaterialSymbols.CheckCircle
+                            icon = MaterialSymbols.CheckCircle,
                         )
                     }
                 }
@@ -244,32 +243,29 @@ fun SettingsScreen(
     }
 
     if (showAliasDialog) {
-        AlertDialog(
-            onDismissRequest = { showAliasDialog = false },
-            title = { Text(stringResource(R.string.settings_device_alias)) },
-            text = {
-                OutlinedTextField(
-                    value = tempAlias,
-                    onValueChange = { if (it.length <= 32) tempAlias = it },
-                    label = { Text(stringResource(R.string.settings_device_alias_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
+        DeXDialogCard(
+            title = stringResource(R.string.settings_device_alias),
+            onDismiss = { showAliasDialog = false },
+        ) {
+            OutlinedTextField(
+                value = tempAlias,
+                onValueChange = { if (it.length <= 32) tempAlias = it },
+                label = { Text(stringResource(R.string.settings_device_alias_hint)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            DeXDialogActions {
+                DeXTextButton(onClick = { showAliasDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+                Spacer(Modifier.width(8.dp))
+                DeXTextButton(onClick = {
                     deviceConfig.alias = tempAlias
                     showAliasDialog = false
                 }) {
                     Text("Save")
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAliasDialog = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
             }
-        )
+        }
     }
 }
-

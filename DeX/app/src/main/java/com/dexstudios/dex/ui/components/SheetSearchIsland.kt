@@ -34,6 +34,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonColors
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonSize
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.core.designsystem.components.island.DynamicDimensions
 import com.dexstudios.dex.core.designsystem.components.island.DynamicPillButton
@@ -151,14 +154,15 @@ fun SheetSearchIsland(modifier: Modifier = Modifier, backdrop: Backdrop? = null)
                             modifier = Modifier.size(44.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            DynamicDismissButton(
+                            DeXCloseButton(
                                 onClick = { HistoryState.searchQuery = "" },
-                                size = DynamicDismissButtonSize.Medium,
-                                colors = DynamicDismissButtonDefaults.colors(
+                                size = DeXCloseButtonSize.Medium,
+                                colors = DeXCloseButtonColors(
                                     containerColor = contentColor.copy(alpha = 0.08f),
                                     contentColor = contentColor.copy(alpha = 0.60f),
                                 ),
                                 contentDescription = "Clear search",
+                                icon = MaterialSymbols.Close,
                             )
                         }
                     }

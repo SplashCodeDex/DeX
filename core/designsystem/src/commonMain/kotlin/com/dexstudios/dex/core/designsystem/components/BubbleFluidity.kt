@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -20,6 +21,7 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
+import com.dexstudios.dex.core.designsystem.components.island.releaseDampingRatioFor
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -128,6 +130,66 @@ private data class BubbleFluidityElement(
         properties["scalePressDamping"] = scalePressDamping
         properties["scaleSettleSpeed"] = scaleSettleSpeed
     }
+}
+
+/**
+ * Per-axis rubber-band stretch produced by [rubberBandStretch].
+ *
+ * Applied as a multiplier offset — `scale * (1 + stretch)` — so it composes with a press swell
+ * instead of replacing it.
+ */
+@Immutable
+data class RubberBandStretch(val x: Float, val y: Float) {
+    companion object {
+        /** The neutral result, used to skip work when there is nothing to stretch. */
+        val Unstretched = RubberBandStretch(0f, 0f)
+    }
+}
+
+/** Smallest squared offset that still yields a meaningful direction; below this the rub is noise. */
+private const val MIN_STRETCH_DIST_SQ = 0.001f
+
+/** Drag distance, as a multiple of [rubberBandStretch]'s radius, past which stretch saturates. */
+private const val MAX_STRETCH_DISTANCE = 1.5f
+
+/** Gain from normalised drag distance to stretch magnitude. */
+private const val STRETCH_GAIN = 0.26f
+
+/**
+ * How much of the perpendicular axis' stretch bleeds into the leading axis, so a diagonal rub
+ * rounds the corner instead of collapsing onto one axis.
+ */
+private const val CROSS_AXIS_COUPLING = 0.35f
+
+/**
+ * The single definition of the house jelly response: rub a surface and it stretches along the
+ * direction of travel, on both axes at once, so a diagonal drag stretches diagonally rather than
+ * snapping to whichever axis happens to be larger.
+ *
+ * Resolved through `cos2`/`sin2` of the drag angle with a [CROSS_AXIS_COUPLING] bleed, which is
+ * what turns a pair of axis values into a coherent elliptical pull.
+ *
+ * The caller decides what [offsetX] and [offsetY] mean — `bubbleFluidity` measures from the
+ * surface centre, a gesture-driven control from its touch-down point. Only the response curve is
+ * shared; the origin convention stays local, because a control that scrubs horizontally has a
+ * different correct origin than a button that is pressed.
+ *
+ * @param radiusPx normalisation radius, normally half the shorter side of the surface.
+ * @param elasticity 0 disables the channel entirely.
+ */
+internal fun rubberBandStretch(offsetX: Float, offsetY: Float, radiusPx: Float, elasticity: Float): RubberBandStretch {
+    if (elasticity <= 0f || radiusPx <= 0f) return RubberBandStretch.Unstretched
+    val distSq = offsetX * offsetX + offsetY * offsetY
+    if (distSq <= MIN_STRETCH_DIST_SQ) return RubberBandStretch.Unstretched
+    val dist = kotlin.math.sqrt(distSq)
+    val normDist = (dist / radiusPx).coerceIn(0f, MAX_STRETCH_DISTANCE)
+    val totalStretch = normDist * elasticity.coerceIn(0f, 1f) * STRETCH_GAIN
+    val cos2 = (offsetX * offsetX) / distSq
+    val sin2 = (offsetY * offsetY) / distSq
+    return RubberBandStretch(
+        x = (totalStretch * cos2) - (totalStretch * sin2 * CROSS_AXIS_COUPLING),
+        y = (totalStretch * sin2) - (totalStretch * cos2 * CROSS_AXIS_COUPLING),
+    )
 }
 
 private class BubbleFluidityNode(
@@ -245,22 +307,12 @@ private class BubbleFluidityNode(
                         }
 
                         // Jelly Elasticity: When pointer drags/rubs, it stretches along the direction of motion
-                        val distSq = offsetX * offsetX + offsetY * offsetY
-                        if (distSq > 0.001f && size.width > 0 && size.height > 0) {
-                            val dist = kotlin.math.sqrt(distSq)
-                            val halfSize = (kotlin.math.min(size.width, size.height) / 2f).coerceAtLeast(1f)
-                            val normDist = (dist / halfSize).coerceIn(0f, 1.5f)
-                            val totalStretch = normDist * clampedElasticity * 0.26f
-
-                            val cos2 = (offsetX * offsetX) / distSq
-                            val sin2 = (offsetY * offsetY) / distSq
-
-                            val targetStretchX = (totalStretch * cos2) - (totalStretch * sin2 * 0.35f)
-                            val targetStretchY = (totalStretch * sin2) - (totalStretch * cos2 * 0.35f)
-
+                        val halfSize = (kotlin.math.min(size.width, size.height) / 2f).coerceAtLeast(1f)
+                        val target = rubberBandStretch(offsetX, offsetY, halfSize, elasticity)
+                        if (target != RubberBandStretch.Unstretched) {
                             coroutineScope.launch {
-                                launch { stretchX.animateTo(targetStretchX, spring(stiffness = Spring.StiffnessMedium)) }
-                                launch { stretchY.animateTo(targetStretchY, spring(stiffness = Spring.StiffnessMedium)) }
+                                launch { stretchX.animateTo(target.x, spring(stiffness = Spring.StiffnessMedium)) }
+                                launch { stretchY.animateTo(target.y, spring(stiffness = Spring.StiffnessMedium)) }
                             }
                         }
 
@@ -282,8 +334,7 @@ private class BubbleFluidityNode(
                         delay(remainingImpulseMs)
                     }
 
-                    val clampedElasticity = elasticity.coerceIn(0f, 1f)
-                    val releaseDamping = (Spring.DampingRatioHighBouncy - (0.20f * (clampedElasticity - 0.55f))).coerceIn(0.28f, 0.85f)
+                    val releaseDamping = releaseDampingRatioFor(elasticity)
                     val pullStiffness = Spring.StiffnessMedium
 
                     val scaleBounceSpecX = spring<Float>(

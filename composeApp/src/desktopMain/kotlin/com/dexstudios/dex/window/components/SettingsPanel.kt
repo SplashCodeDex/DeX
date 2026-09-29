@@ -3,11 +3,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -326,11 +328,15 @@ fun SettingsPanel(
                         title = "Overlay Testing Lab",
                         subtitle = "Interactive playground for fluid banners, toasts, and overlays",
                         trailing = {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            DeXButton(
+                                onClick = { showOverlayLab = !showOverlayLab },
+                                style = DeXButtonDefaults.compact.copy(
+                                    minHeight = 26.dp,
+                                    horizontalPadding = 8.dp,
+                                    verticalPadding = 0.dp,
+                                    shadow = DeXButtonShadow.None,
+                                ),
+                                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
                             ) {
                                 Text(
                                     text = if (showOverlayLab) "Hide" else "Open",
@@ -340,7 +346,6 @@ fun SettingsPanel(
                                 )
                             }
                         },
-                        onClick = { showOverlayLab = !showOverlayLab },
                     )
                     if (showOverlayLab) {
                         Box(
@@ -514,17 +519,15 @@ fun SettingsPanel(
                         title = "Device Name",
                         subtitle = deviceAlias.ifBlank { "Not set — phones see this name while pairing" },
                         trailing = {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                    .border(
-                                        1.dp,
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                        RoundedCornerShape(6.dp),
-                                    )
-                                    .shinyGlare(shape = RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            DeXButton(
+                                onClick = { isEditingAlias = true },
+                                style = DeXButtonDefaults.compact.copy(
+                                    minHeight = 26.dp,
+                                    horizontalPadding = 8.dp,
+                                    verticalPadding = 0.dp,
+                                    shadow = DeXButtonShadow.None,
+                                ),
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                             ) {
                                 Text(
                                     text = "Edit",
@@ -534,7 +537,6 @@ fun SettingsPanel(
                                 )
                             }
                         },
-                        onClick = { isEditingAlias = true },
                     )
                 }
 
@@ -542,14 +544,36 @@ fun SettingsPanel(
                     icon = painterResource(Res.drawable.ic_fluent_account_circle),
                     title = "Sign in with Google",
                     subtitle = if (googleProfile.email.isNotBlank()) "Signed in as ${googleProfile.email}" else "Trust all devices signed in with your email",
-                    onClick = {
-                        coroutineScope.launch(Dispatchers.IO) {
-                            try {
-                                com.dexstudios.dex.core.network.LoopbackControlApi.triggerGoogleSignIn()
-                            } catch (e: Exception) {
-                                e.printStackTrace()
+                    trailing = if (googleProfile.email.isBlank()) {
+                        {
+                            DeXButton(
+                                onClick = {
+                                    coroutineScope.launch(Dispatchers.IO) {
+                                        try {
+                                            com.dexstudios.dex.core.network.LoopbackControlApi.triggerGoogleSignIn()
+                                        } catch (e: Exception) {
+                                            e.printStackTrace()
+                                        }
+                                    }
+                                },
+                                style = DeXButtonDefaults.compact.copy(
+                                    minHeight = 26.dp,
+                                    horizontalPadding = 8.dp,
+                                    verticalPadding = 0.dp,
+                                    shadow = DeXButtonShadow.None,
+                                ),
+                                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                            ) {
+                                Text(
+                                    text = "Sign In",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
                             }
                         }
+                    } else {
+                        null
                     },
                 )
             }
@@ -808,7 +832,25 @@ fun SettingsPanel(
                     title = "Reset Identity & Trust",
                     subtitle = "Revokes all paired devices and restarts identity",
                     isDanger = true,
-                    onClick = { showResetConfirm = true },
+                    trailing = {
+                        DeXButton(
+                            onClick = { showResetConfirm = true },
+                            style = DeXButtonDefaults.compact.copy(
+                                minHeight = 26.dp,
+                                horizontalPadding = 8.dp,
+                                verticalPadding = 0.dp,
+                                shadow = DeXButtonShadow.None,
+                            ),
+                            containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.15f),
+                        ) {
+                            Text(
+                                text = "Reset",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    },
                 )
             }
 
@@ -889,7 +931,7 @@ private fun SettingsItem(
     isBadgeDanger: Boolean = false,
     isDanger: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
-    onClick: () -> Unit = {},
+    onClick: (() -> Unit)? = null,
 ) {
     SettingsItem(
         title = title,
@@ -918,7 +960,7 @@ private fun SettingsItem(
     isBadgeDanger: Boolean = false,
     isDanger: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
-    onClick: () -> Unit = {},
+    onClick: (() -> Unit)? = null,
     iconContent: @Composable (tint: Color) -> Unit,
 ) {
     val iconTint = if (isDanger) {
@@ -929,15 +971,8 @@ private fun SettingsItem(
         MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(modifier = Modifier.padding(end = 12.dp).size(32.dp), contentAlignment = Alignment.Center) {
+    val rowContent: @Composable RowScope.() -> Unit = {
+        Box(modifier = Modifier.size(32.dp), contentAlignment = Alignment.Center) {
             iconContent(iconTint)
         }
 
@@ -977,6 +1012,33 @@ private fun SettingsItem(
             }
         }
     }
+
+    // A row is only a button when it does something. Static rows keep a plain Row so a label that
+    // is not interactive does not carry a press state, and they borrow the same metrics so the
+    // two kinds stay aligned down the list.
+    if (onClick != null) {
+        DeXButton(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth(),
+            style = DeXButtonDefaults.listRow,
+            containerColor = Color.Transparent,
+            hoverContainerColor = Color.Transparent,
+        ) {
+            rowContent()
+        }
+    } else {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = DeXButtonDefaults.listRow.horizontalPadding,
+                    vertical = DeXButtonDefaults.listRow.verticalPadding,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            rowContent()
+        }
+    }
 }
 
 @Composable
@@ -1001,10 +1063,12 @@ private fun SettingsToggleItem(
         }
     }
 
+    // No row-level onClick: the label and icon are descriptive, not controls. Only the toggle
+    // itself is a hit target, so a click on "Clipboard Sync" can never flip a setting the user
+    // was only reading — and a missed click can never be mistaken for a broken switch.
     SettingsItem(
         title = title,
         subtitle = subtitle,
-        onClick = { if (enabled) onCheckedChange(!checked) },
         iconContent = finalIconContent,
         trailing = {
             LiquidToggle(
