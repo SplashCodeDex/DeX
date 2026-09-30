@@ -18,7 +18,12 @@ kotlin {
     // two apps share visually belongs HERE: polish it once, both platforms wear it.
     android {
         namespace = "com.dexstudios.dex.core.designsystem"
-        compileSdk = 36
+        // 37, not 36: this is the one core module that pulls Compose UI / lifecycle /
+        // backdrop android artifacts, and their AAR metadata requires consumers to compile
+        // against 37+. The Android app has been on 37 (and targetSdk 37) all along, so the
+        // library was the outlier — 36 made `:core:designsystem:checkAndroidMainAarMetadata`
+        // fail with 12 issues and took the root build's every Android variant down with it.
+        compileSdk = 37
         minSdk = 26
         withHostTest {}
         compilerOptions {

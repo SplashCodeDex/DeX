@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.loadImageBitmap
 import co.touchlab.kermit.Logger
 import com.dexstudios.dex.core.designsystem.components.overlay.ToastVariant
 import com.dexstudios.dex.core.designsystem.icons.DeXIcons
@@ -34,6 +33,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.decodeToImageBitmap
 import java.io.File
 
 /**
@@ -247,7 +247,7 @@ class TransferOverlayBridge(
                                                 try {
                                                     if (targetFile.exists()) {
                                                         targetFile.inputStream().buffered().use {
-                                                            bitmap = loadImageBitmap(it)
+                                                            bitmap = it.readBytes().decodeToImageBitmap()
                                                         }
                                                     }
                                                 } catch (e: Exception) {

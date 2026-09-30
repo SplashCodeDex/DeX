@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
@@ -20,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -46,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import com.dexstudios.dex.core.designsystem.components.HoverTooltip
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.RuntimeShader
 import com.kyant.backdrop.asComposeShader
@@ -282,21 +286,31 @@ private suspend inline fun AwaitPointerEventScope.kyantAwaitDragOrUp(pointerId: 
     }
 }
 
-/** Captures this layer as a Backdrop (catalog BackdropDemoScaffold equivalent). */
+/**
+ * Capture surface for comparison glass — the catalog `BackdropDemoScaffold` pattern.
+ *
+ * The plate is a background sibling recorded on its own layer; the glass content sits above it
+ * and samples that layer. Recording the content itself makes every glass element sample a layer
+ * that contains itself, which recurses in the capture/draw pipeline and kills the process with
+ * a native stack overflow (0xC00000FD) on the first frame.
+ */
 @Composable
-fun KyantComparisonLayer(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun KyantComparisonLayer(modifier: Modifier = Modifier, plate: @Composable BoxScope.() -> Unit, content: @Composable () -> Unit) {
     val backdrop = rememberLayerBackdrop()
-    androidx.compose.foundation.layout.Box(
-        modifier = modifier.layerBackdrop(backdrop),
-    ) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalBackdrop provides backdrop) {
+    Box(modifier) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .layerBackdrop(backdrop),
+            content = plate,
+        )
+        CompositionLocalProvider(LocalBackdrop provides backdrop) {
             content()
         }
     }
 }
 
 /** Catalog button dressed as a 62dp pill. Comparison only, toggles nothing. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun KyantLiquidQuickActionButton(
     tooltip: String,
@@ -307,7 +321,7 @@ fun KyantLiquidQuickActionButton(
     backdrop: Backdrop? = LocalBackdrop.current,
     iconContent: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
-    androidx.compose.foundation.TooltipArea(
+    HoverTooltip(
         tooltip = {
             androidx.compose.foundation.layout.Box(
                 modifier = Modifier

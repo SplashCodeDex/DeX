@@ -93,7 +93,7 @@ class NsdManagerHelper(
             // host is deprecated in API 34+ in favor of hostAddresses; use the
             // version-appropriate accessor to avoid the deprecated call.
             val ip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                serviceInfo.hostAddresses?.firstOrNull()?.hostAddress
+                serviceInfo.hostAddresses.firstOrNull()?.hostAddress
             } else {
                 @Suppress("DEPRECATION")
                 serviceInfo.host?.hostAddress

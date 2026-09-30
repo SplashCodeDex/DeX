@@ -119,6 +119,9 @@ fun <T> FluidSegmentedPicker(options: List<SegmentOption<T>>, selectedOption: T,
             pebbleSize = pebbleSize,
             interactive = enabled,
             onPressedChanged = { isInteracting = it },
+            // Taps belong to the segment labels below; a pebble tap-flip would only ever
+            // disagree with them.
+            flipOnTap = false,
         )
 
         // Ambient interactive spotlight on the track board underneath the active indicator.

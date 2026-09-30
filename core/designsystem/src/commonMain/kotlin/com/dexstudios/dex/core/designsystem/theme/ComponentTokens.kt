@@ -5,6 +5,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.dexstudios.dex.core.designsystem.components.DampedDragConfig
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidPebbleDefaults
 import com.dexstudios.dex.core.designsystem.components.spotlight.SpotlightConfig
 
 // ============================================================================
@@ -46,12 +47,17 @@ object FluidSegmentedPickerTokens {
  *
  * Every value the bar needs is named here so no `Color(0x...)` or bare number lives in a
  * composable body, and so a surface retune is one edit rather than a sweep.
+ *
+ * The travelling highlighter's optics are deliberately *not* here: it is a
+ * `LiquidPebble` — the switch thumb's own surface at bar size — so its lens, depth, drop
+ * shadow, inner shadow, wash and deform live with every other pebble's, in `LiquidGlassPresets`
+ * and [LiquidPebbleTokens]. Only what is genuinely the *bar's* stays below.
  */
 object LiquidTabsTokens {
     /** Board height. The reference tab bar's proportions: 64dp tall, 4dp inset. */
     val BoardHeight = 64.dp
 
-    /** Inset on each side, applied to the board and to the indicator. */
+    /** Inset on each side, applied to the board, the sampled tabs and the highlighter. */
     val HorizontalPadding = 4.dp
 
     /** Board surface fill, drawn under the glass. */
@@ -73,46 +79,46 @@ object LiquidTabsTokens {
     /** Pulled travel beyond either end before the elastic band saturates. */
     val Overdrag = 4.dp
 
-    /** Indicator lens, both axes, scaled by press. */
-    val IndicatorLensHeight = 10.dp
-    val IndicatorLensAmount = 14.dp
-    val IndicatorInnerShadowRadius = 8.dp
-
-    /** Indicator surface: a neutral wash that fades out under press, and a dark one that fades in. */
-    val IndicatorRestTint = 0.1f
-    val IndicatorActiveTint = 0.03f
-
-    /** Velocity deform, matching the reference divisor and coefficients. */
-    const val VelocityNormalizer = 10f
-    const val VelocityStretchX = 0.75f
-    const val VelocitySquashY = 0.25f
-    const val VelocityMax = 0.2f
-
-    /** Reference indicator press scale, `78f / 56f`. */
-    const val PressedScale = 78f / 56f
-
     /**
-     * Motion for the indicator.
-     *
-     * `dragGateEnabled = false` is the load-bearing value: without the slop gate the indicator
-     * tracks from the first pixel of travel, which is what a bar scrubbed across several slots
-     * needs. Elasticity and the vertical lean are off because this axis is horizontal and long —
-     * a rubber band would stretch the indicator while it is simultaneously snapping to a slot.
+     * Accent that colours the tab content the highlighter refracts. It is applied only to the
+     * invisible sampled copy of the tabs, so pressing the highlighter reveals the slot in accent
+     * while the resting bar stays neutral.
      */
-    val dragConfig = DampedDragConfig(
-        pressedScale = PressedScale,
-        dragGateEnabled = false,
-        verticalPullFactor = 0f,
-        elasticity = 0f,
-    )
+    object Accent {
+        val Light = Color(0xFF0088FF)
+        val Dark = Color(0xFF0091FF)
+    }
+
+    /** Resting colour of tab icons and labels — the highlighter itself marks the selection. */
+    object Content {
+        val Light = Color.Black
+        val Dark = Color.White
+    }
 
     /** Spring returning the elastic band to rest on release. */
     val OverdragReturnSpec: AnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 300f)
 
-    /** Tab content press response. */
-    val TabPressSpec: AnimationSpec<Float> = spring(dampingRatio = 0.6f, stiffness = 250f)
+    /**
+     * Physics for the bar's travelling highlighter, derived from [LiquidPebbleDefaults.dragConfig]
+     * by copy rather than restated: the anticipated swell and its axis lead/lag, the press,
+     * release and settle springs and the beam are the switch thumb's own, so the two surfaces
+     * cannot drift apart. Only the facts that are genuinely the bar's are overridden —
+     *
+     * `dragGateEnabled = false` is the load-bearing one: without the slop gate the indicator
+     * tracks from the first pixel of travel, which is what a bar scrubbed across several slots
+     * needs. The vertical lean and the jelly band are off because this axis is horizontal and
+     * long — a rubber band would stretch the indicator while it is simultaneously snapping to a
+     * slot. The tap flip is turned off at the call site for the same reason: a tap on this bar
+     * belongs to its slots, not to a switch's two-slot flip.
+     */
+    val dragConfig: DampedDragConfig
+        get() = LiquidPebbleDefaults.dragConfig.copy(
+            dragGateEnabled = false,
+            verticalPullFactor = 0f,
+            elasticity = 0f,
+        )
 
-    /** Beam that follows the indicator across the board and the sampled tabs. */
+    /** Beam that follows the highlighter across the board and the sampled tabs. */
     val interactiveHighlight = SpotlightConfig(
         intensity = 0.16f,
         radius = 0.7f,

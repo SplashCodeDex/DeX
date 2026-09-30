@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +14,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,6 +37,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,6 +56,7 @@ import com.dexstudios.dex.core.designsystem.components.island.transientContentBl
 import com.dexstudios.dex.core.designsystem.generated.resources.Res
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_history
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_smartphone
+import com.dexstudios.dex.core.designsystem.generated.resources.wallpaper_laptop
 import com.dexstudios.dex.core.designsystem.icons.AnimatedClipboardIcon
 import com.dexstudios.dex.core.designsystem.icons.AnimatedDndBell
 import com.dexstudios.dex.window.kinematics.DockCardPhysics
@@ -86,79 +90,88 @@ fun QuickActionBar(
     modifier: Modifier = Modifier,
     showKyantComparison: Boolean = true,
 ) {
-    KyantComparisonLayer(modifier = modifier) {
-        Row(
-            modifier = Modifier,
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // 1. Do Not Disturb Pill with Animated Lottie Bell
-            DeXQuickActionButton(
-                tooltip = "Do Not Disturb",
-                isChecked = isDndActive,
-                onClick = onToggleDnd,
-                iconContent = { tint ->
-                    AnimatedDndBell(
-                        isDndActive = isDndActive,
-                        size = 22.dp,
-                        tint = tint,
-                        contentDescription = "Do Not Disturb",
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // 1. Do Not Disturb Pill with Animated Lottie Bell
+        DeXQuickActionButton(
+            tooltip = "Do Not Disturb",
+            isChecked = isDndActive,
+            onClick = onToggleDnd,
+            iconContent = { tint ->
+                AnimatedDndBell(
+                    isDndActive = isDndActive,
+                    size = 22.dp,
+                    tint = tint,
+                    contentDescription = "Do Not Disturb",
+                )
+            },
+        )
+
+        androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+
+        val isMirrorPaused = com.dexstudios.dex.core.network.PausedFeatures.isPaused(
+            com.dexstudios.dex.core.network.PausedFeatures.SCREEN_MIRROR,
+        )
+
+        // 2. Screen Mirror Pill (Muted while feature is paused)
+        DeXQuickActionButton(
+            icon = painterResource(Res.drawable.ic_fluent_smartphone),
+            tooltip = if (isMirrorPaused) "Screen Mirroring (Paused)" else "Mirror Phone",
+            isChecked = isMirroringActive && !isMirrorPaused,
+            enabled = !isMirrorPaused,
+            onClick = {
+                if (!isMirrorPaused) onToggleMirror()
+            },
+        )
+
+        androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+
+        // 3. History Pill (opens FileExplorerPanel in History mode)
+        DeXQuickActionButton(
+            icon = painterResource(Res.drawable.ic_fluent_history),
+            tooltip = "History",
+            isChecked = isTransfersActive,
+            onClick = onToggleTransfers,
+        )
+
+        androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+
+        // 4. Clipboard Sync Pill
+        DeXQuickActionButton(
+            tooltip = "Clipboard",
+            isChecked = isClipboardActive,
+            badgeCount = clipboardBadgeCount,
+            onClick = onToggleClipboard,
+            iconContent = { tint ->
+                AnimatedClipboardIcon(
+                    isClipboardActive = isClipboardActive,
+                    size = 22.dp,
+                    tint = tint,
+                    contentDescription = "Clipboard",
+                )
+            },
+        )
+
+        // 5. Kyant reference — comparison only, toggles nothing. Same history icon rendered
+        // through the verbatim catalog LiquidButton (vibrancy + blur 2dp + lens 12/24dp +
+        // drag-coupled anisotropic deformation) so refractive glass sits beside the flat
+        // DeX pills. Delete this block (and set showKyantComparison = false) to remove it.
+        if (showKyantComparison) {
+            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+
+            KyantComparisonLayer(
+                plate = {
+                    Image(
+                        painter = painterResource(Res.drawable.wallpaper_laptop),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
                     )
                 },
-            )
-
-            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
-
-            val isMirrorPaused = com.dexstudios.dex.core.network.PausedFeatures.isPaused(
-                com.dexstudios.dex.core.network.PausedFeatures.SCREEN_MIRROR,
-            )
-
-            // 2. Screen Mirror Pill (Muted while feature is paused)
-            DeXQuickActionButton(
-                icon = painterResource(Res.drawable.ic_fluent_smartphone),
-                tooltip = if (isMirrorPaused) "Screen Mirroring (Paused)" else "Mirror Phone",
-                isChecked = isMirroringActive && !isMirrorPaused,
-                enabled = !isMirrorPaused,
-                onClick = {
-                    if (!isMirrorPaused) onToggleMirror()
-                },
-            )
-
-            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
-
-            // 3. History Pill (opens FileExplorerPanel in History mode)
-            DeXQuickActionButton(
-                icon = painterResource(Res.drawable.ic_fluent_history),
-                tooltip = "History",
-                isChecked = isTransfersActive,
-                onClick = onToggleTransfers,
-            )
-
-            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
-
-            // 4. Clipboard Sync Pill
-            DeXQuickActionButton(
-                tooltip = "Clipboard",
-                isChecked = isClipboardActive,
-                badgeCount = clipboardBadgeCount,
-                onClick = onToggleClipboard,
-                iconContent = { tint ->
-                    AnimatedClipboardIcon(
-                        isClipboardActive = isClipboardActive,
-                        size = 22.dp,
-                        tint = tint,
-                        contentDescription = "Clipboard",
-                    )
-                },
-            )
-
-            // 5. Kyant reference — comparison only, toggles nothing. Same history icon rendered
-            // through the verbatim catalog LiquidButton (vibrancy + blur 2dp + lens 12/24dp +
-            // drag-coupled anisotropic deformation) so refractive glass sits beside the flat
-            // DeX pills. Delete this block (and set showKyantComparison = false) to remove it.
-            if (showKyantComparison) {
-                androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
-
+            ) {
                 KyantLiquidQuickActionButton(
                     tooltip = "Kyant Reference (no-op)",
                     onClick = {},

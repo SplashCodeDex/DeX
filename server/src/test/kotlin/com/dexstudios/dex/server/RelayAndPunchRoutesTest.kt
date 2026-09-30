@@ -367,7 +367,9 @@ class RelayAndPunchRoutesTest {
         assertEquals(0, RelaySessionRegistry.activeSessionsFor("sub-alice"), "tenant quota must be 0 after receiver finishes")
     }
 
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    // `isClosedForSend` is marked `@DelicateCoroutinesApi` in kotlinx-coroutines 1.11: opted
+    // into deliberately, since asserting send-side closure is exactly this test's contract.
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class, kotlinx.coroutines.DelicateCoroutinesApi::class)
     @Test
     fun `session close cancels frame channel unblocking any suspended sender immediately`() = runBlocking {
         val (sessionId, _) = RelaySessionRegistry.openSession("tenant-unblock")

@@ -1501,6 +1501,9 @@ private fun MorphingSheetNavPill(
                         items = tabItems,
                         backdrop = backdrop,
                         modifier = Modifier.size(fullWidth, height),
+                        // A drag-commit takes the tapped tab's own path — one action for both
+                        // gestures, so selecting by scrub and selecting by tap cannot diverge.
+                        onTabSelected = { tabItems[it].onClick() },
                     )
                 }
             }

@@ -56,8 +56,11 @@ kotlin {
                 implementation(libs.ktor.server.test.host)
                 // The WAN relay orchestration contract tests run against the REAL
                 // server module's relay routes (same wire law both sides of deployment).
-                findProject(":server")?.let {
-                    implementation(it)
+                // Guarded with findProject (older settings builds may omit :server), but
+                // depended on by STRING — passing the Project object itself is a
+                // deprecated dependency notation slated for removal in Gradle 10.
+                if (findProject(":server") != null) {
+                    implementation(project(":server"))
                 }
             }
         }

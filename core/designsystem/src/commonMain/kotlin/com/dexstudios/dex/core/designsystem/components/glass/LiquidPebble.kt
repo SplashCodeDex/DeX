@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -112,6 +113,12 @@ object LiquidPebbleDefaults {
  * @param interactive when false the gesture is inert.
  * @param onPressedChanged fired on press down.
  * @param hapticFeedbackType fired only when a commit actually lands on a different slot.
+ * @param flipOnTap whether a press with no travel commits the switch's two-slot flip (0 to 1,
+ *   1 to 0). A multi-slot bar or picker passes false: its taps belong to its slots, and a flip
+ *   would briefly commit the wrong one.
+ * @param onDrag fired per travel frame with the raw pixel delta, before the slot value is
+ *   updated. Side effects that must track the drag itself — an elastic overdrag band, a parallax
+ *   offset — belong here: they ride along and cannot desynchronise from the travel.
  */
 @Composable
 fun rememberLiquidPebblePhysics(
@@ -125,6 +132,8 @@ fun rememberLiquidPebblePhysics(
     onPressedChanged: (Boolean) -> Unit = {},
     dragConfig: DampedDragConfig = LiquidPebbleDefaults.dragConfig,
     hapticFeedbackType: HapticFeedbackType? = HapticFeedbackType.TextHandleMove,
+    flipOnTap: Boolean = true,
+    onDrag: (dragAmount: Offset) -> Unit = {},
 ): DampedDragPhysics {
     val density = LocalDensity.current
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
@@ -154,9 +163,11 @@ fun rememberLiquidPebblePhysics(
         onDragStopped = { didDrag, draggedTarget ->
             val target = if (didDrag) {
                 draggedTarget.roundToInt().coerceIn(0, (lastSlot.roundToInt())).toFloat()
-            } else {
+            } else if (flipOnTap) {
                 val flipped = if (currentSlot.value == 0) 1 else 0
                 if (flipped > lastSlot) currentSlot.value.toFloat() else flipped.toFloat()
+            } else {
+                currentSlot.value.toFloat()
             }
             val commit = target.roundToInt()
             // Only a commit that actually lands on a different slot clicks. A drag released
@@ -168,6 +179,7 @@ fun rememberLiquidPebblePhysics(
             target
         },
         onDragTarget = { currentTarget, dragAmount ->
+            onDrag(dragAmount)
             val delta = if (slotPitchPx > 0f) dragAmount.x / slotPitchPx else 0f
             if (isLtr) currentTarget + delta else currentTarget - delta
         },
@@ -360,7 +372,9 @@ fun LiquidPebble(
                 shape = capsule,
                 config = spotlightConfig,
                 enabled = interactive,
-                pressProgress = physics.pressProgress,
+                // A provider, not a value: the beam is read inside the draw pass, so the press
+                // spring repaints the pebble instead of recomposing it every frame.
+                pressProgress = { physics.pressProgress },
             ),
     )
 }

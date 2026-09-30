@@ -118,7 +118,7 @@ class InteractiveHighlight internal constructor(private val animationScope: Coro
         energyJob = animationScope.launch { energy.animateTo(target, config.pointerSpring) }
     }
 
-    internal fun drawPool(scope: ContentDrawScope) = with(scope) {
+    internal fun drawPool(scope: ContentDrawScope): Unit = with(scope) {
         val lit = energy.value.coerceIn(0f, 1f) * config.intensity
         if (lit <= 0.001f) return
         if (!placed) return
@@ -179,11 +179,11 @@ private class InteractiveHighlightNode(var highlight: InteractiveHighlight, var 
     DrawModifierNode,
     PointerInputModifierNode {
 
-    override fun onPointerEvent(event: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
+    override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
         // Only the gesture surface reacts. A pool is painted on several surfaces at once, and
         // each one observing the press would report it once per surface.
         if (!drawsPool) return
-        when (event.type) {
+        when (pointerEvent.type) {
             PointerEventType.Press -> highlight.reportPress(true)
             PointerEventType.Release, PointerEventType.Exit -> highlight.reportPress(false)
             else -> Unit

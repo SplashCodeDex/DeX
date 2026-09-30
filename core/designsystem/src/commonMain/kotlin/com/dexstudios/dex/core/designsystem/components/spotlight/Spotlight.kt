@@ -138,14 +138,16 @@ data class SpotlightConfig(
  * @param shape Outline the beam is confined to; must match the shape used for the surface clip.
  * @param config Photometric configuration.
  * @param enabled When false the beam is never applied.
- * @param pressProgress Current press deformation, 0..1. This *is* the beam's energy.
+ * @param pressProgress Provider for the current press deformation, 0..1. This *is* the beam's
+ *   energy. Evaluated inside the draw pass rather than while the host composes, so a press
+ *   spring can drive the light without recomposing the surface it lands on.
  */
-fun Modifier.spotlight(shape: Shape, config: SpotlightConfig = SpotlightConfig.Default, enabled: Boolean = true, pressProgress: Float = 0f): Modifier {
+fun Modifier.spotlight(shape: Shape, config: SpotlightConfig = SpotlightConfig.Default, enabled: Boolean = true, pressProgress: () -> Float = { 0f }): Modifier {
     if (!enabled) return this
-    return this then SpotlightElement(shape, config, pressProgress.coerceIn(0f, 1f))
+    return this then SpotlightElement(shape, config, pressProgress)
 }
 
-private data class SpotlightElement(val shape: Shape, val config: SpotlightConfig, val pressProgress: Float) : ModifierNodeElement<SpotlightNode>() {
+private data class SpotlightElement(val shape: Shape, val config: SpotlightConfig, val pressProgress: () -> Float) : ModifierNodeElement<SpotlightNode>() {
     override fun create(): SpotlightNode = SpotlightNode(shape, config, pressProgress)
 
     override fun update(node: SpotlightNode) {
@@ -158,9 +160,9 @@ private data class SpotlightElement(val shape: Shape, val config: SpotlightConfi
             // from the previous radius.
             node.forgetPool()
         }
-        // pressProgress is a plain field rather than snapshot state, so the change has to ask for
-        // the repaint itself. This runs once per frame of the caller's press spring, which the
-        // button is already recomposing for.
+        // Fires only when the host recomposes for some other reason: a host that reads its press
+        // spring at draw time never rebuilds this element, and the node's own draw invokes the
+        // provider — and with it the snapshot state behind it — every frame without recomposing.
         node.invalidateDraw()
     }
 
@@ -168,14 +170,13 @@ private data class SpotlightElement(val shape: Shape, val config: SpotlightConfi
         name = "spotlight"
         properties["shape"] = shape
         properties["config"] = config
-        properties["pressProgress"] = pressProgress
     }
 }
 
 /** Number of samples used to approximate the [SpotlightConfig.falloff] power curve. */
 private const val FalloffSamples = 5
 
-private class SpotlightNode(var shape: Shape, var config: SpotlightConfig, var pressProgress: Float) :
+private class SpotlightNode(var shape: Shape, var config: SpotlightConfig, var pressProgress: () -> Float) :
     DelegatingNode(),
     DrawModifierNode,
     PointerInputModifierNode {
@@ -216,11 +217,11 @@ private class SpotlightNode(var shape: Shape, var config: SpotlightConfig, var p
      * drag tracking downstream are untouched. A press-driven beam must survive its host having no
      * usable hover at all, so this node is deliberately not in the energy path.
      */
-    override fun onPointerEvent(event: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
+    override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
         if (pass != PointerEventPass.Initial) return
-        when (event.type) {
-            PointerEventType.Enter -> placePool(event.changes.firstOrNull()?.position)
-            PointerEventType.Move -> placePool(event.changes.firstOrNull()?.position)
+        when (pointerEvent.type) {
+            PointerEventType.Enter -> placePool(pointerEvent.changes.firstOrNull()?.position)
+            PointerEventType.Move -> placePool(pointerEvent.changes.firstOrNull()?.position)
             else -> Unit
         }
     }
@@ -240,7 +241,7 @@ private class SpotlightNode(var shape: Shape, var config: SpotlightConfig, var p
     private fun ContentDrawScope.drawPool() {
         // The beam's energy is the press deformation itself. No separate spring, no hover gate:
         // the light strikes and dies with the squish, one signal, two expressions of it.
-        val lit = pressProgress.coerceIn(0f, 1f) * config.intensity
+        val lit = pressProgress().coerceIn(0f, 1f) * config.intensity
         if (lit <= 0.001f) return
         val radius = config.radius * max(size.width, size.height)
         if (radius <= 0f) return

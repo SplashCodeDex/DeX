@@ -48,7 +48,14 @@ object TransferStateMonitor {
         }
     }
 
-    /** Live sessions mapped back to the legacy session-info shape. */
+    /**
+     * Live sessions mapped back to the legacy session-info shape.
+     *
+     * The bridge implements [StateFlow] directly so adaptation stays allocation-free and
+     * never conflates; kotlinx marks the interface `@SubclassOptInRequired`, so the
+     * inheritance opt-in lives here, on the one declaration that owns the contract.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi::class)
     val activeTransfers: StateFlow<Map<String, TransferSessionInfo>> =
         object : kotlinx.coroutines.flow.StateFlow<Map<String, TransferSessionInfo>> {
             private val backing: StateFlow<Map<String, TransferSession>> get() = useCase().sessions

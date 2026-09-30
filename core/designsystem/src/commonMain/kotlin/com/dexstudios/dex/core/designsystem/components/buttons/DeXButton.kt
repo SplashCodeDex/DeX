@@ -420,7 +420,7 @@ fun DeXButton(
                     shape = style.shape,
                     config = style.spotlight,
                     enabled = enabled && style.spotlightEnabled,
-                    pressProgress = pressProgress,
+                    pressProgress = { pressProgress },
                 )
                 .shinyGlare(
                     shape = style.shape,

@@ -168,7 +168,7 @@ fun LiquidGlassIconButton(
             // The beam sits between the glass surface and the click target, so it lands on the
             // refraction without altering it: the tint, blur, lens and drop shadow are all still
             // owned by `config` and its shared tokens, and the beam only adds light on top.
-            .spotlight(shape = config.shape, pressProgress = pressProgress)
+            .spotlight(shape = config.shape, pressProgress = { pressProgress })
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,

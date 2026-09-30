@@ -9,7 +9,7 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.utils.io.*
-import io.ktor.utils.io.core.readBytes
+import kotlinx.io.readByteArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.UUID
@@ -246,7 +246,7 @@ private suspend fun pumpSenderToChannel(channel: ByteReadChannel, sessionId: Str
     while (!channel.isClosedForRead) {
         val packet = channel.readRemaining(chunkSize.toLong())
         if (packet.exhausted()) break
-        val chunk = packet.readBytes()
+        val chunk = packet.readByteArray()
         if (!RelaySessionRegistry.accountBytes(sessionId, chunk.size.toLong())) {
             throw RelaySessionRegistry.QuotaExceeded("session size cap exceeded")
         }

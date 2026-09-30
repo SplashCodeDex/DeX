@@ -188,7 +188,6 @@ class DampedDragPhysics internal constructor(
     private val stretchXAnimatable = Animatable(0f)
     private val stretchYAnimatable = Animatable(0f)
 
-    private var valueJob: Job? = null
     private var pressJob: Job? = null
     private var scaleJob: Job? = null
     private var pullJob: Job? = null
@@ -398,13 +397,19 @@ class DampedDragPhysics internal constructor(
         }
     }
 
-    /** Commands a new target and tracks it with the stiff follow spring. Call while dragging. */
+    /**
+     * Commands a new target and tracks it with the stiff follow spring. Call while dragging.
+     *
+     * Deliberately does *not* cancel the previous chase: `Animatable`'s MutatorMutex cancels the
+     * in-flight animation the moment this one takes over, and that takeover carries the running
+     * velocity. Cancelling first would open a dispatch gap with no animation running — a frozen
+     * frame per pointer event, which a drag feels as stutter.
+     */
     fun updateValue(newValue: Float) {
         val clamped = newValue.coerceIn(valueRange.start, valueRange.endInclusive)
         if (clamped == targetValue) return
         targetValue = clamped
-        valueJob?.cancel()
-        valueJob = animationScope.launch {
+        animationScope.launch {
             valueAnimatable.animateTo(
                 targetValue = clamped,
                 animationSpec = config.followSpec(),
@@ -413,12 +418,15 @@ class DampedDragPhysics internal constructor(
         }
     }
 
-    /** Commands a new target and springs to it with the bouncy settle spring. */
+    /**
+     * Commands a new target and springs to it with the bouncy settle spring. Takes over a live
+     * follow the same way [updateValue] takes over a chase — through the MutatorMutex, not
+     * through an explicit cancel, so the momentum rides into the settle.
+     */
     fun settleTo(newValue: Float) {
         val clamped = newValue.coerceIn(valueRange.start, valueRange.endInclusive)
         targetValue = clamped
-        valueJob?.cancel()
-        valueJob = animationScope.launch {
+        animationScope.launch {
             valueAnimatable.animateTo(
                 targetValue = clamped,
                 animationSpec = config.settleSpec(),

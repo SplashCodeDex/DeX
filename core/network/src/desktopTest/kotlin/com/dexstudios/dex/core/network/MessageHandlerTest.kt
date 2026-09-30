@@ -34,6 +34,7 @@ import kotlin.test.assertTrue
  * never crash the handler, and outbound frames keep the canonical field names (the
  * `count` vs `digitCount` class of bug is exactly what these tests pin down).
  */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class MessageHandlerTest {
 
     private val tempDir = Files.createTempDirectory("dex_messagehandler_test")

@@ -1,15 +1,8 @@
 package com.dexstudios.dex.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,43 +17,41 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastCoerceIn
-import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
-import com.dexstudios.dex.core.designsystem.components.DampedDragConfig
 import com.dexstudios.dex.core.designsystem.components.LocalLiquidTabsScale
-import com.dexstudios.dex.core.designsystem.components.rememberDampedDragPhysics
-import com.dexstudios.dex.core.designsystem.components.spotlight.SpotlightConfig
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidPebble
+import com.dexstudios.dex.core.designsystem.components.glass.rememberLiquidPebblePhysics
 import com.dexstudios.dex.core.designsystem.components.spotlight.rememberInteractiveHighlight
 import com.dexstudios.dex.core.designsystem.theme.DeXTheme
 import com.dexstudios.dex.core.designsystem.theme.LiquidTabsTokens
@@ -69,17 +60,12 @@ import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.emptyBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.shadow.InnerShadow
-import com.kyant.backdrop.shadow.Shadow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sign
@@ -92,21 +78,26 @@ data class SegmentedControlItem(val title: String, val icon: ImageVector? = null
  * Three stacked surfaces, in draw order:
  *
  *  1. the **board** — a capsule of vibrancy, 8dp blur and a 24dp lens, which swells slightly
- *     while the indicator is being touched;
+ *     while the highlighter is being touched;
  *  2. the **sampled tabs** — the same content drawn a second time at `alpha(0f)` and cleared of
- *     semantics, recorded into a layer backdrop. It is never seen; its only job is to exist as
- *     something for the indicator to refract;
- *  3. the **indicator** — the travelling pill, which samples the board and the sampled tabs
- *     together and bends them through a press-driven lens.
+ *     semantics, accent-tinted and recorded into a layer backdrop. It is never seen; its only
+ *     job is to exist as something for the highlighter to refract;
+ *  3. the **highlighter** — [LiquidPebble], the switch thumb's own travelling glass surface at
+ *     bar size, so the anticipated swell, its depth, inner shadow and beam are the toggle's by
+ *     construction rather than by copy.
  *
- * The indicator is dragged directly, from the pill itself. A press moves it from the very first
+ * The highlighter is dragged directly, from the pill itself. A press moves it from the very first
  * pixel of travel: the drag is deliberately ungated, because the dead zone of a slop threshold
- * is felt as the bar refusing to move, and across five slots that dead distance is multiplied by
- * the length of the axis.
+ * is felt as the bar refusing to move, and across several slots that dead distance is multiplied
+ * by the length of the axis.
  *
  * Dragging past either end pulls the whole stack with it, resisted through an eased 4dp band,
- * and it springs home on release. The indicator's travel is a slot index, so a commit rounds to
+ * and it springs home on release. The highlighter's travel is a slot index, so a commit rounds to
  * the nearest slot rather than clamping to the ends.
+ *
+ * Every animated value is read in the draw pass — the optics lambdas, the layer blocks and the
+ * composition local's provider — never while this bar composes, so a press or a scrub repaints
+ * the surfaces without recomposing them.
  */
 @Composable
 fun LiquidGlassSegmentedControl(items: List<SegmentedControlItem>, backdrop: Backdrop?, modifier: Modifier = Modifier, onTabSelected: (Int) -> Unit = {}, height: Dp = LiquidTabsTokens.BoardHeight) {
@@ -114,21 +105,23 @@ fun LiquidGlassSegmentedControl(items: List<SegmentedControlItem>, backdrop: Bac
 
     val isDark = isDeXDarkTheme()
     val containerColor = if (isDark) LiquidTabsTokens.Container.Dark else LiquidTabsTokens.Container.Light
-    val dragConfig = LiquidTabsTokens.dragConfig
+    val accentColor = if (isDark) LiquidTabsTokens.Accent.Dark else LiquidTabsTokens.Accent.Light
+    val contentColor = if (isDark) LiquidTabsTokens.Content.Dark else LiquidTabsTokens.Content.Light
 
     val tabsBackdrop = rememberLayerBackdrop()
+    val capsule = remember { RoundedCornerShape(50) }
 
     BoxWithConstraints(
         modifier = modifier,
         contentAlignment = Alignment.CenterStart,
     ) {
         val density = LocalDensity.current
-        val tabWidth = with(density) {
-            (maxWidth - LiquidTabsTokens.HorizontalPadding * 2).toPx() / items.size
-        }
+        val slotWidth = (maxWidth - LiquidTabsTokens.HorizontalPadding * 2) / items.size
+        val slotWidthPx = with(density) { slotWidth.toPx() }
+        val indicatorHeight = height - LiquidTabsTokens.HorizontalPadding * 2
 
         // Elastic overdrag: raw drag travel past the ends, resisted into a 4dp eased band that
-        // the board, the sampled tabs and the indicator all inherit so they never separate.
+        // the board, the sampled tabs and the highlighter all inherit so they never separate.
         val offsetAnimation = remember { Animatable(0f) }
         val panelOffset by remember(density) {
             derivedStateOf {
@@ -139,60 +132,52 @@ fun LiquidGlassSegmentedControl(items: List<SegmentedControlItem>, backdrop: Bac
 
         val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
         val animationScope = rememberCoroutineScope()
-        val lastSlot = (items.size - 1).toFloat()
         val selectedTabIndex = items.indexOfFirst { it.isSelected }.coerceAtLeast(0)
 
-        var currentIndex by remember(selectedTabIndex) { mutableIntStateOf(selectedTabIndex) }
-
-        val physics = rememberDampedDragPhysics(
-            initialValue = selectedTabIndex.toFloat(),
-            valueRange = 0f..lastSlot,
-            config = dragConfig,
-            // The elastic band accumulates *raw* travel, independently of the clamped slot
-            // value, so pulling past the last tab still resists and springs back rather than
-            // simply stopping dead at the end. Same shape as the reference: the decision
-            // callbacks stay pure and return the next target, and the side effect rides along.
-            onDragStopped = { _, draggedTarget ->
-                val targetIndex = draggedTarget.fastRoundToInt().fastCoerceIn(0, items.size - 1)
-                currentIndex = targetIndex
+        val physics = rememberLiquidPebblePhysics(
+            selectedSlot = selectedTabIndex,
+            onSelect = { slot ->
+                // The band springs home on the same release that lands the highlighter — one
+                // release, one settle. Reported outward only on a real change, so a release
+                // back where the bar started stays silent.
                 animationScope.launch {
                     offsetAnimation.animateTo(0f, LiquidTabsTokens.OverdragReturnSpec)
                 }
-                targetIndex.toFloat()
+                if (slot != selectedTabIndex) onTabSelected(slot)
             },
-            onDragTarget = { currentTarget, dragAmount ->
+            slotCount = items.size,
+            slotPitch = slotWidth,
+            pebbleSize = DpSize(slotWidth, indicatorHeight),
+            dragConfig = LiquidTabsTokens.dragConfig,
+            // A tap on this bar belongs to its slots, not to a switch's two-slot flip.
+            flipOnTap = false,
+            // The band accumulates *raw* travel, independently of the clamped slot value, so
+            // pulling past the last tab still resists and springs back rather than stopping
+            // dead at the end.
+            onDrag = { dragAmount ->
                 animationScope.launch { offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x) }
-                val delta = dragAmount.x / tabWidth * if (isLtr) 1f else -1f
-                (currentTarget + delta).fastCoerceIn(0f, lastSlot)
             },
         )
 
-        LaunchedEffect(selectedTabIndex) {
-            snapshotFlow { selectedTabIndex }.collectLatest { index -> currentIndex = index }
-        }
-        LaunchedEffect(physics) {
-            snapshotFlow { currentIndex }.drop(1).collectLatest { index ->
-                physics.settleTo(index.toFloat())
-                onTabSelected(index)
-            }
-        }
-
-        val interactiveHighlight = rememberInteractiveHighlight(
-            position = { size ->
+        // A single position lambda, remembered: `rememberInteractiveHighlight` keys on its
+        // identity, so rebuilding it every recomposition would reset the pool mid-drag. It reads
+        // the physics value at draw time, like every other animated read in this bar.
+        val highlightPosition = remember(slotWidthPx, isLtr, physics) {
+            { size: IntSize ->
                 Offset(
                     if (isLtr) {
-                        (physics.value + 0.5f) * tabWidth + panelOffset
+                        (physics.value + 0.5f) * slotWidthPx + panelOffset
                     } else {
-                        size.width - (physics.value + 0.5f) * tabWidth + panelOffset
+                        size.width - (physics.value + 0.5f) * slotWidthPx + panelOffset
                     },
                     size.height / 2f,
                 )
-            },
+            }
+        }
+        val interactiveHighlight = rememberInteractiveHighlight(
+            position = highlightPosition,
             config = LiquidTabsTokens.interactiveHighlight,
         )
-
-        val progress = physics.opticalPressProgress
-        val capsule = { Capsule }
 
         // 1. BOARD
         Row(
@@ -200,7 +185,7 @@ fun LiquidGlassSegmentedControl(items: List<SegmentedControlItem>, backdrop: Bac
                 .graphicsLayer { translationX = panelOffset }
                 .drawBackdrop(
                     backdrop = backdrop ?: emptyBackdrop(),
-                    shape = capsule,
+                    shape = { capsule },
                     effects = {
                         vibrancy()
                         blur(LiquidTabsTokens.BoardBlur.toPx())
@@ -218,12 +203,15 @@ fun LiquidGlassSegmentedControl(items: List<SegmentedControlItem>, backdrop: Bac
                 .fillMaxWidth()
                 .padding(LiquidTabsTokens.HorizontalPadding),
             verticalAlignment = Alignment.CenterVertically,
-            content = { items.forEach { SegmentedTabItem(item = it) } },
-        )
+        ) {
+            items.forEach { SegmentedTabItem(item = it, contentColor = contentColor) }
+        }
 
-        // 2. SAMPLED TABS — invisible, recorded so the indicator has something to refract.
+        // 2. SAMPLED TABS — invisible, accent-tinted, recorded so the highlighter has something
+        // to refract. The scale provider is a *function*, invoked inside each tab's graphicsLayer,
+        // so the press spring repaints the tabs instead of recomposing them.
         CompositionLocalProvider(
-            LocalLiquidTabsScale provides lerp(1f, 1.2f, physics.opticalPressProgress),
+            LocalLiquidTabsScale provides { lerp(1f, 1.2f, physics.opticalPressProgress) },
         ) {
             Row(
                 Modifier
@@ -233,132 +221,68 @@ fun LiquidGlassSegmentedControl(items: List<SegmentedControlItem>, backdrop: Bac
                     .graphicsLayer { translationX = panelOffset }
                     .drawBackdrop(
                         backdrop = backdrop ?: emptyBackdrop(),
-                        shape = capsule,
+                        shape = { capsule },
                         effects = {
                             val p = physics.opticalPressProgress
                             vibrancy()
                             blur(LiquidTabsTokens.BoardBlur.toPx())
                             lens(LiquidTabsTokens.BoardLens.toPx() * p, LiquidTabsTokens.BoardLens.toPx() * p)
                         },
-                        highlight = { Highlight.Default.copy(alpha = progress) },
+                        highlight = { Highlight.Default.copy(alpha = physics.opticalPressProgress) },
                         onDrawSurface = { drawRect(containerColor) },
                     )
                     .then(interactiveHighlight.modifier)
-                    .height(height - LiquidTabsTokens.HorizontalPadding * 2)
+                    .height(indicatorHeight)
                     .fillMaxWidth()
-                    .padding(horizontal = LiquidTabsTokens.HorizontalPadding),
+                    .padding(horizontal = LiquidTabsTokens.HorizontalPadding)
+                    .graphicsLayer(colorFilter = ColorFilter.tint(accentColor)),
                 verticalAlignment = Alignment.CenterVertically,
-                content = { items.forEach { SegmentedTabItem(item = it, interactive = false) } },
-            )
+            ) {
+                items.forEach { SegmentedTabItem(item = it, contentColor = contentColor, interactive = false) }
+            }
         }
 
-        // 3. INDICATOR
-        Box(
-            Modifier
-                .padding(horizontal = LiquidTabsTokens.HorizontalPadding)
-                .graphicsLayer {
-                    translationX =
-                        if (isLtr) {
-                            physics.value * tabWidth + panelOffset
-                        } else {
-                            size.width - (physics.value + 1f) * tabWidth + panelOffset
-                        }
-                }
-                .then(interactiveHighlight.gestureModifier)
-                .then(physics.modifier)
-                .drawBackdrop(
-                    backdrop = rememberCombinedBackdrop(backdrop ?: emptyBackdrop(), tabsBackdrop),
-                    shape = capsule,
-                    effects = {
-                        lens(
-                            refractionHeight = LiquidTabsTokens.IndicatorLensHeight.toPx() * progress,
-                            refractionAmount = LiquidTabsTokens.IndicatorLensAmount.toPx() * progress,
-                            chromaticAberration = true,
-                        )
-                    },
-                    highlight = { Highlight.Default.copy(alpha = progress) },
-                    shadow = { Shadow(alpha = progress) },
-                    innerShadow = {
-                        InnerShadow(
-                            radius = LiquidTabsTokens.IndicatorInnerShadowRadius * progress,
-                            alpha = progress,
-                        )
-                    },
-                    layerBlock = {
-                        val v = physics.velocity / LiquidTabsTokens.VelocityNormalizer
-                        scaleX = physics.scaleX / (1f - (v * LiquidTabsTokens.VelocityStretchX).coerceIn(-LiquidTabsTokens.VelocityMax, LiquidTabsTokens.VelocityMax))
-                        scaleY = physics.scaleY * (1f - (v * LiquidTabsTokens.VelocitySquashY).coerceIn(-LiquidTabsTokens.VelocityMax, LiquidTabsTokens.VelocityMax))
-                    },
-                    onDrawSurface = {
-                        drawRect(
-                            if (isDark) Color.White.copy(LiquidTabsTokens.IndicatorRestTint) else Color.Black.copy(LiquidTabsTokens.IndicatorRestTint),
-                            alpha = 1f - progress,
-                        )
-                        drawRect(Color.Black.copy(alpha = LiquidTabsTokens.IndicatorActiveTint * progress))
-                    },
-                )
-                .height(height - LiquidTabsTokens.HorizontalPadding * 2)
-                .fillMaxWidth(1f / items.size),
+        // 3. HIGHLIGHTER — the shared travelling glass surface, at bar size.
+        LiquidPebble(
+            physics = physics,
+            modifier = Modifier.then(interactiveHighlight.gestureModifier),
+            size = DpSize(slotWidth, indicatorHeight),
+            startOffset = LiquidTabsTokens.HorizontalPadding,
+            slotPitch = slotWidth,
+            backdrop = backdrop,
+            refractedBackdrop = tabsBackdrop,
         )
     }
 }
 
-/** A true stadium: half the shorter side as the corner radius, at any size. */
-private val Capsule = RoundedCornerShape(50)
-
 /**
- * One tab. Rendered twice by the bar — once visible on the board, once invisible as the
- * indicator's refraction source — so it must be pure content with no gesture of its own when
- * the invisible copy is drawn.
+ * One tab. Rendered twice by the bar — once visible on the board, once invisible (accent-tinted)
+ * as the highlighter's refraction source — so it must be pure content with no gesture of its own
+ * when the invisible copy is drawn. Selection is the highlighter's position: the resting colours
+ * are neutral in both states, exactly as the reference bar's.
  */
 @Composable
-private fun RowScope.SegmentedTabItem(item: SegmentedControlItem, interactive: Boolean = true) {
-    val isDark = isDeXDarkTheme()
+private fun RowScope.SegmentedTabItem(item: SegmentedControlItem, contentColor: Color, interactive: Boolean = true) {
     val tabScale = LocalLiquidTabsScale.current
     val haptic = LocalHapticFeedback.current
-
-    val iconColor by animateColorAsState(
-        targetValue = when {
-            item.isSelected && !isDark -> MaterialTheme.colorScheme.primary
-            item.isSelected -> Color.White
-            isDark -> Color.White.copy(alpha = 0.65f)
-            else -> Color.Black.copy(alpha = 0.90f)
-        },
-        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
-        label = "segIconColor",
-    )
-    val labelColor by animateColorAsState(
-        targetValue = when {
-            item.isSelected && !isDark -> MaterialTheme.colorScheme.primary
-            item.isSelected -> Color.White
-            isDark -> Color.White.copy(alpha = 0.65f)
-            else -> Color.Black.copy(alpha = 0.90f)
-        },
-        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
-        label = "segLabelColor",
-    )
-
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.90f else 1f,
-        animationSpec = LiquidTabsTokens.TabPressSpec,
-        label = "segPressScale",
-    )
 
     Column(
         modifier = Modifier
             .weight(1f)
             .clip(CircleShape)
             .graphicsLayer {
-                scaleX = pressScale * tabScale
-                scaleY = pressScale * tabScale
+                // Invoked here, at draw time — the press spring repaints this layer without
+                // recomposing the tab.
+                val scale = tabScale()
+                scaleX = scale
+                scaleY = scale
             }
             .then(
                 if (interactive) {
                     Modifier.clickable(
-                        interactionSource = interactionSource,
+                        interactionSource = null,
                         indication = null,
+                        role = Role.Tab,
                     ) {
                         if (!item.isSelected) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -376,14 +300,14 @@ private fun RowScope.SegmentedTabItem(item: SegmentedControlItem, interactive: B
             Icon(
                 imageVector = item.icon,
                 contentDescription = null,
-                tint = iconColor,
+                tint = contentColor,
                 modifier = Modifier.size(21.dp),
             )
             Spacer(modifier = Modifier.height(2.dp))
         }
         Text(
             text = item.title,
-            color = labelColor,
+            color = contentColor,
             fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
