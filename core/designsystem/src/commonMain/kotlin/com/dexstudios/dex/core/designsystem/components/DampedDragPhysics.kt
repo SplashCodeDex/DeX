@@ -40,6 +40,12 @@ import kotlin.time.TimeSource
  * [pressDampingRatio] and [releaseDampingRatio] govern the scale/press-compression channel,
  * which must settle faster and bouncier than the value channel or the press feels dead.
  *
+ * The optics — blur, lens, rim, wash, all read through [pressProgress] — are a *separate*
+ * channel with their own spring ([opticsPressStiffness] / [opticsPressDampingRatio]). Sharing
+ * the deformation's soft bouncy spring is what makes a press read as a delayed bubble: the
+ * scale may overshoot because that feels physical, but a radius or an alpha ramping under an
+ * under-damped spring just looks late. The reference catalog runs this channel at 1000/1.0.
+ *
  * The press swell is deliberately *anisotropic and time-skewed* rather than a single isotropic
  * scale, ported from the house `bubbleFluidity` press channel. Scaling both axes in lockstep
  * is what makes a control read as an inflating balloon; leading one axis and lagging the other
@@ -72,6 +78,8 @@ data class DampedDragConfig(
     val pressStiffness: Float = 520f,
     val releaseDampingRatio: Float = 0.44f,
     val releaseStiffness: Float = 340f,
+    val opticsPressStiffness: Float = 1000f,
+    val opticsPressDampingRatio: Float = 1f,
     val pressAxisStiffnessRatio: Float = 1.10f,
     val pressAxisStiffnessRatioY: Float = 0.85f,
     val pressAxisLagFactor: Float = 600f,
@@ -94,8 +102,14 @@ data class DampedDragConfig(
      * The same relationship `bubbleFluidity` uses: a stiffer press answers in less time, so
      * the lag shortens as [pressStiffness] rises. Clamped to 6-35ms because below that the
      * skew is invisible and above it the axis separation reads as a bug rather than a body.
+     * A non-positive [pressAxisLagFactor] opts out entirely — both axes start the same frame,
+     * which is what a small travelling target (a 40dp pebble) needs: the clamp's 6ms floor
+     * already exceeds what a thumb reads, and the reference starts both axes together.
      */
-    fun pressAxisLagMillis(): Long = (16f * (pressAxisLagFactor / pressStiffness)).toLong().coerceIn(6L, 35L)
+    fun pressAxisLagMillis(): Long {
+        if (pressAxisLagFactor <= 0f) return 0L
+        return (16f * (pressAxisLagFactor / pressStiffness)).toLong().coerceIn(6L, 35L)
+    }
 
     /**
      * Stiff, near-critically damped spec used to track a live drag.
@@ -126,6 +140,18 @@ data class DampedDragConfig(
     fun pressSpec(stiffnessMultiplier: Float = 1f): SpringSpec<Float> = spring(
         dampingRatio = pressDampingRatio,
         stiffness = pressStiffness * stiffnessMultiplier,
+    )
+
+    /**
+     * Spec driving the optics channel — [pressProgress] itself — in both directions.
+     *
+     * Stiffer and critically damped where [pressSpec] is soft and bouncy: the deformation may
+     * overshoot (that is what makes it feel physical), but blur, lens and rim alphas ramping
+     * under an under-damped spring read as a delayed bubble rather than an opening lens.
+     */
+    fun opticsPressSpec(): SpringSpec<Float> = spring(
+        dampingRatio = opticsPressDampingRatio,
+        stiffness = opticsPressStiffness,
     )
 
     /** Springy spec for collapsing back to [restScale] on release. */
@@ -254,7 +280,7 @@ class DampedDragPhysics internal constructor(
 
                 pressJob?.cancel()
                 pressJob = animationScope.launch {
-                    pressAnimatable.animateTo(1f, config.pressSpec())
+                    pressAnimatable.animateTo(1f, config.opticsPressSpec())
                 }
                 // X leads at a firmer stiffness; Y answers late and softer. Scaling both
                 // axes together would read as an inflating balloon rather than a pressed body.
@@ -267,7 +293,8 @@ class DampedDragPhysics internal constructor(
                         )
                     }
                     launch {
-                        delay(config.pressAxisLagMillis())
+                        val axisLag = config.pressAxisLagMillis()
+                        if (axisLag > 0L) delay(axisLag)
                         scaleYAnimatable.animateTo(
                             config.pressedScale,
                             config.pressSpec(config.pressAxisStiffnessRatioY),
@@ -359,7 +386,7 @@ class DampedDragPhysics internal constructor(
                 pressJob?.cancel()
                 pressJob = animationScope.launch {
                     if (remainingImpulseMs > 0L) delay(remainingImpulseMs)
-                    pressAnimatable.animateTo(0f, config.releaseSpec(), initialVelocity = pressAnimatable.velocity)
+                    pressAnimatable.animateTo(0f, config.opticsPressSpec(), initialVelocity = pressAnimatable.velocity)
                 }
                 scaleJob?.cancel()
                 scaleJob = animationScope.launch {

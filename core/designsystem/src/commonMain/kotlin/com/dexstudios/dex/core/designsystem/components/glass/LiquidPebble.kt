@@ -72,6 +72,13 @@ object LiquidPebbleDefaults {
      * `settleStiffness` is the one spring left standing alone: [DynamicMotionConfig] carries
      * `stiffness = 170f`, which is tuned for a 260dp island expanding on a `Dp` axis and would
      * make a short-travel pebble float.
+     *
+     * [DampedDragConfig.pressAxisLagFactor] is zeroed: `bubbleFluidity`'s viscoelastic axis
+     * lag reads as body on a large surface, but on a 40x24dp pebble the clamp's 6-33ms of
+     * dead time on the short axis is just input latency — the reference starts both axes the
+     * same frame. The optics channel keeps [DampedDragConfig]'s own stiff critically-damped
+     * spring rather than the house numbers; the wash and lens must open as fast as the finger
+     * lands.
      */
     val dragConfig = DampedDragConfig(
         settleDampingRatio = DynamicMotionConfig.Default.expandDampingRatio,
@@ -80,6 +87,7 @@ object LiquidPebbleDefaults {
         releaseStiffness = DynamicFluidityConfig.Default.scaleSettleSpeed,
         verticalPullFactor = DynamicFluidityConfig.PULL_FACTOR,
         elasticity = DynamicFluidityConfig.Default.elasticity,
+        pressAxisLagFactor = 0f,
     )
 
     /**
