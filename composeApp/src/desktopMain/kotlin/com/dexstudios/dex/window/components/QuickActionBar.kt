@@ -4,7 +4,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,7 +13,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,7 +35,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,8 +43,6 @@ import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
 import com.dexstudios.dex.core.designsystem.components.glass.DefaultGlareIntensity
-import com.dexstudios.dex.core.designsystem.components.glass.KyantComparisonLayer
-import com.dexstudios.dex.core.designsystem.components.glass.KyantLiquidQuickActionButton
 import com.dexstudios.dex.core.designsystem.components.glass.shinyGlare
 import com.dexstudios.dex.core.designsystem.components.island.DynamicContentBlurConfig
 import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
@@ -56,7 +51,6 @@ import com.dexstudios.dex.core.designsystem.components.island.transientContentBl
 import com.dexstudios.dex.core.designsystem.generated.resources.Res
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_history
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_smartphone
-import com.dexstudios.dex.core.designsystem.generated.resources.wallpaper_laptop
 import com.dexstudios.dex.core.designsystem.icons.AnimatedClipboardIcon
 import com.dexstudios.dex.core.designsystem.icons.AnimatedDndBell
 import com.dexstudios.dex.window.kinematics.DockCardPhysics
@@ -70,9 +64,6 @@ import org.jetbrains.compose.resources.painterResource
  * spotlight pool that lights the pill under the pointer, soft ink hover wash,
  * contrast-inverted badge counter, bubbleFluidity press feel and the hover
  * scale 1.08x / translateY -3dp lift (500ms HoverEase).
- *
- * A 5th pill — the verbatim kyant catalog `LiquidButton` — sits beside them for visual
- * comparison only (toggles nothing). Disable with [showKyantComparison].
  */
 @Composable
 fun QuickActionBar(
@@ -88,7 +79,6 @@ fun QuickActionBar(
     onToggleClipboard: () -> Unit = {},
     onCloseExpandedPanel: () -> Unit = {},
     modifier: Modifier = Modifier,
-    showKyantComparison: Boolean = true,
 ) {
     Row(
         modifier = modifier,
@@ -154,38 +144,6 @@ fun QuickActionBar(
                 )
             },
         )
-
-        // 5. Kyant reference — comparison only, toggles nothing. Same history icon rendered
-        // through the verbatim catalog LiquidButton (vibrancy + blur 2dp + lens 12/24dp +
-        // drag-coupled anisotropic deformation) so refractive glass sits beside the flat
-        // DeX pills. Delete this block (and set showKyantComparison = false) to remove it.
-        if (showKyantComparison) {
-            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
-
-            KyantComparisonLayer(
-                plate = {
-                    Image(
-                        painter = painterResource(Res.drawable.wallpaper_laptop),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                },
-            ) {
-                KyantLiquidQuickActionButton(
-                    tooltip = "Kyant Reference (no-op)",
-                    onClick = {},
-                    iconContent = {
-                        Icon(
-                            painter = painterResource(Res.drawable.ic_fluent_history),
-                            contentDescription = "Kyant Reference",
-                            tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    },
-                )
-            }
-        }
     }
 }
 
