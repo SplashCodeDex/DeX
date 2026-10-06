@@ -1,0 +1,34 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+build/
+/captures
+.externalNativeBuild
+.cxx
+.kotlin/
+.cache/
+*.log
+git_status.txt
+refactor.ps1
+refactor.py
+local.properties
+
+# Android Studio inspection report artifacts (Code Inspect exports at project root).
+# All direct-children XML of DeX/ are inspection junk; legitimate XML lives in subdirs.
+/.xml
+/.descriptions.xml
+/*.xml
+
+# Local OAuth credentials - NEVER commit
+DeXShareTarget/oauth.local.json
+
+/.idea/modules
+/.idea/planningMode.xml
+

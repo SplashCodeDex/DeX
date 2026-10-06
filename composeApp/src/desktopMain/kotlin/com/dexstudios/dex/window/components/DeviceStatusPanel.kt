@@ -1,0 +1,419 @@
+package com.dexstudios.dex.window.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.dexstudios.dex.auth.AuthState
+import com.dexstudios.dex.core.designsystem.assets.LottiePaths
+import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonSize
+import com.dexstudios.dex.core.designsystem.components.glass.DefaultGlareIntensity
+import com.dexstudios.dex.core.designsystem.components.glass.shinyGlare
+import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
+import com.dexstudios.dex.core.designsystem.components.island.DynamicMotionConfig
+import com.dexstudios.dex.core.designsystem.components.lottie.DeXLottie
+import com.dexstudios.dex.core.designsystem.components.lottie.DeXLottieForever
+import com.dexstudios.dex.core.designsystem.icons.DeXIcons
+import com.dexstudios.dex.core.network.DeviceConfig
+import com.dexstudios.dex.core.network.DiscoveredDevice
+import com.dexstudios.dex.core.network.DiscoveryEngine
+import com.dexstudios.dex.core.network.server.WebSocketConnectionManager
+import com.dexstudios.dex.desktop.transfer.DesktopFileSendService
+import com.dexstudios.dex.window.DockedWindowStateController
+import com.dexstudios.dex.window.kinematics.DockCardAnimations
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.painterResource
+import org.koin.compose.koinInject
+import java.awt.EventQueue
+import java.awt.FileDialog
+import java.awt.Frame
+import java.io.File
+
+enum class ConnectedDeviceType {
+    Phone,
+    Tablet,
+    Laptop,
+    Watch,
+}
+
+fun resolveDeviceCategory(device: DiscoveredDevice?, fallbackName: String = ""): ConnectedDeviceType {
+    val type = (device?.info?.deviceType ?: "").lowercase()
+    val model = (device?.info?.deviceModel ?: "").lowercase()
+    val alias = (device?.info?.alias ?: fallbackName).lowercase()
+    val combined = "$type $model $alias"
+
+    return when {
+        combined.contains("watch") || combined.contains("wear") -> ConnectedDeviceType.Watch
+
+        combined.contains("tablet") || combined.contains("tab") || combined.contains("pad") -> ConnectedDeviceType.Tablet
+
+        combined.contains("laptop") || combined.contains("desktop") || combined.contains("pc") ||
+            combined.contains("macbook") || combined.contains("book") || combined.contains("computer") ||
+            combined.contains("thinkpad") || combined.contains("surface") -> ConnectedDeviceType.Laptop
+
+        else -> ConnectedDeviceType.Phone
+    }
+}
+
+/**
+ * DeviceStatusPanel:
+ * Dedicated screen in the floating card displaying the connected device status,
+ * live telemetry (battery, Wi-Fi SSID, signal), and Exit-Engine styled Send Files button.
+ *
+ * Supports Phone, Tablet, Laptop, and Watch dynamic 3D animations.
+ * Designed with Apple connection card ergonomics, 5s idle auto-dismissal, and 2s click-outside dismissal.
+ */
+@Composable
+fun DeviceStatusPanel(
+    controller: DockedWindowStateController,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    overrideCategory: ConnectedDeviceType? = null,
+    autoDismissDelayMs: Long = 5_000L,
+    onBrowseFiles: (DiscoveredDevice?) -> Unit = {},
+    discoveryEngine: DiscoveryEngine = koinInject(),
+    deviceConfig: DeviceConfig = koinInject(),
+    fileSender: DesktopFileSendService = koinInject(),
+) {
+    val coroutineScope = rememberCoroutineScope()
+    val devicesMap by discoveryEngine.devices.collectAsState()
+    val pairedFingerprints by AuthState.pairedFingerprints.collectAsState()
+
+    // Resolve connected device
+    val connectedFps by WebSocketConnectionManager.connectedFingerprintsFlow.collectAsState()
+    val activeDevice = remember(devicesMap, pairedFingerprints, connectedFps) {
+        val connectedMatch = devicesMap.values.firstOrNull { it.info.fingerprint in connectedFps }
+        connectedMatch
+            ?: devicesMap.values.firstOrNull { pairedFingerprints.contains(it.info.fingerprint) }
+            ?: devicesMap.values.firstOrNull()
+    }
+
+    val activeCategory = remember(overrideCategory, activeDevice) {
+        overrideCategory ?: resolveDeviceCategory(activeDevice)
+    }
+
+    val deviceName = activeDevice?.info?.alias?.ifBlank { null }
+        ?: activeDevice?.info?.deviceModel?.ifBlank { null }
+        ?: activeDevice?.info?.fingerprint?.take(8)
+        ?: "DeX Device"
+
+    val panelInteraction = remember { MutableInteractionSource() }
+    val isPanelHovered by panelInteraction.collectIsHoveredAsState()
+    val windowInfo = LocalWindowInfo.current
+    val isWindowFocused = windowInfo.isWindowFocused
+
+    // Auto-dismiss: 2s when window loses focus (clicked outside), 5s when idle in focus (paused by hover or dialog)
+    if (autoDismissDelayMs > 0) {
+        LaunchedEffect(isPanelHovered, isWindowFocused, controller.isModalDialogOpen) {
+            if (!controller.isModalDialogOpen) {
+                if (!isWindowFocused) {
+                    // Clicked outside / lost focus: 2s fast dismiss
+                    delay(2_000L)
+                    onClose()
+                } else if (!isPanelHovered) {
+                    // Focused but idle: 5s auto-dismiss
+                    delay(autoDismissDelayMs)
+                    onClose()
+                }
+            }
+        }
+    }
+
+    val batteryPercent = activeDevice?.info?.battery
+    val wifiSsid = activeDevice?.info?.wifiSsid?.ifBlank { null } ?: activeDevice?.info?.wifiBand ?: "Connected"
+    val isCharging = activeDevice?.info?.isCharging == true
+
+    // The connection animation is chosen by device category. The loader keys on the resource
+    // path, so a category switch swaps the clip and a category already seen reuses the parse it
+    // has cached, instead of re-reading that clip's ~1.7 MB on every switch.
+    val lottiePath = when (activeCategory) {
+        ConnectedDeviceType.Phone -> LottiePaths.DEVICE_CONNECTED
+        ConnectedDeviceType.Tablet -> LottiePaths.TABLET_CONNECTED
+        ConnectedDeviceType.Laptop -> LottiePaths.LAPTOP_CONNECTED
+        ConnectedDeviceType.Watch -> LottiePaths.WATCH_CONNECTED
+    }
+    val lottieSpeed = when (activeCategory) {
+        ConnectedDeviceType.Laptop -> 0.55f
+        else -> 0.70f
+    }
+    val lottieScale = when (activeCategory) {
+        ConnectedDeviceType.Watch -> 1.15f
+        ConnectedDeviceType.Tablet -> 1.05f
+        ConnectedDeviceType.Laptop -> 1.05f
+        ConnectedDeviceType.Phone -> 1.0f
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
+            .hoverable(panelInteraction)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        // === 1. Top Header: Centered Device Name + Close 'X' Button at Top-Right ===
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = deviceName,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 32.dp),
+            )
+
+            DeXCloseButton(
+                size = DeXCloseButtonSize.Small,
+                contentDescription = "Close",
+                onClick = onClose,
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
+
+        // === 2. Big Centered Device Animation ===
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            val shadowWidth = when (activeCategory) {
+                ConnectedDeviceType.Phone -> 105.dp
+                ConnectedDeviceType.Tablet -> 125.dp
+                ConnectedDeviceType.Laptop -> 155.dp
+                ConnectedDeviceType.Watch -> 95.dp
+            }
+            val shadowOffsetY = when (activeCategory) {
+                ConnectedDeviceType.Laptop -> 84.dp
+                ConnectedDeviceType.Watch -> 94.dp
+                else -> 98.dp
+            }
+
+            // Subtle floating contact shadow
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .offset(y = shadowOffsetY)
+                    .size(width = shadowWidth, height = 16.dp),
+            ) {
+                val shadowColor = Color.Black
+                drawOval(
+                    color = shadowColor.copy(alpha = 0.04f),
+                    size = size,
+                )
+                drawOval(
+                    color = shadowColor.copy(alpha = 0.08f),
+                    topLeft = Offset(size.width * 0.12f, size.height * 0.16f),
+                    size = Size(size.width * 0.76f, size.height * 0.68f),
+                )
+                drawOval(
+                    color = shadowColor.copy(alpha = 0.13f),
+                    topLeft = Offset(size.width * 0.24f, size.height * 0.28f),
+                    size = Size(size.width * 0.52f, size.height * 0.44f),
+                )
+            }
+
+            DeXLottie(
+                path = lottiePath,
+                modifier = Modifier
+                    .size(185.dp)
+                    .graphicsLayer {
+                        scaleX = lottieScale
+                        scaleY = lottieScale
+                    },
+                iterations = DeXLottieForever,
+                speed = lottieSpeed,
+                contentDescription = "Connected Device",
+                placeholder = {
+                    Icon(
+                        painter = painterResource(DeXIcons.Smartphone),
+                        contentDescription = "Device",
+                        modifier = Modifier.size(110.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                },
+            )
+        }
+
+        // === 3. Battery & Wi-Fi Telemetry (Container-less, Stacked Icon + Value) ===
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 14.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Battery Status Column
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val batteryIcon = when {
+                    isCharging -> DeXIcons.BatteryCharging
+                    batteryPercent != null && batteryPercent >= 80 -> DeXIcons.BatteryFull
+                    batteryPercent != null && batteryPercent >= 50 -> DeXIcons.Battery4
+                    batteryPercent != null && batteryPercent >= 25 -> DeXIcons.Battery2
+                    batteryPercent != null -> DeXIcons.Battery1
+                    else -> DeXIcons.BatteryFull
+                }
+                Icon(
+                    painter = painterResource(batteryIcon),
+                    contentDescription = "Battery",
+                    modifier = Modifier.size(24.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = batteryPercent?.let { "$it%" } ?: "--%",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+
+            // Wi-Fi Status Column (Consistent Layout & Ellipsis Truncation)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    painter = painterResource(DeXIcons.Wifi),
+                    contentDescription = "Wi-Fi",
+                    modifier = Modifier.size(24.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = wifiSsid,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(max = 110.dp),
+                )
+            }
+        }
+
+        // === 4. Bottom Action: Exit Engine-Styled Send Files Pill ===
+        val sendInteraction = remember { MutableInteractionSource() }
+        val sendHovered by sendInteraction.collectIsHoveredAsState()
+
+        val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+        val sendRestBg = if (isDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f) else Color.White
+        val sendHoverBg = if (isDark) MaterialTheme.colorScheme.surfaceVariant else Color.White
+
+        DeXButton(
+            onClick = {
+                val fp = activeDevice?.info?.fingerprint ?: return@DeXButton
+                coroutineScope.launch(Dispatchers.IO) {
+                    fileSender.setPreferredTarget(fp)
+                    val picked = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        runCatching {
+                            controller.isModalDialogOpen = true
+                            try {
+                                val holder = arrayOfNulls<List<File>>(1)
+                                EventQueue.invokeAndWait {
+                                    val dialog = FileDialog(null as Frame?, "Send files to $deviceName", FileDialog.LOAD)
+                                    dialog.isMultipleMode = true
+                                    dialog.isVisible = true
+                                    holder[0] = dialog.files.toList()
+                                }
+                                holder[0].orEmpty()
+                            } finally {
+                                controller.isModalDialogOpen = false
+                            }
+                        }.getOrDefault(emptyList())
+                    }
+                    if (picked.isNotEmpty()) {
+                        fileSender.sendFiles(picked, fp)
+                    }
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            style = DeXButtonDefaults.wide.copy(minHeight = 40.dp, fillSurface = true),
+            containerColor = sendRestBg,
+            hoverContainerColor = sendHoverBg,
+            interactionSource = sendInteraction,
+        ) {
+            Icon(
+                painter = painterResource(DeXIcons.Send),
+                contentDescription = "Send Files",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = "Send Files",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}

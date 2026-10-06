@@ -1,0 +1,214 @@
+package com.dexstudios.dex.core.designsystem.icons
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.dexstudios.dex.core.designsystem.assets.LottieAssetCache
+import com.dexstudios.dex.core.designsystem.assets.LottiePaths
+import com.dexstudios.dex.core.designsystem.components.lottie.DeXLottie
+import com.dexstudios.dex.core.designsystem.components.lottie.rememberDeXLottieComposition
+import io.github.alexzhirkevich.compottie.animateLottieCompositionAsState
+import org.jetbrains.compose.resources.painterResource
+
+/**
+ * Animated Do Not Disturb (DnD) Bell Icon.
+ *
+ * Automatically switches and animates between:
+ * - [isDndActive] = true: Plays v2 Bell-Off slash trim animation, then settles into <AlertOnFilled /> (white in darkmode).
+ * - [isDndActive] = false: Plays v4 Active notification bell ringing / swaying oscillation.
+ *
+ * @param isDndActive Current state of Do Not Disturb.
+ * @param modifier Custom Modifier for layout, sizing, or alignment.
+ * @param size Target square dimensions (defaults to 24dp).
+ * @param tint Color to apply to the icon strokes; defaults to current theme [onSurface].
+ * @param contentDescription Accessibility description for the bell icon.
+ */
+@Composable
+fun AnimatedDndBell(isDndActive: Boolean, modifier: Modifier = Modifier, size: Dp = 24.dp, tint: Color = MaterialTheme.colorScheme.onSurface, contentDescription: String? = "Do Not Disturb") {
+    // Both clips are preloaded: the bell swaps between them the instant Do Not Disturb flips,
+    // and without this the first swap would pay for reading the clip it is switching to.
+    LaunchedEffect(Unit) {
+        LottieAssetCache.loadJsonOrNull(LottiePaths.BELL_DND_ON)
+        LottieAssetCache.loadJsonOrNull(LottiePaths.BELL_DND_OFF)
+    }
+
+    // Keyed on the path, not on the boolean: the loader treats a changed path as a changed
+    // animation, so the two clips cannot get crossed when the state flips.
+    val composition by rememberDeXLottieComposition(
+        if (isDndActive) LottiePaths.BELL_DND_ON else LottiePaths.BELL_DND_OFF,
+    )
+
+    Box(
+        modifier = modifier.size(size),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (composition != null) {
+            val progress by animateLottieCompositionAsState(
+                composition = composition,
+                iterations = 1,
+                isPlaying = true,
+                restartOnPlay = true,
+            )
+
+            // When notifications are active (DnD is OFF) and v4 finishes its ringing sway, transition to AlertFilled
+            val showFilledAlert = (!isDndActive) && (progress >= 0.95f)
+
+            Crossfade(
+                targetState = showFilledAlert,
+                animationSpec = tween(150),
+                label = "AlertFilledCrossfade",
+            ) { isFilled ->
+                if (isFilled) {
+                    Icon(
+                        painter = painterResource(DeXIcons.AlertFilled),
+                        contentDescription = contentDescription,
+                        tint = tint,
+                        modifier = Modifier.size(size),
+                    )
+                } else {
+                    DeXLottie(
+                        composition = composition,
+                        modifier = Modifier.size(size),
+                        progress = { progress },
+                        contentDescription = contentDescription,
+                        colorFilter = if (tint.isSpecified) ColorFilter.tint(tint) else null,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Animated / Kinematic Clipboard Icon.
+ *
+ * Smoothly crossfades between:
+ * - [isClipboardActive] = true: `<ClipboardCheckmarkRegular />`
+ * - [isClipboardActive] = false: `<ClipboardOffRegular />`
+ *
+ * @param isClipboardActive Current state of clipboard synchronization.
+ * @param modifier Custom Modifier for layout, sizing, or alignment.
+ * @param size Target square dimensions (defaults to 24dp).
+ * @param tint Color to apply to the icon strokes; defaults to current theme [onSurface].
+ * @param contentDescription Accessibility description for the clipboard icon.
+ */
+@Composable
+fun AnimatedClipboardIcon(
+    isClipboardActive: Boolean,
+    modifier: Modifier = Modifier,
+    size: Dp = 24.dp,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    contentDescription: String? = "Clipboard Sync",
+) {
+    val iconResource = if (isClipboardActive) DeXIcons.ClipboardCheckmark else DeXIcons.ClipboardOff
+
+    Crossfade(
+        targetState = iconResource,
+        animationSpec = tween(200),
+        modifier = modifier.size(size),
+        label = "ClipboardStateCrossfade",
+    ) { res ->
+        Box(
+            modifier = Modifier.size(size),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(res),
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(size),
+            )
+        }
+    }
+}
+
+/**
+ * Animated Search-to-X Morphing Icon.
+ *
+ * Smoothly morphs between:
+ * - [isSearching] = false: Search magnifying glass icon
+ * - [isSearching] = true: 'X' close / clear icon
+ *
+ * When [isSearching] is true and [onClick] is provided, clicking the 'X' triggers [onClick] (e.g. to clear the query).
+ *
+ * @param isSearching Whether a search query is active (user typed text into the box).
+ * @param modifier Custom Modifier for layout, sizing, or alignment.
+ * @param size Target square dimensions (defaults to 16dp).
+ * @param tint Color to apply to the icon strokes; defaults to current theme [onSurfaceVariant].
+ * @param onClick Optional callback invoked when clicked. Active when [isSearching] is true.
+ * @param contentDescription Accessibility description for the icon.
+ */
+@Composable
+fun AnimatedSearchToXIcon(
+    isSearching: Boolean,
+    modifier: Modifier = Modifier,
+    size: Dp = 16.dp,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onClick: (() -> Unit)? = null,
+    contentDescription: String? = if (isSearching) "Clear search" else "Search",
+) {
+    val composition by rememberDeXLottieComposition(LottiePaths.SEARCH_TO_X)
+
+    val progress by animateFloatAsState(
+        targetValue = if (isSearching) 1f else 0f,
+        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        label = "SearchToXProgress",
+    )
+
+    val clickModifier = if (onClick != null && isSearching) {
+        Modifier
+            .pointerHoverIcon(PointerIcon.Hand)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .then(clickModifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (composition != null) {
+            DeXLottie(
+                composition = composition,
+                modifier = Modifier.requiredSize(size * 2.13f),
+                progress = { progress },
+                contentDescription = contentDescription,
+                colorFilter = if (tint.isSpecified) ColorFilter.tint(tint) else null,
+            )
+        } else {
+            Icon(
+                painter = painterResource(if (isSearching) DeXIcons.Close else DeXIcons.Search),
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(size),
+            )
+        }
+    }
+}
