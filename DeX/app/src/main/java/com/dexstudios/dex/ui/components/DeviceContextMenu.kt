@@ -20,6 +20,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dexstudios.dex.R
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton as DeXSharedButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
 import com.dexstudios.dex.core.designsystem.components.card.DeXGlareCard
 import com.dexstudios.dex.core.designsystem.theme.OverlayPhysics
 import com.dexstudios.dex.core.designsystem.theme.spatialMenuEnter
@@ -228,17 +230,18 @@ private fun DeviceContextMenuHeader(device: DiscoveredDevice, isTrusted: Boolean
 
 @Composable
 private fun DeviceContextMenuItem(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val itemStyle = remember {
+        DeXButtonDefaults.listRow.copy(
+            shape = RoundedCornerShape(14.dp),
+            horizontalPadding = 20.dp,
+            verticalPadding = 14.dp,
+            contentGap = 14.dp,
+        )
+    }
+    DeXSharedButton(
+        onClick = onClick,
+        style = itemStyle,
+        containerColor = Color.Transparent,
     ) {
         Box(
             modifier = Modifier
@@ -254,7 +257,6 @@ private fun DeviceContextMenuItem(icon: ImageVector, label: String, onClick: () 
                 modifier = Modifier.size(20.dp),
             )
         }
-        Spacer(modifier = Modifier.width(14.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
