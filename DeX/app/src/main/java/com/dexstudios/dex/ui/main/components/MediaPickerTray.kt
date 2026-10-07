@@ -38,8 +38,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton as DeXSharedButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -307,18 +307,19 @@ fun MediaPickerTray(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    Button(
+                    val grantAccessStyle = remember {
+                        DeXButtonDefaults.action.copy(shape = RoundedCornerShape(20.dp))
+                    }
+                    DeXSharedButton(
                         onClick = {
                             permissionLauncher.launch(getMediaPermissions())
                         },
-                        shape = RoundedCornerShape(20.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
+                        style = grantAccessStyle,
+                        containerColor = MaterialTheme.colorScheme.primary,
                     ) {
                         Text(
                             text = "Grant Access",
+                            color = MaterialTheme.colorScheme.onPrimary,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -802,15 +803,17 @@ private fun AudioTrackCard(item: RecentAudioItem, isSelected: Boolean, isPlaying
         Spacer(modifier = Modifier.width(8.dp))
 
         // 3. Right: Mini Preview Play/Pause Button
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(
-                    if (isPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                )
-                .clickable(onClick = onTogglePlay),
-            contentAlignment = Alignment.Center,
+        val playPauseStyle = remember {
+            DeXButtonDefaults.icon.copy(minWidth = 32.dp, minHeight = 32.dp)
+        }
+        DeXSharedButton(
+            onClick = onTogglePlay,
+            style = playPauseStyle,
+            containerColor = if (isPlaying) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+            },
         ) {
             Icon(
                 imageVector = if (isPlaying) MaterialSymbols.Pause else MaterialSymbols.PlayArrow,
