@@ -1,8 +1,10 @@
 package com.dexstudios.dex.core.designsystem.components.buttons
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Indication
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +41,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.semantics.Role
@@ -47,12 +51,18 @@ import androidx.compose.ui.zIndex
 import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
 import com.dexstudios.dex.core.designsystem.components.glass.DefaultGlareIntensity
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassConfig
+import com.dexstudios.dex.core.designsystem.components.glass.LocalBackdrop
 import com.dexstudios.dex.core.designsystem.components.glass.shinyGlare
 import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.core.designsystem.components.island.DynamicMotionConfig
 import com.dexstudios.dex.core.designsystem.components.spotlight.SpotlightConfig
 import com.dexstudios.dex.core.designsystem.components.spotlight.spotlight
 import com.dexstudios.dex.core.designsystem.theme.HoverEase
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
 
 /**
  * Cast-shadow intensity for a button, expressed as a single elevation step.
@@ -330,14 +340,14 @@ object DeXButtonDefaults {
  * caller modifier (layout, drag, z-order)
  *   -> hover scale + lift
  *     -> bubble fluidity
- *       -> cast shadow
- *         -> clip
- *           -> container fill
- *             -> spotlight          <- needs the fill beneath it and the click target above it
- *               -> glare rim
- *                 -> hover + cursor
- *                   -> click target  <- the spotlight must stay an ancestor to observe hover
- *                     -> content, then overlay
+ *       -> [opaque] cast shadow -> clip -> container fill
+ *          OR [glass] drawBackdrop (or translucent fallback) -> clip
+ *            -> border (if specified)
+ *              -> spotlight          <- needs the fill beneath it and the click target above it
+ *                -> glare rim
+ *                  -> hover + cursor
+ *                    -> click target  <- the spotlight must stay an ancestor to observe hover
+ *                      -> content, then overlay
  * ```
  *
  * [overlay] is drawn inside the click target so corner badges stay clickable, which is why the
@@ -353,6 +363,8 @@ object DeXButtonDefaults {
  * @param hoverContainerColor Surface fill at full hover, cross-faded over 200ms.
  * @param interactionSource Hoisted so callers that need hover or press state can share it.
  * @param indication Optional visual indication for clicks and presses.
+ * @param backdrop The content behind the button sampled for liquid-glass refraction;
+ *   defaults to [LocalBackdrop.current]. Ignored when [DeXButtonStyle.glass] is null.
  * @param overlay Optional corner decoration drawn above the content, inside the click target.
  * @param content Button content. Tint it explicitly; there is no ambient content colour.
  */
@@ -366,18 +378,29 @@ fun DeXButton(
     hoverContainerColor: Color = containerColor,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     indication: Indication? = null,
+    backdrop: Backdrop? = LocalBackdrop.current,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val isHoveredRaw by interactionSource.collectIsHoveredAsState()
     val isPressedRaw by interactionSource.collectIsPressedAsState()
     var isFluidityPressed by remember { mutableStateOf(false) }
-    val isPressed = (isPressedRaw || isFluidityPressed) && enabled
+    val pressGate = enabled || style.pressPhysicsWhenDisabled
+    val isPressed = (isPressedRaw || isFluidityPressed) && pressGate
     val isActive = isHoveredRaw && enabled
+
+    val pressSpringSpec = if (style.glass != null) {
+        spring<Float>(
+            dampingRatio = if (isPressed) style.fluidity.scalePressDamping else Spring.DampingRatioHighBouncy,
+            stiffness = if (isPressed) style.fluidity.scalePressSpeed else style.fluidity.scaleSettleSpeed,
+        )
+    } else {
+        DynamicMotionConfig.Default.springSpec<Float>(isPressed)
+    }
 
     val pressProgress by animateFloatAsState(
         targetValue = if (isPressed) 1f else 0f,
-        animationSpec = DynamicMotionConfig.Default.springSpec(isPressed),
+        animationSpec = pressSpringSpec,
         label = "DeXButtonPressProgress",
     )
     val hoverScale by animateFloatAsState(
@@ -401,6 +424,8 @@ fun DeXButton(
         label = "DeXButtonContainerColor",
     )
 
+    val glassActive = style.glass != null && backdrop != null && (!style.exactSize || (style.minWidth >= 1.dp && style.minHeight >= 1.dp))
+
     Box(
         modifier = modifier
             .then(if (style.raiseOnHover) Modifier.zIndex(if (isActive) 1f else 0f) else Modifier)
@@ -415,20 +440,74 @@ fun DeXButton(
                 // The surface hugs its content, floored by the variant's minimum, unless the
                 // caller imposed a size of its own. Sizing it here rather than on the content
                 // Row is what leaves that Row free to wrap, so centring has slack to work with.
-                .defaultMinSize(minWidth = style.minWidth, minHeight = style.minHeight)
+                .then(
+                    if (style.exactSize) {
+                        Modifier.size(
+                            style.minWidth.coerceAtLeast(0.dp),
+                            style.minHeight.coerceAtLeast(0.dp),
+                        )
+                    } else {
+                        Modifier.defaultMinSize(minWidth = style.minWidth, minHeight = style.minHeight)
+                    },
+                )
                 .then(if (style.fillSurface) Modifier.fillMaxSize() else Modifier)
                 .bubbleFluidity(
-                    config = style.fluidity.copy(enabled = enabled),
+                    config = style.fluidity.copy(enabled = pressGate),
                     onPressedChanged = { isFluidityPressed = it },
                 )
-                .shadow(
-                    elevation = elevation,
-                    shape = style.shape,
-                    spotColor = Color.Black.copy(alpha = style.shadow.spotAlpha),
-                    ambientColor = Color.Black.copy(alpha = style.shadow.ambientAlpha),
+                .then(
+                    when {
+                        glassActive -> {
+                            val glassConfig = style.glass
+                            Modifier
+                                .drawBackdrop(
+                                    backdrop = backdrop,
+                                    shape = { style.shape },
+                                    effects = {
+                                        if (glassConfig.vibrancyEnabled) vibrancy()
+                                        blur(glassConfig.blurRadiusPx(pressProgress, this))
+                                        if (glassConfig.lensHeight > 0.dp && glassConfig.lensAmount > 0.dp) {
+                                            val refraction = glassConfig.refractionScale(pressProgress)
+                                            lens(
+                                                refractionHeight = (glassConfig.lensHeight * refraction).toPx(),
+                                                refractionAmount = (glassConfig.lensAmount * refraction).toPx(),
+                                                depthEffect = glassConfig.depthEffect,
+                                                chromaticAberration = glassConfig.chromaticAberration,
+                                            )
+                                        }
+                                    },
+                                    highlight = { glassConfig.dynamicHighlight(pressProgress) },
+                                    shadow = { glassConfig.dropShadow },
+                                    innerShadow = { glassConfig.innerShadow },
+                                    onDrawSurface = {
+                                        if (glassConfig.surfaceTint.isSpecified && glassConfig.surfaceTintAlpha > 0f) {
+                                            drawRect(glassConfig.surfaceTint.copy(alpha = glassConfig.surfaceTintAlpha))
+                                        }
+                                    },
+                                )
+                                .clip(style.shape)
+                        }
+
+                        style.glass != null -> {
+                            Modifier
+                                .clip(style.shape)
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.4f))
+                                .border(1.dp, Color.White.copy(alpha = 0.2f), style.shape)
+                        }
+
+                        else -> {
+                            Modifier
+                                .shadow(
+                                    elevation = elevation,
+                                    shape = style.shape,
+                                    spotColor = Color.Black.copy(alpha = style.shadow.spotAlpha),
+                                    ambientColor = Color.Black.copy(alpha = style.shadow.ambientAlpha),
+                                )
+                                .clip(style.shape)
+                                .background(resolvedContainerColor)
+                        }
+                    },
                 )
-                .clip(style.shape)
-                .background(resolvedContainerColor)
                 .then(if (style.border != null) Modifier.border(style.border, style.shape) else Modifier)
                 .spotlight(
                     shape = style.shape,
