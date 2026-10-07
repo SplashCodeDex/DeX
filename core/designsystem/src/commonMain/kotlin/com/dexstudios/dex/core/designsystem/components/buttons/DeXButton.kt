@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Indication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
 import com.dexstudios.dex.core.designsystem.components.glass.DefaultGlareIntensity
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassConfig
 import com.dexstudios.dex.core.designsystem.components.glass.shinyGlare
 import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.core.designsystem.components.island.DynamicMotionConfig
@@ -122,6 +124,13 @@ private fun alphasFor(elevation: Dp): Pair<Float, Float> = when {
  * @param border Rim drawn just inside the clipped edge. A translucent fill needs one: without a
  *   rim there is nothing marking where the button stops on a busy background, which is why the
  *   filter chips carry one rather than relying on their tint alone.
+ * @param glass Refracting liquid-glass surface. When non-null and a backdrop is available,
+ *   replaces the opaque fill, cast shadow and glare rim with kyant `drawBackdrop`.
+ * @param exactSize Size the surface exactly to minWidth x minHeight instead of using them as a floor.
+ *   Needed by surfaces whose bounds are animated by the caller every frame.
+ * @param pressPhysicsWhenDisabled Keep press deformation and press-driven optics alive while disabled. A disabled
+ *   button normally goes inert; an expanded island is disabled as a button but
+ *   must still feel physical.
  */
 @Immutable
 data class DeXButtonStyle(
@@ -142,6 +151,9 @@ data class DeXButtonStyle(
     val fillSurface: Boolean = false,
     val contentGap: Dp = 8.dp,
     val border: BorderStroke? = null,
+    val glass: LiquidGlassConfig? = null,
+    val exactSize: Boolean = false,
+    val pressPhysicsWhenDisabled: Boolean = false,
 )
 
 /**
@@ -340,6 +352,7 @@ object DeXButtonDefaults {
  * @param containerColor Resting surface fill.
  * @param hoverContainerColor Surface fill at full hover, cross-faded over 200ms.
  * @param interactionSource Hoisted so callers that need hover or press state can share it.
+ * @param indication Optional visual indication for clicks and presses.
  * @param overlay Optional corner decoration drawn above the content, inside the click target.
  * @param content Button content. Tint it explicitly; there is no ambient content colour.
  */
@@ -352,6 +365,7 @@ fun DeXButton(
     containerColor: Color = MaterialTheme.colorScheme.surfaceVariant,
     hoverContainerColor: Color = containerColor,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    indication: Indication? = null,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -432,7 +446,7 @@ fun DeXButton(
                 .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
                 .clickable(
                     interactionSource = interactionSource,
-                    indication = null,
+                    indication = indication,
                     enabled = enabled,
                     role = Role.Button,
                     onClick = onClick,
