@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton as DeXSharedButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButton
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonColors
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonSize
@@ -430,17 +432,13 @@ fun SelectedItemsCounterPill(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(contentTint.copy(alpha = 0.18f))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = onSend,
-                            ),
-                        contentAlignment = Alignment.Center,
+                    val sendButtonStyle = remember {
+                        DeXButtonDefaults.icon.copy(minWidth = 32.dp, minHeight = 32.dp)
+                    }
+                    DeXSharedButton(
+                        onClick = onSend,
+                        style = sendButtonStyle,
+                        containerColor = contentTint.copy(alpha = 0.18f),
                     ) {
                         Icon(
                             imageVector = MaterialSymbols.Send,
