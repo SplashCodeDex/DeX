@@ -62,6 +62,9 @@ kotlin {
             implementation(project(":core:network"))
             implementation(project(":core:data"))
         }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
     }
 }
 
