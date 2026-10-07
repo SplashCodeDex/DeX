@@ -51,6 +51,7 @@ import androidx.compose.ui.zIndex
 import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
 import com.dexstudios.dex.core.designsystem.components.glass.DefaultGlareIntensity
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassConfig
+import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.core.designsystem.components.glass.LocalBackdrop
 import com.dexstudios.dex.core.designsystem.components.glass.shinyGlare
 import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
@@ -323,6 +324,33 @@ object DeXButtonDefaults {
         fillWidth = true,
         contentGap = 16.dp,
     )
+
+    /**
+     * Circular refracting glass icon button: the pill-nav and history toolbar controls.
+     * Glass carries its own highlight and drop shadow, so the glare rim and cast shadow are off.
+     */
+    val glassIcon: DeXButtonStyle
+        @Composable get() = DeXButtonStyle(
+            shape = CircleShape,
+            minWidth = 56.dp,
+            minHeight = 56.dp,
+            shadow = DeXButtonShadow.None,
+            glareEnabled = false,
+            contentGap = 0.dp,
+            glass = LiquidGlassPresets.IconButton,
+        )
+
+    /** Labelled refracting glass call to action, 52dp tall. */
+    val glassAction: DeXButtonStyle
+        @Composable get() = DeXButtonStyle(
+            shape = RoundedCornerShape(24.dp),
+            minHeight = 52.dp,
+            horizontalPadding = 24.dp,
+            shadow = DeXButtonShadow.None,
+            glareEnabled = false,
+            contentGap = 10.dp,
+            glass = LiquidGlassPresets.IconButton,
+        )
 }
 
 /**
