@@ -15,8 +15,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton as DeXSharedButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonShadow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -1208,33 +1209,32 @@ fun MainNavigation(windowSizeClass: WindowSizeClass, onDismiss: () -> Unit = {})
                 .padding(start = 16.dp, top = 12.dp)
                 .zIndex(150f),
         ) {
-            Button(
+            val labLauncherStyle = remember {
+                DeXButtonDefaults.dense.copy(
+                    shape = CircleShape,
+                    minHeight = 38.dp,
+                    horizontalPadding = 14.dp,
+                    verticalPadding = 6.dp,
+                    shadow = DeXButtonShadow.Raised,
+                )
+            }
+            DeXSharedButton(
                 onClick = { showPlayground = true },
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                modifier = Modifier.height(38.dp),
+                style = labLauncherStyle,
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = MaterialSymbols.Tune,
-                        contentDescription = "Dynamic Experimenting Lab",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = "Lab",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                    )
-                }
+                Icon(
+                    imageVector = MaterialSymbols.Tune,
+                    contentDescription = "Dynamic Experimenting Lab",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = "Lab",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                )
             }
         }
 
