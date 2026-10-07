@@ -57,6 +57,8 @@ import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import com.dexstudios.dex.R
 import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton as DeXSharedButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButton
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonColors
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonSize
@@ -1052,20 +1054,16 @@ fun ExpandedSelectionDispatchContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     // Collapse chevron button to return from inspection to standard gallery view (~152dp)
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.14f))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onPreviewingIndexChange(null)
-                                },
-                            ),
-                        contentAlignment = Alignment.Center,
+                    val collapseStyle = remember {
+                        DeXButtonDefaults.icon.copy(minWidth = 32.dp, minHeight = 32.dp)
+                    }
+                    DeXSharedButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onPreviewingIndexChange(null)
+                        },
+                        style = collapseStyle,
+                        containerColor = Color.White.copy(alpha = 0.14f),
                     ) {
                         Icon(
                             imageVector = MaterialSymbols.ExpandMore,
@@ -1240,20 +1238,19 @@ fun ExpandedSelectionDispatchContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val devicePillStyle = remember {
+                DeXButtonDefaults.dense.copy(
+                    shape = CircleShape,
+                    horizontalPadding = 14.dp,
+                    verticalPadding = 9.dp,
+                    contentGap = 8.dp,
+                )
+            }
             if (devices.isEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.12f))
-                        .bubbleFluidity()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = onPairDevice,
-                        )
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                DeXSharedButton(
+                    onClick = onPairDevice,
+                    style = devicePillStyle,
+                    containerColor = Color.White.copy(alpha = 0.12f),
                 ) {
                     Icon(
                         imageVector = MaterialSymbols.Devices,
@@ -1278,19 +1275,10 @@ fun ExpandedSelectionDispatchContent(
                             device.info.deviceModel.contains("mac", ignoreCase = true)
                     val deviceIcon = if (isPc) MaterialSymbols.Computer else MaterialSymbols.Devices
 
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                            .bubbleFluidity()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { onSendToDevice(device) },
-                            )
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    DeXSharedButton(
+                        onClick = { onSendToDevice(device) },
+                        style = devicePillStyle,
+                        containerColor = MaterialTheme.colorScheme.primary,
                     ) {
                         Icon(
                             imageVector = deviceIcon,
