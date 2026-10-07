@@ -180,10 +180,10 @@ object LiquidPebbleTokens {
  * separately from the colour so a tint pass can move the hue without touching opacity.
  */
 object LiquidToggleTokens {
-    /** Track fill and thumb tint when checked. */
+    /** Track fill and thumb tint when checked — the shared palette's system green (`DeXColors.kt`). */
     object Accent {
-        val Light = Color(0xFF34C759)
-        val Dark = Color(0xFF30D158)
+        val Light = AppleLightPalette.green.default
+        val Dark = AppleDarkPalette.green.default
     }
 
     /** Track fill when unchecked, before [TrackAlpha] is applied. */
