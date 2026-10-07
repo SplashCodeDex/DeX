@@ -28,8 +28,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton as DeXSharedButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -659,6 +659,13 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                     .padding(16.dp)
                     .zIndex(150f),
             ) {
+                val labButtonStyle = remember {
+                    DeXButtonDefaults.dense.copy(
+                        shape = CircleShape,
+                        minHeight = 36.dp,
+                    )
+                }
+
                 // Header Bar: Title and Exit Button
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -671,16 +678,17 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                         fontWeight = FontWeight.Bold,
                         color = Color.Black,
                     )
-                    Button(
+                    DeXSharedButton(
                         onClick = onDismiss,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
-                        modifier = Modifier.height(36.dp),
+                        style = labButtonStyle,
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
                     ) {
-                        Text("Exit", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Exit",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                 }
 
@@ -692,25 +700,22 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Button(
+                    DeXSharedButton(
                         onClick = exportConfigToClipboard,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
-                        modifier = Modifier.height(36.dp),
+                        style = labButtonStyle,
+                        containerColor = MaterialTheme.colorScheme.primary,
                     ) {
-                        Text("Export Config", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Export Config",
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
-                    Button(
+                    DeXSharedButton(
                         onClick = { showControls = !showControls },
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFF1F5F9),
-                            contentColor = Color.Black,
-                        ),
-                        modifier = Modifier.height(36.dp),
+                        style = labButtonStyle,
+                        containerColor = Color(0xFFF1F5F9),
                     ) {
                         Text(
                             text = if (showControls) "Hide Sliders" else "Tweak Sliders",
@@ -719,7 +724,7 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                             color = Color.Black,
                         )
                     }
-                    Button(
+                    DeXSharedButton(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             expandDamping = 0.5f
@@ -761,12 +766,8 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                             anticipationNudgeSpeed = 350f
                             Toast.makeText(context, "Applied CodeDeX Tuned Defaults", Toast.LENGTH_SHORT).show()
                         },
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFF1F5F9),
-                            contentColor = Color.Black,
-                        ),
-                        modifier = Modifier.height(36.dp),
+                        style = labButtonStyle,
+                        containerColor = Color(0xFFF1F5F9),
                     ) {
                         Text(
                             text = "Default",
