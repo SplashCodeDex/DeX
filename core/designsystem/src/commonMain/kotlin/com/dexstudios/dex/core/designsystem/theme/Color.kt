@@ -44,7 +44,9 @@ val LightPrimary = Color(0xFF000000)
 val LightOnPrimary = Color(0xFFFFFFFF)
 val LightText = Color(0xFF1A1C1E)
 val LightSecondaryText = Color(0xFF44474E)
-val LightError = Color(0xFFFF3B30)
+
+// Error red is the shared palette's system red (`DeXColors.kt`) — declared once, sourced here.
+val LightError = AppleLightPalette.red.default
 
 // ----------------------------------------------------------------------------
 // Brand seeds — Dark mode
@@ -56,7 +58,7 @@ val DarkPrimary = Color(0xFFFFFFFF)
 val DarkOnPrimary = Color(0xFF000000)
 val DarkText = Color(0xFFE3E2E6)
 val DarkSecondaryText = Color(0xFFC4C6CF)
-val DarkError = Color(0xFFFF453A)
+val DarkError = AppleDarkPalette.red.default
 
 // ----------------------------------------------------------------------------
 // Ambient smoke plumes — the background haze behind the glass surfaces.
