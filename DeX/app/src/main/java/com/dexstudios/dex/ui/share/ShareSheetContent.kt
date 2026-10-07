@@ -42,6 +42,8 @@ import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
 import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.network.DiscoveredDevice
 import com.dexstudios.dex.network.UploadState
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton as DeXSharedButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
 import com.dexstudios.dex.ui.components.DeXButton
 import com.dexstudios.dex.ui.components.DeXTextButton
 import com.dexstudios.dex.ui.icons.MaterialSymbols
@@ -144,14 +146,17 @@ fun ShareTargetSheetContent(
  */
 @Composable
 private fun OverlayOptInRow(onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val rowStyle = remember {
+        DeXButtonDefaults.listRow.copy(
+            shape = RoundedCornerShape(16.dp),
+            verticalPadding = 12.dp,
+            contentGap = 12.dp,
+        )
+    }
+    DeXSharedButton(
+        onClick = onClick,
+        style = rowStyle,
+        containerColor = MaterialTheme.colorScheme.surfaceVariant,
     ) {
         Icon(
             MaterialSymbols.IosShare,
@@ -159,7 +164,6 @@ private fun OverlayOptInRow(onClick: () -> Unit) {
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
         )
-        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 text = stringResource(R.string.share_enable_overlay_title),
