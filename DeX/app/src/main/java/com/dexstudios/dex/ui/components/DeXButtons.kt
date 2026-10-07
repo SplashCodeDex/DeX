@@ -112,69 +112,43 @@ fun DeXTextButton(
 }
 
 /**
- * Refracting liquid-glass button — NOT yet centralised.
+ * Refracting liquid-glass button.
  *
- * This is the one control that cannot delegate to the shared [DeXSharedButton]: it draws a real
- * kyant backdrop through a [LiquidGlassPanel], whereas the shared surface paints an opaque fill
- * that would cover the refraction entirely. It uses the shared glass tokens and
- * [LiquidGlassPresets], so tuning those still propagates here; what is not shared is the surface
- * itself. Migrating it needs a backdrop-aware variant on the shared primitive.
+ * A glass preset of the shared [DeXSharedButton] with [DeXButtonDefaults.glassAction].
  */
 @Composable
 fun LiquidGlassButton(text: String, onClick: () -> Unit, backdrop: Backdrop?, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true) {
-    val buttonShape = RoundedCornerShape(24.dp)
-
-    Box(
-        modifier = modifier
-            .height(52.dp)
-            .bubbleFluidity(targetScale = 1.04f, pullFactor = DynamicFluidityConfig.PULL_FACTOR)
-            .clip(buttonShape)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
+    DeXSharedButton(
+        style = DeXButtonDefaults.glassAction.copy(
+            glass = LiquidGlassPresets.IconButton.copy(
+                shape = RoundedCornerShape(24.dp),
+                blurRadius = 14.dp,
+                surfaceTint = MaterialTheme.colorScheme.primary,
+                surfaceTintAlpha = 0.28f,
+                glareFactor = LiquidGlassTokens.GlareFactor * 100f,
+            ),
+        ),
+        backdrop = backdrop,
+        enabled = enabled,
+        onClick = onClick,
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
     ) {
-        if (backdrop != null) {
-            LiquidGlassPanel(
-                backdrop = backdrop,
-                modifier = Modifier.matchParentSize(),
-                shape = buttonShape,
-                config = LiquidGlassPresets.IconButton.copy(
-                    shape = buttonShape,
-                    blurRadius = 14.dp,
-                    surfaceTint = MaterialTheme.colorScheme.primary,
-                    surfaceTintAlpha = 0.28f,
-                    glareFactor = LiquidGlassTokens.GlareFactor * 100f,
-                ),
-                content = {},
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
             )
         }
-
-        Row(
-            modifier = Modifier.padding(horizontal = 24.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-            }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
+
