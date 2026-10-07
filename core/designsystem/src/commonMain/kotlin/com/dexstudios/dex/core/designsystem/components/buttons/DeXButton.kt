@@ -351,6 +351,66 @@ object DeXButtonDefaults {
             contentGap = 10.dp,
             glass = LiquidGlassPresets.IconButton,
         )
+
+    private val WearMinTouchTarget = 48.dp
+    private val WearDefaultButtonSize = 52.dp
+
+    /**
+     * Circular icon button for Wear OS.
+     *
+     * Adheres to Wear OS Material 3 specifications:
+     * - Minimum accessibility touch target floor is 48dp ([WearMinTouchTarget]).
+     * - Standard IconButton default container size is 52dp ([WearDefaultButtonSize]), matching
+     *   `IconButtonDefaults.DefaultButtonSize` (ref: https://developer.android.com/reference/kotlin/androidx/wear/compose/material3/IconButtonDefaults#DefaultButtonSize()).
+     *
+     * A cast shadow on an OLED/black watch face has nothing to land on, so [shadow] is disabled
+     * ([DeXButtonShadow.None]). Hover scaling is disabled on touch-driven watch displays ([hoverScale] = 1f).
+     */
+    val wearIcon = DeXButtonStyle(
+        shape = CircleShape,
+        minWidth = WearDefaultButtonSize,
+        minHeight = WearDefaultButtonSize,
+        shadow = DeXButtonShadow.None,
+        hoverScale = 1f,
+        contentGap = 0.dp,
+    )
+
+    /**
+     * Full-width stadium action button for Wear OS.
+     *
+     * Adheres to Wear OS Material 3 specifications:
+     * - Minimum accessibility touch target floor is 48dp ([WearMinTouchTarget]).
+     * - Standard Button default height is 52dp ([WearDefaultButtonSize]), matching
+     *   `ButtonDefaults.Height` (ref: https://developer.android.com/reference/kotlin/androidx/wear/compose/material3/ButtonDefaults#Height()).
+     *
+     * Stretches full-width ([fillWidth] = true) with 14dp horizontal padding. A cast shadow on an OLED/black
+     * watch face has nothing to land on, so [shadow] is disabled ([DeXButtonShadow.None]). Hover scaling is
+     * disabled on touch-driven watch displays ([hoverScale] = 1f).
+     */
+    val wearAction = DeXButtonStyle(
+        shape = CircleShape,
+        minHeight = WearDefaultButtonSize,
+        fillWidth = true,
+        horizontalPadding = 14.dp,
+        shadow = DeXButtonShadow.None,
+        hoverScale = 1f,
+    )
+
+    /**
+     * Circular refracting glass icon button for Wear OS.
+     *
+     * Derived from [glassIcon] with watch-appropriate geometry meeting Wear OS M3 specs:
+     * container size matches [wearIcon] (52dp, adhering to
+     * `IconButtonDefaults.DefaultButtonSize`, ref: https://developer.android.com/reference/kotlin/androidx/wear/compose/material3/IconButtonDefaults#DefaultButtonSize(),
+     * well above the 48dp accessibility floor [WearMinTouchTarget]), and hover scaling is
+     * disabled ([hoverScale] = 1f).
+     */
+    val wearGlassIcon: DeXButtonStyle
+        @Composable get() = glassIcon.copy(
+            minWidth = wearIcon.minWidth,
+            minHeight = wearIcon.minHeight,
+            hoverScale = 1f,
+        )
 }
 
 /**

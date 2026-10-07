@@ -20,13 +20,14 @@ code — this alone delivers ~80% of the wrist value.
 `core/protocol` + `core/domain` (roster view via sync, transfer status, rotary input,
 circular layouts). Data flows phone→watch via the Wear Data Layer or direct sync —
 decide at execution with data sizes in hand; keep the watch face OFF the network
-directly where possible (battery).
+directly where possible (battery). Every tappable control in `wearApp/` is `DeXButton` (or `DeXCloseButton`) from `core:designsystem` using the `wear*` presets, inside `DeXTheme`. Wear Material 3 is used for screen scaffolding (`AppScaffold`/`ScreenScaffold`, lists, rotary) only — no `androidx.wear.compose.material3.Button`/`IconButton` and no hand-built clickable buttons. If a Wear-only affordance is needed (e.g. `EdgeButton` geometry), add a preset to `DeXButtonDefaults`, not a new component.
 **Stage 3 (1 wk): Tiles + complications.** Tile: roster/transfer-status glance.
 Complication: connected-device count / last transfer. Both read from the sync cache —
 no live sockets.
 
 ## STOP conditions
 
+- A Wear control cannot be expressed as a `DeXButton` preset.
 - Watch UI never gets its own protocol strings — `core/protocol` or nothing (drift law).
 - Tile/complication data freshness respects the platform's update budgets — no
   battery-draining polling loops (tile update cadence limits are contract, not

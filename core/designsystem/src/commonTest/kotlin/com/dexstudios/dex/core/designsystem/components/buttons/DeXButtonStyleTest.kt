@@ -16,6 +16,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class DeXButtonStyleTest {
 
@@ -43,6 +44,26 @@ class DeXButtonStyleTest {
         composition.dispose()
         recomposer.close()
         return Pair(checkNotNull(glassIcon), checkNotNull(glassAction))
+    }
+
+    private fun captureWearPresets(): List<DeXButtonStyle> {
+        val recomposer = Recomposer(Dispatchers.Unconfined)
+        val composition = Composition(UnitApplier(), recomposer)
+        var wearGlassIcon: DeXButtonStyle? = null
+        composition.setContent {
+            CompositionLocalProvider(LocalSystemTheme provides SystemTheme.LIGHT) {
+                MaterialTheme {
+                    wearGlassIcon = DeXButtonDefaults.wearGlassIcon
+                }
+            }
+        }
+        composition.dispose()
+        recomposer.close()
+        return listOf(
+            DeXButtonDefaults.wearIcon,
+            DeXButtonDefaults.wearAction,
+            checkNotNull(wearGlassIcon),
+        )
     }
 
     @Test
@@ -75,12 +96,26 @@ class DeXButtonStyleTest {
             DeXButtonDefaults.flatIcon,
             DeXButtonDefaults.chip,
             DeXButtonDefaults.listRow,
+            DeXButtonDefaults.wearIcon,
+            DeXButtonDefaults.wearAction,
         )
 
         for (preset in opaquePresets) {
             assertNull(preset.glass)
             assertFalse(preset.exactSize)
             assertFalse(preset.pressPhysicsWhenDisabled)
+        }
+    }
+
+    @Test
+    fun testWearPresetsInvariants() {
+        val wearPresets = captureWearPresets()
+
+        for (preset in wearPresets) {
+            assertTrue(preset.minHeight >= 48.dp)
+            assertTrue(preset.fillWidth || preset.minWidth >= 48.dp)
+            assertEquals(1f, preset.hoverScale)
+            assertEquals(DeXButtonShadow.None, preset.shadow)
         }
     }
 }
