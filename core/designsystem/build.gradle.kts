@@ -59,8 +59,6 @@ kotlin {
             implementation(libs.koin.compose.viewmodel)
             api(libs.compottie)
             api(libs.coil.compose)
-            implementation(project(":core:network"))
-            implementation(project(":core:data"))
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
