@@ -48,7 +48,9 @@ import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButton
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonDefaults
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonSize
-import com.dexstudios.dex.core.designsystem.components.glass.shinyGlare
+import com.dexstudios.dex.core.designsystem.components.glass.DefaultKyantDark
+import com.dexstudios.dex.core.designsystem.components.glass.DefaultKyantLight
+import com.dexstudios.dex.core.designsystem.components.glass.kyantRim
 import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.core.designsystem.theme.OverlayPhysics
 import kotlinx.coroutines.launch
@@ -61,7 +63,7 @@ import kotlin.math.roundToInt
  * Implements:
  * - 48dp Rounded Corner Shape (pillow-soft Apple silhouette)
  * - 96% opacity themed solid surface with 1dp outlineVariant border
- * - Directional [shinyGlare] lighting rim (no liquid glass, no blur sampling, no glow)
+ * - Directional [kyantRim] lighting rim (no liquid glass, no blur sampling, no glow)
  * - [bubbleFluidity] interactive press squish and bounce
  * - Elastic pull-to-dismiss gesture with 0.5x resistance and spring snap-back / fling
  * - Hover detection for auto-dismiss timer pause and hover close (X) button reveal
@@ -262,7 +264,11 @@ fun FluidOverlaySurface(
             .border(width = OverlayPhysics.BORDER_WIDTH, color = animatedBorderColor, shape = effectiveShape)
             .then(
                 if (enableGlare) {
-                    Modifier.shinyGlare(shape = effectiveShape, width = OverlayPhysics.BORDER_WIDTH)
+                    Modifier.kyantRim(
+                        shape = effectiveShape,
+                        highlight = { DefaultKyantLight.copy(width = OverlayPhysics.BORDER_WIDTH) },
+                        darkHighlight = { DefaultKyantDark.copy(width = OverlayPhysics.BORDER_WIDTH) },
+                    )
                 } else {
                     Modifier
                 },

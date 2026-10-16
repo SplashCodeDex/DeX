@@ -11,10 +11,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
+import com.dexstudios.dex.core.designsystem.components.glass.DefaultKyantDark
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.core.designsystem.components.glass.LocalBackdrop
 import com.dexstudios.dex.core.designsystem.components.glass.kyantRim
-import com.dexstudios.dex.core.designsystem.components.glass.shinyGlare
 import com.kyant.backdrop.drawBackdrop
 
 /**
@@ -47,15 +47,14 @@ fun DeXGlareCard(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShap
                             effects = {},
                             highlight = { iconHighlight },
                         )
-                        .shinyGlare(
+                        .kyantRim(
                             shape = shape,
-                            width = iconHighlight.width,
-                            angle = iconConfig.glareAngle,
-                            intensity = 0f,
-                            darkAngle = iconConfig.darkGlareAngle,
-                            darkIntensity = iconConfig.darkGlareAlpha * iconConfig.darkGlareFactor,
-                            drawLight = false,
-                            drawDark = true,
+                            highlight = { null },
+                            darkHighlight = {
+                                DefaultKyantDark.copy(
+                                    alpha = iconConfig.darkGlareAlpha * iconConfig.darkGlareFactor,
+                                )
+                            },
                         )
                 } else {
                     // No backdrop to sample: still the real kyant rim, zero refraction.

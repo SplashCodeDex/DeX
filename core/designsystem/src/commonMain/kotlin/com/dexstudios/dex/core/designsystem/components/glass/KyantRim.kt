@@ -1,0 +1,271 @@
+package com.dexstudios.dex.core.designsystem.components.glass
+
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PaintingStyle
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.util.fastCoerceAtMost
+import com.kyant.backdrop.RuntimeShader
+import com.kyant.backdrop.asComposeShader
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.highlight.HighlightStyle
+import com.kyant.backdrop.isRuntimeShaderSupported
+import org.intellij.lang.annotations.Language
+import kotlin.math.PI
+import kotlin.math.ceil
+
+/**
+ * Kyant's DefaultHighlight shader, vendored from
+ * [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) (Apache-2.0)
+ * `backdrop/.../internal/Shaders.kt`. The library keeps the string `internal`, and
+ * `HighlightStyle.createShader` requires a `sealed` cache we cannot implement, so the
+ * only public path to this shader is `drawBackdrop`'s single highlight slot. To paint
+ * a **second** dark lobe (or a rim with no backdrop at all) we run the same AGSL here
+ * through the public `RuntimeShader` / `asComposeShader` API.
+ *
+ * Formula: `pow(abs(dot(sdfGradient, direction(angle))), falloff)` — a symmetric
+ * twin-lobe rim. `abs` lights both sides of the angle axis; `color` tints the lobes.
+ */
+@Language("AGSL")
+private const val RoundedRectSDF = """
+float radiusAt(float2 coord, float4 radii) {
+    if (coord.x >= 0.0) {
+        if (coord.y <= 0.0) return radii.y;
+        else return radii.z;
+    } else {
+        if (coord.y <= 0.0) return radii.x;
+        else return radii.w;
+    }
+}
+
+float sdRoundedRect(float2 coord, float2 halfSize, float radius) {
+    float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
+    float outside = length(max(cornerCoord, 0.0)) - radius;
+    float inside = min(max(cornerCoord.x, cornerCoord.y), 0.0);
+    return outside + inside;
+}
+
+float2 gradSdRoundedRect(float2 coord, float2 halfSize, float radius) {
+    float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
+    if (cornerCoord.x >= 0.0 || cornerCoord.y >= 0.0) {
+        return sign(coord) * normalize(max(cornerCoord, 0.0));
+    } else {
+        float gradX = step(cornerCoord.y, cornerCoord.x);
+        return sign(coord) * float2(gradX, 1.0 - gradX);
+    }
+}"""
+
+@Language("AGSL")
+private const val KyantHighlightShader = """
+uniform float2 size;
+uniform float4 cornerRadii;
+layout(color) uniform half4 color;
+uniform float angle;
+uniform float falloff;
+
+$RoundedRectSDF
+
+half4 main(float2 coord) {
+    float2 halfSize = size * 0.5;
+    float2 centeredCoord = coord - halfSize;
+    float radius = radiusAt(coord, cornerRadii);
+
+    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
+    float2 grad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
+    float2 normal = float2(cos(angle), sin(angle));
+    float d = dot(grad, normal);
+    float intensity = pow(abs(d), falloff);
+    return color * intensity;
+}"""
+
+/** Default light specular: white twin-lobe on the 90° axis. */
+val DefaultKyantLight: Highlight = Highlight(
+    width = DefaultGlareWidth,
+    blurRadius = DefaultGlareWidth / 2f,
+    alpha = DefaultGlareIntensity,
+    style = HighlightStyle.Default(
+        color = Color.White,
+        blendMode = BlendMode.Plus,
+        angle = DefaultGlareAngle,
+        falloff = LiquidGlassTokens.GlareFalloff,
+    ),
+)
+
+/** Default dark highlight: black twin-lobe on the horizontal 180° axis. */
+val DefaultKyantDark: Highlight = Highlight(
+    width = DefaultGlareWidth,
+    blurRadius = DefaultGlareWidth / 2f,
+    alpha = DefaultDarkGlareIntensity,
+    style = HighlightStyle.Default(
+        color = Color.Black,
+        blendMode = BlendMode.SrcOver,
+        angle = DefaultDarkGlareAngle,
+        falloff = LiquidGlassTokens.DarkGlareFalloff,
+    ),
+)
+
+/**
+ * Dual-lobe kyant AGSL rim: light specular at [DefaultGlareAngle] (90°) and a dark
+ * black highlight at [DefaultDarkGlareAngle] (180°). No backdrop sampling, no blur,
+ * no lens, no refraction — only the SDF stroke shader.
+ *
+ * Use on flat surfaces where nothing needs to refract through the control. For glass
+ * that already paints light via `drawBackdrop`'s `highlight` slot, pass
+ * `highlight = { null }` and keep only [darkHighlight].
+ */
+fun Modifier.kyantRim(shape: Shape, highlight: () -> Highlight? = { DefaultKyantLight }, darkHighlight: (() -> Highlight?)? = { DefaultKyantDark }): Modifier =
+    this then KyantRimElement(shape, highlight, darkHighlight)
+
+private data class KyantRimElement(val shape: Shape, val highlight: () -> Highlight?, val darkHighlight: (() -> Highlight?)?) : ModifierNodeElement<KyantRimNode>() {
+    override fun create(): KyantRimNode = KyantRimNode(shape, highlight, darkHighlight)
+
+    override fun update(node: KyantRimNode) {
+        node.shape = shape
+        node.highlight = highlight
+        node.darkHighlight = darkHighlight
+        node.invalidateDraw()
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "kyantRim"
+        properties["shape"] = shape
+    }
+}
+
+private class KyantRimNode(var shape: Shape, var highlight: () -> Highlight?, var darkHighlight: (() -> Highlight?)?) :
+    Modifier.Node(),
+    DrawModifierNode {
+
+    private val shaders = mutableMapOf<String, RuntimeShader>()
+    private val paint = Paint().apply { style = PaintingStyle.Stroke }
+    private var clipPath: Path? = null
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        drawKyantStroke(highlight())
+        darkHighlight?.let { drawKyantStroke(it()) }
+    }
+
+    private fun DrawScope.drawKyantStroke(highlight: Highlight?) {
+        if (highlight == null || highlight.width.value <= 0f || highlight.alpha <= 0f) return
+
+        val style = highlight.style
+        val angle: Float
+        val falloff: Float
+        val rgb: Color
+        when (style) {
+            is HighlightStyle.Default -> {
+                angle = style.angle
+                falloff = style.falloff
+                rgb = style.color
+            }
+
+            is HighlightStyle.Plain -> {
+                // No directional shader — solid rim at the stroke's colour.
+                angle = DefaultGlareAngle
+                falloff = 1f
+                rgb = style.color
+            }
+
+            is HighlightStyle.Ambient -> {
+                angle = 45f
+                falloff = 1f
+                rgb = style.color
+            }
+
+            else -> {
+                angle = DefaultGlareAngle
+                falloff = 1f
+                rgb = style.color
+            }
+        }
+
+        val outline = shape.createOutline(size, layoutDirection, this)
+        // Library parity: stroke is doubled and clipped to the shape, so only the
+        // inner half of the centered stroke reads as a rim on the edge.
+        val strokeWidth = ceil(highlight.width.toPx().fastCoerceAtMost(size.minDimension / 2f)) * 2f
+
+        paint.color = rgb.copy(alpha = 1f)
+        paint.strokeWidth = strokeWidth
+        paint.shader = if (isRuntimeShaderSupported()) {
+            obtainShader(angle, falloff, rgb).asComposeShader()
+        } else {
+            null
+        }
+
+        drawIntoCanvas { canvas ->
+            canvas.save()
+            clipTo(outline)
+            // Premultiply alpha onto the shader colour by drawing through a layer
+            // would be ideal; Paint.alpha is the portable knob here.
+            paint.alpha = highlight.alpha
+            canvas.drawOutline(outline, paint)
+            canvas.restore()
+        }
+    }
+
+    private fun DrawScope.clipTo(outline: Outline) {
+        val canvas = drawContext.canvas
+        when (outline) {
+            is Outline.Rectangle -> canvas.clipRect(outline.rect.left, outline.rect.top, outline.rect.right, outline.rect.bottom)
+
+            is Outline.Rounded -> {
+                val path = clipPath ?: Path().also { clipPath = it }
+                path.reset()
+                path.addRoundRect(outline.roundRect)
+                canvas.clipPath(path)
+            }
+
+            is Outline.Generic -> canvas.clipPath(outline.path)
+        }
+    }
+
+    private fun DrawScope.obtainShader(angle: Float, falloff: Float, color: Color): RuntimeShader {
+        val key = "Default|$angle|$falloff|$color"
+        return shaders.getOrPut(key) {
+            RuntimeShader(KyantHighlightShader).apply {
+                setFloatUniform("size", size.width, size.height)
+                setFloatUniform("cornerRadii", cornerRadiiOf(shape))
+                setColorUniform("color", color.copy(alpha = 1f))
+                setFloatUniform("angle", angle * (PI / 180f).toFloat())
+                setFloatUniform("falloff", falloff)
+            }
+        }
+    }
+
+    override fun onDetach() {
+        shaders.clear()
+        clipPath = null
+    }
+}
+
+private fun DrawScope.cornerRadiiOf(shape: Shape): FloatArray {
+    val maxRadius = size.minDimension / 2f
+    val cornerShape = shape as? CornerBasedShape
+        ?: return FloatArray(4) { maxRadius }
+    val isLtr = layoutDirection == LayoutDirection.Ltr
+    val topLeft = if (isLtr) cornerShape.topStart.toPx(size, this) else cornerShape.topEnd.toPx(size, this)
+    val topRight = if (isLtr) cornerShape.topEnd.toPx(size, this) else cornerShape.topStart.toPx(size, this)
+    val bottomRight = if (isLtr) cornerShape.bottomEnd.toPx(size, this) else cornerShape.bottomStart.toPx(size, this)
+    val bottomLeft = if (isLtr) cornerShape.bottomStart.toPx(size, this) else cornerShape.bottomEnd.toPx(size, this)
+    return floatArrayOf(
+        topLeft.fastCoerceAtMost(maxRadius),
+        topRight.fastCoerceAtMost(maxRadius),
+        bottomRight.fastCoerceAtMost(maxRadius),
+        bottomLeft.fastCoerceAtMost(maxRadius),
+    )
+}

@@ -60,15 +60,12 @@ fun LiquidGlassPanel(
             )
             // Dark 180° lobe rides outside the glass so it composites over the
             // light kyant highlight instead of competing for the single slot.
-            .shinyGlare(
+            .kyantRim(
                 shape = shape,
-                width = config.highlight.width,
-                angle = config.glareAngle,
-                intensity = 0f,
-                darkAngle = config.darkGlareAngle,
-                darkIntensity = config.darkGlareAlpha * config.darkGlareFactor,
-                drawLight = false,
-                drawDark = true,
+                highlight = { null },
+                darkHighlight = {
+                    config.darkHighlight.copy(alpha = config.darkGlareAlpha * config.darkGlareFactor)
+                },
             ),
         content = content,
     )
