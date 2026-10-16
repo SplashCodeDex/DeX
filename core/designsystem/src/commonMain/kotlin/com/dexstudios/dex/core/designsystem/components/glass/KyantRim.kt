@@ -78,6 +78,7 @@ uniform float4 cornerRadii;
 layout(color) uniform half4 color;
 uniform float angle;
 uniform float falloff;
+uniform float thickness;
 
 $RoundedRectSDF
 
@@ -91,7 +92,15 @@ half4 main(float2 coord) {
     float2 normal = float2(cos(angle), sin(angle));
     float d = dot(grad, normal);
     float intensity = pow(abs(d), falloff);
-    return color * intensity;
+
+    // Taper thickness with the same intensity: the lobe peak stays thick, the
+    // arc thins as it runs toward the center. A uniform stroke only faded alpha
+    // (constant geometric width); this shrinks the visible band instead.
+    float sd = sdRoundedRect(centeredCoord, halfSize, radius);
+    float inward = max(0.0, -sd);
+    float band = 1.0 - smoothstep(0.0, thickness * max(intensity, 0.12), inward);
+
+    return color * intensity * band;
 }"""
 
 /** Default light specular: white twin-lobe on the 90° axis. */
@@ -260,8 +269,12 @@ private class KyantRimNode(var shape: Shape, var highlight: () -> Highlight?, va
 
         paint.color = rgb.copy(alpha = 1f)
         paint.blendMode = blend
+        // Visible band after clip = coreWidth/2. Shader tapers inward over
+        // thickness*intensity so the lobe peak stays thick and the arc thins
+        // toward the center — not a constant-width stroke with fading alpha.
+        val taperPx = coreWidth * 0.5f
         paint.shader = if (isRuntimeShaderSupported()) {
-            obtainShader(angle, falloff, rgb).asComposeShader()
+            obtainShader(angle, falloff, rgb, taperPx).asComposeShader()
         } else {
             null
         }
@@ -308,17 +321,17 @@ private class KyantRimNode(var shape: Shape, var highlight: () -> Highlight?, va
         }
     }
 
-    private fun DrawScope.obtainShader(angle: Float, falloff: Float, color: Color): RuntimeShader {
-        val key = "Default|$angle|$falloff|$color"
-        return shaders.getOrPut(key) {
-            RuntimeShader(KyantHighlightShader).apply {
-                setFloatUniform("size", size.width, size.height)
-                setFloatUniform("cornerRadii", cornerRadiiOf(shape))
-                setColorUniform("color", color.copy(alpha = 1f))
-                setFloatUniform("angle", angle * (PI / 180f).toFloat())
-                setFloatUniform("falloff", falloff)
-            }
-        }
+    private fun DrawScope.obtainShader(angle: Float, falloff: Float, color: Color, thickness: Float): RuntimeShader {
+        val key = "Default|$angle|$falloff|$color|$thickness"
+        val shader = shaders.getOrPut(key) { RuntimeShader(KyantHighlightShader) }
+        // Uniforms are reapplied every frame: size tracks the node bounds.
+        shader.setFloatUniform("size", size.width, size.height)
+        shader.setFloatUniform("cornerRadii", cornerRadiiOf(shape))
+        shader.setColorUniform("color", color.copy(alpha = 1f))
+        shader.setFloatUniform("angle", angle * (PI / 180f).toFloat())
+        shader.setFloatUniform("falloff", falloff)
+        shader.setFloatUniform("thickness", thickness)
+        return shader
     }
 
     override fun onDetach() {
