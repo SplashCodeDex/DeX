@@ -183,9 +183,11 @@ private class KyantRimNode(var shape: Shape, var highlight: () -> Highlight?, va
 
     override fun ContentDrawScope.draw() {
         drawContent()
-        drawKyantStroke(highlight(), soft = false)
-        darkHighlight?.let { drawKyantStroke(it(), soft = true) }
+        // Order matters: hairline is the edge definition and must sit UNDER the
+        // lobes. Drawing it last paints black over the 90° specular and kills it.
         drawHairline()
+        darkHighlight?.let { drawKyantStroke(it(), soft = true) }
+        drawKyantStroke(highlight(), soft = false)
     }
 
     /** Uniform hairline border around the entire shape (no directional shader). */
@@ -220,29 +222,34 @@ private class KyantRimNode(var shape: Shape, var highlight: () -> Highlight?, va
         val angle: Float
         val falloff: Float
         val rgb: Color
+        val blend: BlendMode
         when (style) {
             is HighlightStyle.Default -> {
                 angle = style.angle
                 falloff = style.falloff
                 rgb = style.color
+                blend = style.blendMode
             }
 
             is HighlightStyle.Plain -> {
                 angle = DefaultGlareAngle
                 falloff = 1f
                 rgb = style.color
+                blend = style.blendMode
             }
 
             is HighlightStyle.Ambient -> {
                 angle = 45f
                 falloff = 1f
                 rgb = style.color
+                blend = style.blendMode
             }
 
             else -> {
                 angle = DefaultGlareAngle
                 falloff = 1f
                 rgb = style.color
+                blend = BlendMode.SrcOver
             }
         }
 
@@ -252,6 +259,7 @@ private class KyantRimNode(var shape: Shape, var highlight: () -> Highlight?, va
         val coreWidth = ceil(highlight.width.toPx().fastCoerceAtMost(size.minDimension / 2f)) * 2f
 
         paint.color = rgb.copy(alpha = 1f)
+        paint.blendMode = blend
         paint.shader = if (isRuntimeShaderSupported()) {
             obtainShader(angle, falloff, rgb).asComposeShader()
         } else {

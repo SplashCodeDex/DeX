@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
+import com.dexstudios.dex.core.designsystem.theme.PaletteRedDark
 
 /**
  * Official Material Symbols Rounded icon repository for DeX.
@@ -3219,7 +3220,7 @@ object MaterialSymbols {
                 lineToRelative(3.36f, -3.11f)
                 close()
             }
-            path(fill = SolidColor(Color(0xFFEA4335))) {
+            path(fill = SolidColor(PaletteRedDark)) {
                 moveTo(12f, 4.32f)
                 curveTo(13.76f, 4.32f, 15.34f, 4.93f, 16.59f, 6.13f)
                 lineToRelative(3.24f, -3.24f)

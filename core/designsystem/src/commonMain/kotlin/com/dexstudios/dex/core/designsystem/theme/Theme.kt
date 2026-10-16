@@ -57,9 +57,9 @@ val DarkColorScheme = darkColorScheme(
     surfaceVariant = DarkSurfaceVariant,
     onSurfaceVariant = DarkSecondaryText,
     surfaceTint = DarkPrimary,
-    outline = Color.White.copy(alpha = 0.55f),
+    outline = PaletteWhite.copy(alpha = 0.55f),
     outlineVariant = DarkSurfaceVariant,
-    inverseSurface = Color.White,
+    inverseSurface = PaletteWhite,
     inverseOnSurface = DarkBackground,
     inversePrimary = AppleLightPalette.blue.default,
     surfaceDim = DarkBackground,
@@ -70,10 +70,10 @@ val DarkColorScheme = darkColorScheme(
     surfaceContainerHigh = DarkSurfaceVariant,
     surfaceContainerHighest = DarkSurfaceVariant,
     error = DarkError,
-    onError = Color.Black,
+    onError = PaletteBlack,
     errorContainer = DarkError.copy(alpha = 0.2f),
     onErrorContainer = DarkError,
-    scrim = Color.Black,
+    scrim = PaletteBlack,
 )
 
 val LightColorScheme = lightColorScheme(
@@ -109,10 +109,10 @@ val LightColorScheme = lightColorScheme(
     surfaceContainerHigh = LightSurface,
     surfaceContainerHighest = LightSurface,
     error = LightError,
-    onError = Color.White,
+    onError = PaletteWhite,
     errorContainer = LightError.copy(alpha = 0.15f),
-    onErrorContainer = Color(0xFFB3261E),
-    scrim = Color.Black,
+    onErrorContainer = PaletteRedDark,
+    scrim = PaletteBlack,
 )
 
 /**
@@ -125,7 +125,7 @@ val LightColorScheme = lightColorScheme(
 @OptIn(ExperimentalMaterial3Api::class)
 private fun subtleRipple(darkTheme: Boolean): RippleConfiguration = RippleConfiguration(
     // Android parity: raw black ripples in light, white in dark.
-    color = if (darkTheme) Color.White else Color.Black,
+    color = if (darkTheme) PaletteWhite else PaletteBlack,
     rippleAlpha = RippleAlpha(
         draggedAlpha = 0.02f,
         focusedAlpha = 0.02f,

@@ -11,6 +11,10 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassConfig
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassShadowProperties
+import com.dexstudios.dex.core.designsystem.theme.PaletteBlack
+import com.dexstudios.dex.core.designsystem.theme.PaletteInk
+import com.dexstudios.dex.core.designsystem.theme.PaletteMist
+import com.dexstudios.dex.core.designsystem.theme.PaletteWhite
 
 /**
  * Bounds and layout dimensions configuration for dynamic morphing surfaces.
@@ -310,25 +314,25 @@ data class DynamicShadowVariants(
 /**
  * Surface color and tint configuration for dynamic morphing buttons across resting and expanded states.
  */
-data class DynamicColorVariants(val restingColor: Color = Color(0xFF121214), val restingAlpha: Float = 0.85f, val expandedColor: Color = Color(0xFF1E1E24), val expandedAlpha: Float = 0.88f) {
+data class DynamicColorVariants(val restingColor: Color = PaletteInk, val restingAlpha: Float = 0.85f, val expandedColor: Color = PaletteInk, val expandedAlpha: Float = 0.88f) {
     companion object {
         val Default = DynamicColorVariants()
         val Midnight = DynamicColorVariants(
-            restingColor = Color(0xFF000000),
+            restingColor = PaletteBlack,
             restingAlpha = 0.95f,
-            expandedColor = Color(0xFF0A0A0E),
+            expandedColor = PaletteBlack,
             expandedAlpha = 0.92f,
         )
         val Slate = DynamicColorVariants(
-            restingColor = Color(0xFF0F172A),
+            restingColor = PaletteInk,
             restingAlpha = 0.85f,
             expandedColor = Color(0xFF1E293B),
             expandedAlpha = 0.88f,
         )
         val FrostedWhite = DynamicColorVariants(
-            restingColor = Color(0xFFFFFFFF),
+            restingColor = PaletteWhite,
             restingAlpha = 0.70f,
-            expandedColor = Color(0xFFF8FAFC),
+            expandedColor = PaletteMist,
             expandedAlpha = 0.85f,
         )
         val Indigo = DynamicColorVariants(
