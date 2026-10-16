@@ -122,7 +122,7 @@ fun LiquidToggle(
                         style = Stroke(width = borderStrokePx),
                     )
                 }
-                .shinyGlare(shape = capsule),
+                .kyantRim(shape = capsule),
         )
 
         LiquidPebble(

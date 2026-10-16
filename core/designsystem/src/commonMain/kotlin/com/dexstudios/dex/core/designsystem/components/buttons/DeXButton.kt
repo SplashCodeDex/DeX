@@ -50,11 +50,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
 import com.dexstudios.dex.core.designsystem.components.glass.DefaultDarkGlareIntensity
+import com.dexstudios.dex.core.designsystem.components.glass.DefaultGlareIntensity
+import com.dexstudios.dex.core.designsystem.components.glass.DefaultKyantDark
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassConfig
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.core.designsystem.components.glass.LocalBackdrop
 import com.dexstudios.dex.core.designsystem.components.glass.kyantRim
-import com.dexstudios.dex.core.designsystem.components.glass.shinyGlare
 import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.core.designsystem.components.island.DynamicMotionConfig
 import com.dexstudios.dex.core.designsystem.components.spotlight.SpotlightConfig
@@ -604,8 +605,11 @@ fun DeXButton(
                                         Modifier.kyantRim(
                                             shape = style.shape,
                                             highlight = { flatRimConfig.dynamicHighlight(pressProgress) },
-                                            // Dark 180° lobe stays on the shared shinyGlare below.
-                                            includeDarkLobe = false,
+                                            darkHighlight = {
+                                                DefaultKyantDark.copy(
+                                                    alpha = DefaultDarkGlareIntensity * (1f + 0.60f * pressProgress),
+                                                )
+                                            },
                                         )
                                     } else {
                                         Modifier
@@ -621,18 +625,22 @@ fun DeXButton(
                     enabled = enabled && style.spotlightEnabled,
                     pressProgress = { pressProgress },
                 )
-                .shinyGlare(
-                    shape = style.shape,
-                    // Light 90° lobe is always the real kyant Highlight (glass drawBackdrop
-                    // slot, or flat kyantRim). This pass paints only the dark 180° lobe.
-                    intensity = 0f,
-                    drawLight = false,
-                    darkIntensity = if (glassActive || style.glareEnabled) {
-                        DefaultDarkGlareIntensity * (1f + 0.60f * pressProgress)
+                .then(
+                    // Glass paints light via drawBackdrop's highlight slot; only the dark
+                    // 180° lobe is missing. Flat styles with glare already drew both above.
+                    if (glassActive) {
+                        Modifier.kyantRim(
+                            shape = style.shape,
+                            highlight = { null },
+                            darkHighlight = {
+                                DefaultKyantDark.copy(
+                                    alpha = DefaultDarkGlareIntensity * (1f + 0.60f * pressProgress),
+                                )
+                            },
+                        )
                     } else {
-                        0f
+                        Modifier
                     },
-                    drawDark = glassActive || style.glareEnabled,
                 )
                 .hoverable(interactionSource = interactionSource, enabled = enabled)
                 .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)

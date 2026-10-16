@@ -121,7 +121,7 @@ data class SpotlightConfig(
  *     .clip(shape)
  *     .background(surface)
  *     .spotlight(shape)              // beam lands on `surface`, confined by `shape`
- *     .shinyGlare(shape)             // rim stays above the beam
+ *     .kyantRim(shape)               // rim stays above the beam
  *     .clickable(...)
  * ```
  *

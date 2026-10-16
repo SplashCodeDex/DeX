@@ -40,8 +40,8 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidPebble
+import com.dexstudios.dex.core.designsystem.components.glass.kyantRim
 import com.dexstudios.dex.core.designsystem.components.glass.rememberLiquidPebblePhysics
-import com.dexstudios.dex.core.designsystem.components.glass.shinyGlare
 import com.dexstudios.dex.core.designsystem.theme.FluidSegmentedPickerTokens
 import com.dexstudios.dex.core.designsystem.theme.isDeXDarkTheme
 
@@ -94,7 +94,7 @@ fun <T> FluidSegmentedPicker(options: List<SegmentOption<T>>, selectedOption: T,
             .clip(RoundedCornerShape(cornerRadius))
             .background(containerBg)
             .border(1.dp, containerBorder, RoundedCornerShape(cornerRadius))
-            .shinyGlare(shape = RoundedCornerShape(cornerRadius))
+            .kyantRim(shape = RoundedCornerShape(cornerRadius))
             .padding(outerPadding),
     ) {
         val density = LocalDensity.current

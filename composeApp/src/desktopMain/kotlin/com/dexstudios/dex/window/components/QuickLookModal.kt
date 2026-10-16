@@ -52,7 +52,7 @@ import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButton
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonDefaults
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonSize
 import com.dexstudios.dex.core.designsystem.components.glass.frostedSurface
-import com.dexstudios.dex.core.designsystem.components.glass.shinyGlare
+import com.dexstudios.dex.core.designsystem.components.glass.kyantRim
 import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.core.designsystem.components.island.DynamicMotionConfig
 import com.dexstudios.dex.core.designsystem.components.spotlight.SpotlightConfig
@@ -157,7 +157,7 @@ fun QuickLookModal(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
                     shape = RoundedCornerShape(22.dp),
                 )
-                .shinyGlare(shape = RoundedCornerShape(22.dp))
+                .kyantRim(shape = RoundedCornerShape(22.dp))
                 .clip(RoundedCornerShape(22.dp)),
         ) {
             Column(
