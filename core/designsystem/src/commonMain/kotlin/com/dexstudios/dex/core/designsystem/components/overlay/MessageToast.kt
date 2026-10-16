@@ -40,6 +40,7 @@ import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityCon
 import com.dexstudios.dex.core.designsystem.components.island.transientContentBlur
 import com.dexstudios.dex.core.designsystem.icons.DeXIcons
 import com.dexstudios.dex.core.designsystem.theme.OverlayPhysics
+import com.dexstudios.dex.core.designsystem.theme.applePalette
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
@@ -76,16 +77,16 @@ fun MessageToast(
 ) {
     val badgeBgColor = when (variant) {
         ToastVariant.Info, is ToastVariant.Lottie -> MaterialTheme.colorScheme.primaryContainer
-        ToastVariant.Success -> MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-        ToastVariant.Warning -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
+        ToastVariant.Success -> applePalette().green.default.copy(alpha = 0.15f)
+        ToastVariant.Warning -> applePalette().orange.default.copy(alpha = 0.15f)
         ToastVariant.Error -> MaterialTheme.colorScheme.errorContainer
         ToastVariant.Progress -> MaterialTheme.colorScheme.surfaceVariant
     }
 
     val iconTintColor = when (variant) {
         ToastVariant.Info, is ToastVariant.Lottie -> MaterialTheme.colorScheme.primary
-        ToastVariant.Success -> MaterialTheme.colorScheme.primary
-        ToastVariant.Warning -> MaterialTheme.colorScheme.error
+        ToastVariant.Success -> applePalette().green.default
+        ToastVariant.Warning -> applePalette().orange.default
         ToastVariant.Error -> MaterialTheme.colorScheme.error
         ToastVariant.Progress -> MaterialTheme.colorScheme.primary
     }

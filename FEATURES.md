@@ -185,8 +185,9 @@ Additional transfer features:
 
 ## 13. Design system (`core/designsystem`)
 
-- Theme re-based 1:1 onto the Android app's palette (seven seeds per mode; monochrome accent;
-  dark surfaceContainer ladder #111318 / #1E1E20 / #2F3033).
+- Theme with neutral large-area surfaces (offwhite #F2F2F7 light / #111318 dark; surfaceContainer
+  ladder #111318 / #1E1E20 / #2F3033) and chromatic roles mapped from the shared Apple palette in
+  `DeXColors.kt` (primary blue, secondary indigo, tertiary purple, error red, toggle green).
 - Frosted-glass surfaces (`frostedSurface` with directional shiny glare rim), `bubbleFluidity`
   physics, glass overlay components (alert dialogs, confirmation popups, stacked screens,
   notification stack, message toasts).

@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.core.designsystem.components.glass.LocalBackdrop
+import com.dexstudios.dex.core.designsystem.components.glass.shinyGlare
 import com.kyant.backdrop.drawBackdrop
 
 /**
@@ -32,19 +33,31 @@ import com.kyant.backdrop.drawBackdrop
 @Composable
 fun DeXGlareCard(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(48.dp), backgroundColor: Color? = null, content: @Composable BoxScope.() -> Unit) {
     val backdrop = LocalBackdrop.current
-    val iconHighlight = LiquidGlassPresets.IconButton.highlight
+    val iconConfig = LiquidGlassPresets.IconButton
+    val iconHighlight = iconConfig.highlight
     Box(
         modifier = modifier
             .then(
                 if (backdrop != null) {
-                    Modifier.drawBackdrop(
-                        backdrop = backdrop,
-                        shape = { shape },
-                        effects = {},
-                        highlight = { iconHighlight },
-                    )
-                } else {
                     Modifier
+                        .drawBackdrop(
+                            backdrop = backdrop,
+                            shape = { shape },
+                            effects = {},
+                            highlight = { iconHighlight },
+                        )
+                        .shinyGlare(
+                            shape = shape,
+                            width = iconHighlight.width,
+                            angle = iconConfig.glareAngle,
+                            intensity = 0f,
+                            darkAngle = iconConfig.darkGlareAngle,
+                            darkIntensity = iconConfig.darkGlareAlpha * iconConfig.darkGlareFactor,
+                            drawLight = false,
+                            drawDark = true,
+                        )
+                } else {
+                    Modifier.shinyGlare(shape = shape)
                 },
             )
             .clip(shape),

@@ -27,7 +27,11 @@ import androidx.compose.ui.graphics.Color
 // ----------------------------------------------------------------------------
 // Brand seeds — Light mode
 // ----------------------------------------------------------------------------
-val LightBackground = Color(0xFFDAD9DD)
+/**
+ * Large-area page background. Offwhite — the palette's light systemGray6 — so the
+ * page stays neutral while white cards read as cards on top of it.
+ */
+val LightBackground = AppleLightPalette.systemGray6.default
 val LightSurface = Color(0xFFFFFFFF)
 
 /**
@@ -39,9 +43,18 @@ val LightSurface = Color(0xFFFFFFFF)
  */
 val LightSurfaceVariant = Color(0xFFE0E2EC)
 
-/** DeX primary is pure black: the product is monochrome, and accents are opt-in. */
-val LightPrimary = Color(0xFF000000)
+/**
+ * Accent roles — chromatic since the monochrome era ended. Large areas stay
+ * neutral (background/surface above); these carry the colour: primary is Apple's
+ * system blue (the iOS accent), secondary indigo, tertiary purple — all from
+ * `DeXColors.kt`, so a retune stays a one-file edit.
+ */
+val LightPrimary = AppleLightPalette.blue.default
 val LightOnPrimary = Color(0xFFFFFFFF)
+val LightSecondary = AppleLightPalette.indigo.default
+val LightOnSecondary = Color(0xFFFFFFFF)
+val LightTertiary = AppleLightPalette.purple.default
+val LightOnTertiary = Color(0xFFFFFFFF)
 val LightText = Color(0xFF1A1C1E)
 val LightSecondaryText = Color(0xFF44474E)
 
@@ -54,8 +67,12 @@ val LightError = AppleLightPalette.red.default
 val DarkBackground = Color(0xFF111318)
 val DarkSurface = Color(0xFF1E1E20)
 val DarkSurfaceVariant = Color(0xFF2F3033)
-val DarkPrimary = Color(0xFFFFFFFF)
-val DarkOnPrimary = Color(0xFF000000)
+val DarkPrimary = AppleDarkPalette.blue.default
+val DarkOnPrimary = Color(0xFFFFFFFF)
+val DarkSecondary = AppleDarkPalette.indigo.default
+val DarkOnSecondary = Color(0xFFFFFFFF)
+val DarkTertiary = AppleDarkPalette.purple.default
+val DarkOnTertiary = Color(0xFFFFFFFF)
 val DarkText = Color(0xFFE3E2E6)
 val DarkSecondaryText = Color(0xFFC4C6CF)
 val DarkError = AppleDarkPalette.red.default

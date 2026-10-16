@@ -170,9 +170,10 @@ object LiquidPebbleTokens {
  * Colours, dimensions and optical constants for
  * [com.dexstudios.dex.core.designsystem.components.glass.LiquidToggle].
  *
- * The green is the one chromatic accent in a monochrome product: a switch is the
- * single clearest signal that something is ON, so it is allowed to break the
- * greyscale. It is a token rather than a literal so that decision stays explicit.
+ * The green is the ON signal and is deliberately NOT the blue primary: a switch
+ * means "enabled", not "selected", so it keeps its own hue (the palette's green,
+ * `DeXColors.kt`). It is a token rather than a literal so that decision stays
+ * explicit.
  *
  * The unchecked track is deliberately *translucent* rather than an opaque grey. The
  * toggle is a glass control whose pebble refracts the track behind it, so an opaque

@@ -7,10 +7,12 @@ import androidx.compose.ui.graphics.Color
 // Apple system colours — the opt-in accent palette, shared by Android and Desktop.
 //
 // WHY THIS FILE EXISTS
-// DeX's own brand palette lives in Color.kt and is monochrome — accents are
-// opt-in. The Apple system colours are the reference language for those accents:
-// every hue ships as FOUR numbers — a light-mode value, a dark-mode value, and a
-// higher-contrast "accessible" variant of each. A flat table of 72 hex literals
+// Color.kt owns the neutral large-area seeds (page background, surfaces, text);
+// the chromatic roles — primary, secondary, tertiary and the semantic specials —
+// are sourced from THIS file where Theme.kt maps them. The Apple system colours
+// are that accent language, and every hue ships as FOUR numbers — a light-mode
+// value, a dark-mode value, and a higher-contrast "accessible" variant of each.
+// A flat table of 72 hex literals
 // invites call sites to grab the wrong one (a dark value in light UI, or the
 // default tint where contrast demands the accessible one), so this file
 // modularises them the way they are actually consumed: by mode, then by
