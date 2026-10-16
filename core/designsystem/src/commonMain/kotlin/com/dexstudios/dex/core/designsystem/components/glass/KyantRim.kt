@@ -19,6 +19,8 @@ import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastCoerceAtMost
+import com.dexstudios.dex.core.designsystem.theme.PaletteInk
+import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 import com.kyant.backdrop.RuntimeShader
 import com.kyant.backdrop.asComposeShader
 import com.kyant.backdrop.highlight.Highlight
@@ -98,7 +100,7 @@ val DefaultKyantLight: Highlight = Highlight(
     blurRadius = DefaultGlareWidth / 2f,
     alpha = DefaultGlareIntensity,
     style = HighlightStyle.Default(
-        color = Color.White,
+        color = PaletteMist,
         blendMode = BlendMode.Plus,
         angle = DefaultGlareAngle,
         falloff = LiquidGlassTokens.GlareFalloff,
@@ -111,7 +113,7 @@ val DefaultKyantDark: Highlight = Highlight(
     blurRadius = DefaultGlareWidth / 2f,
     alpha = DefaultDarkGlareIntensity,
     style = HighlightStyle.Default(
-        color = Color.Black,
+        color = PaletteInk,
         blendMode = BlendMode.SrcOver,
         angle = DefaultDarkGlareAngle,
         falloff = LiquidGlassTokens.DarkGlareFalloff,

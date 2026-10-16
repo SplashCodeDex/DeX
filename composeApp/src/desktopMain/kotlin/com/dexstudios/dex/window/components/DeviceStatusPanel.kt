@@ -65,6 +65,8 @@ import com.dexstudios.dex.core.designsystem.components.island.DynamicMotionConfi
 import com.dexstudios.dex.core.designsystem.components.lottie.DeXLottie
 import com.dexstudios.dex.core.designsystem.components.lottie.DeXLottieForever
 import com.dexstudios.dex.core.designsystem.icons.DeXIcons
+import com.dexstudios.dex.core.designsystem.theme.PaletteInk
+import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 import com.dexstudios.dex.core.network.DeviceConfig
 import com.dexstudios.dex.core.network.DiscoveredDevice
 import com.dexstudios.dex.core.network.DiscoveryEngine
@@ -255,7 +257,7 @@ fun DeviceStatusPanel(
                     .offset(y = shadowOffsetY)
                     .size(width = shadowWidth, height = 16.dp),
             ) {
-                val shadowColor = Color.Black
+                val shadowColor = PaletteInk
                 drawOval(
                     color = shadowColor.copy(alpha = 0.04f),
                     size = size,
@@ -362,8 +364,8 @@ fun DeviceStatusPanel(
         val sendHovered by sendInteraction.collectIsHoveredAsState()
 
         val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-        val sendRestBg = if (isDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f) else Color.White
-        val sendHoverBg = if (isDark) MaterialTheme.colorScheme.surfaceVariant else Color.White
+        val sendRestBg = if (isDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f) else PaletteMist
+        val sendHoverBg = if (isDark) MaterialTheme.colorScheme.surfaceVariant else PaletteMist
 
         DeXButton(
             onClick = {

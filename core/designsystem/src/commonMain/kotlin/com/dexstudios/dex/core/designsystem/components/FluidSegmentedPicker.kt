@@ -43,6 +43,7 @@ import com.dexstudios.dex.core.designsystem.components.glass.LiquidPebble
 import com.dexstudios.dex.core.designsystem.components.glass.kyantRim
 import com.dexstudios.dex.core.designsystem.components.glass.rememberLiquidPebblePhysics
 import com.dexstudios.dex.core.designsystem.theme.FluidSegmentedPickerTokens
+import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 import com.dexstudios.dex.core.designsystem.theme.isDeXDarkTheme
 
 data class SegmentOption<T>(val value: T, val label: String, val icon: Painter? = null)
@@ -141,14 +142,14 @@ fun <T> FluidSegmentedPicker(options: List<SegmentOption<T>>, selectedOption: T,
 
                         // 1. Soft ambient wash across the track
                         drawRect(
-                            color = Color.White.copy(alpha = (if (isDark) 0.04f else 0.06f) * alpha),
+                            color = PaletteMist.copy(alpha = (if (isDark) 0.04f else 0.06f) * alpha),
                             blendMode = BlendMode.Plus,
                         )
                         // 2. Focused radial spotlight centered at the active indicator pill
                         drawCircle(
                             brush = Brush.radialGradient(
-                                0.0f to Color.White.copy(alpha = (if (isDark) 0.18f else 0.25f) * alpha),
-                                0.50f to Color.White.copy(alpha = (if (isDark) 0.07f else 0.10f) * alpha),
+                                0.0f to PaletteMist.copy(alpha = (if (isDark) 0.18f else 0.25f) * alpha),
+                                0.50f to PaletteMist.copy(alpha = (if (isDark) 0.07f else 0.10f) * alpha),
                                 1.0f to Color.Transparent,
                                 center = centerOffset,
                                 radius = spotlightRadius,
@@ -161,8 +162,8 @@ fun <T> FluidSegmentedPicker(options: List<SegmentOption<T>>, selectedOption: T,
                         drawOutline(
                             outline = RoundedCornerShape(cornerRadius).createOutline(size, layoutDirection, this),
                             brush = Brush.radialGradient(
-                                0.0f to Color.White.copy(alpha = (if (isDark) 0.40f else 0.55f) * alpha),
-                                0.50f to Color.White.copy(alpha = (if (isDark) 0.12f else 0.18f) * alpha),
+                                0.0f to PaletteMist.copy(alpha = (if (isDark) 0.40f else 0.55f) * alpha),
+                                0.50f to PaletteMist.copy(alpha = (if (isDark) 0.12f else 0.18f) * alpha),
                                 1.0f to Color.Transparent,
                                 center = centerOffset,
                                 radius = spotlightRadius * 0.9f,

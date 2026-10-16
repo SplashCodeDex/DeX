@@ -72,6 +72,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.dexstudios.dex.core.designsystem.theme.PaletteInk
+import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 
 enum class IslandContentState {
     IDLE,
@@ -181,7 +183,7 @@ fun ProfileNamePillContent(profile: GoogleProfile, isPro: Boolean = false, onCli
                 text = profile.name.ifBlank { "User" },
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = PaletteMist,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -270,7 +272,7 @@ fun TransferIcon(isDownloading: Boolean, isUploading: Boolean, modifier: Modifie
                     .align(Alignment.BottomEnd)
                     .size(16.dp)
                     .clip(CircleShape)
-                    .border(1.dp, Color.Black, CircleShape),
+                    .border(1.dp, PaletteInk, CircleShape),
             )
         }
     }
@@ -338,7 +340,7 @@ fun ExpandedTransferContent(downloadState: DownloadState, uploadState: UploadSta
                     text = if (showDownload) "Incoming Transfer" else "Outgoing Transfer",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = PaletteMist,
                 )
                 Text(
                     text = buildString {
@@ -347,7 +349,7 @@ fun ExpandedTransferContent(downloadState: DownloadState, uploadState: UploadSta
                         append(if (totalFiles > 1) "$totalFiles files" else "a file")
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = PaletteMist.copy(alpha = 0.7f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -357,13 +359,13 @@ fun ExpandedTransferContent(downloadState: DownloadState, uploadState: UploadSta
                 modifier = Modifier
                     .size(64.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White.copy(alpha = 0.1f)),
+                    .background(PaletteMist.copy(alpha = 0.1f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = if (showDownload) MaterialSymbols.FileDownload else MaterialSymbols.FileUpload,
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.5f),
+                    tint = PaletteMist.copy(alpha = 0.5f),
                     modifier = Modifier.size(32.dp),
                 )
             }
@@ -377,14 +379,14 @@ fun ExpandedTransferContent(downloadState: DownloadState, uploadState: UploadSta
             Text(
                 text = if (isSuccess) "Transfer Complete" else "${(progress * 100).toInt()}% • ${formatSpeed(speedBps)}",
                 style = MaterialTheme.typography.labelMedium,
-                color = if (isSuccess) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.6f),
+                color = if (isSuccess) MaterialTheme.colorScheme.primary else PaletteMist.copy(alpha = 0.6f),
                 fontWeight = FontWeight.Bold,
             )
             if (!isSuccess) {
                 Text(
                     text = fileName,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.4f),
+                    color = PaletteMist.copy(alpha = 0.4f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 120.dp),
@@ -397,7 +399,7 @@ fun ExpandedTransferContent(downloadState: DownloadState, uploadState: UploadSta
                 .fillMaxWidth()
                 .height(48.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(if (isSuccess) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.15f))
+                .background(if (isSuccess) MaterialTheme.colorScheme.primary else PaletteMist.copy(alpha = 0.15f))
                 .clickable {
                     if (isSuccess) {
                         try {
@@ -418,7 +420,7 @@ fun ExpandedTransferContent(downloadState: DownloadState, uploadState: UploadSta
             Text(
                 text = if (isSuccess) "Open Folder" else "Cancel",
                 style = MaterialTheme.typography.labelLarge,
-                color = if (isSuccess) MaterialTheme.colorScheme.onPrimary else Color.White,
+                color = if (isSuccess) MaterialTheme.colorScheme.onPrimary else PaletteMist,
                 fontWeight = FontWeight.ExtraBold,
             )
         }
@@ -441,7 +443,7 @@ fun ExpandedProfileContent(profile: GoogleProfile, onSignIn: () -> Unit) {
             ) {
                 Text(
                     "Sign in to sync your devices",
-                    color = Color.White,
+                    color = PaletteMist,
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                 )
@@ -452,8 +454,8 @@ fun ExpandedProfileContent(profile: GoogleProfile, onSignIn: () -> Unit) {
                         .fillMaxWidth()
                         .height(56.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        contentColor = Color.Black,
+                        containerColor = PaletteMist,
+                        contentColor = PaletteInk,
                     ),
                 ) {
                     Row(
@@ -489,14 +491,14 @@ fun ExpandedProfileContent(profile: GoogleProfile, onSignIn: () -> Unit) {
                     text = profile.name.ifBlank { "User" },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = PaletteMist,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = profile.email,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = PaletteMist.copy(alpha = 0.7f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -521,10 +523,10 @@ fun MediaThumbnailDisc(
     uri: Uri,
     modifier: Modifier = Modifier,
     size: Dp = 36.dp,
-    contentTint: Color = Color.White,
+    contentTint: Color = PaletteMist,
     borderWidth: Dp = 1.dp,
-    borderColor: Color = Color.White.copy(alpha = 0.35f),
-    backgroundColor: Color = Color.White.copy(alpha = 0.15f),
+    borderColor: Color = PaletteMist.copy(alpha = 0.35f),
+    backgroundColor: Color = PaletteMist.copy(alpha = 0.15f),
 ) {
     val context = LocalContext.current
     val mimeType by key(context, uri) {
@@ -566,13 +568,13 @@ fun MediaThumbnailDisc(
                         modifier = Modifier
                             .size((size * 0.48f).coerceAtLeast(14.dp))
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.60f)),
+                            .background(PaletteInk.copy(alpha = 0.60f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = MaterialSymbols.PlayArrow,
                             contentDescription = "Video",
-                            tint = Color.White,
+                            tint = PaletteMist,
                             modifier = Modifier.size((size * 0.32f).coerceAtLeast(10.dp)),
                         )
                     }
@@ -624,8 +626,8 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.10f))
-            .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(16.dp)),
+            .background(PaletteMist.copy(alpha = 0.10f))
+            .border(1.dp, PaletteMist.copy(alpha = 0.20f), RoundedCornerShape(16.dp)),
     ) {
         when {
             isImage -> {
@@ -639,7 +641,7 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .background(Color.Black.copy(alpha = 0.55f))
+                        .background(PaletteInk.copy(alpha = 0.55f))
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                 ) {
                     Row(
@@ -651,7 +653,7 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                             text = fileName,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
-                            color = Color.White,
+                            color = PaletteMist,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
@@ -660,7 +662,7 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                             Text(
                                 text = formattedSize,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.75f),
+                                color = PaletteMist.copy(alpha = 0.75f),
                                 maxLines = 1,
                             )
                         }
@@ -680,13 +682,13 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.60f)),
+                            .background(PaletteInk.copy(alpha = 0.60f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = MaterialSymbols.PlayArrow,
                             contentDescription = "Play",
-                            tint = Color.White,
+                            tint = PaletteMist,
                             modifier = Modifier.size(22.dp),
                         )
                     }
@@ -694,7 +696,7 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
-                            .background(Color.Black.copy(alpha = 0.55f))
+                            .background(PaletteInk.copy(alpha = 0.55f))
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                     ) {
                         Row(
@@ -706,7 +708,7 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                                 text = fileName,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Medium,
-                                color = Color.White,
+                                color = PaletteMist,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false),
@@ -715,7 +717,7 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                                 Text(
                                     text = formattedSize,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.75f),
+                                    color = PaletteMist.copy(alpha = 0.75f),
                                     maxLines = 1,
                                 )
                             }
@@ -736,14 +738,14 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.16f))
-                            .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                            .background(PaletteMist.copy(alpha = 0.16f))
+                            .border(1.dp, PaletteMist.copy(alpha = 0.25f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = MaterialSymbols.MusicNote,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = PaletteMist,
                             modifier = Modifier.size(26.dp),
                         )
                     }
@@ -755,7 +757,7 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                             text = fileName,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
+                            color = PaletteMist,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -767,14 +769,14 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(4.dp))
-                                    .background(Color.White.copy(alpha = 0.15f))
+                                    .background(PaletteMist.copy(alpha = 0.15f))
                                     .padding(horizontal = 5.dp, vertical = 1.dp),
                             ) {
                                 Text(
                                     text = "AUDIO",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White.copy(alpha = 0.90f),
+                                    color = PaletteMist.copy(alpha = 0.90f),
                                     fontSize = 9.sp,
                                 )
                             }
@@ -782,7 +784,7 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                                 Text(
                                     text = formattedSize,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.70f),
+                                    color = PaletteMist.copy(alpha = 0.70f),
                                     fontSize = 11.sp,
                                 )
                             }
@@ -804,14 +806,14 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                         modifier = Modifier
                             .size(48.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.16f))
-                            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(12.dp)),
+                            .background(PaletteMist.copy(alpha = 0.16f))
+                            .border(1.dp, PaletteMist.copy(alpha = 0.25f), RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = MaterialSymbols.Article,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = PaletteMist,
                             modifier = Modifier.size(26.dp),
                         )
                     }
@@ -823,7 +825,7 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                             text = fileName,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
+                            color = PaletteMist,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -836,14 +838,14 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(4.dp))
-                                        .background(Color.White.copy(alpha = 0.15f))
+                                        .background(PaletteMist.copy(alpha = 0.15f))
                                         .padding(horizontal = 5.dp, vertical = 1.dp),
                                 ) {
                                     Text(
                                         text = ext.take(5),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.White.copy(alpha = 0.90f),
+                                        color = PaletteMist.copy(alpha = 0.90f),
                                         fontSize = 9.sp,
                                     )
                                 }
@@ -852,7 +854,7 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                                 Text(
                                     text = formattedSize,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.70f),
+                                    color = PaletteMist.copy(alpha = 0.70f),
                                     fontSize = 11.sp,
                                 )
                             }
@@ -873,8 +875,8 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                 onClick = onRemove,
                 size = DeXCloseButtonSize.Small,
                 colors = DeXCloseButtonColors(
-                    containerColor = Color.Black.copy(alpha = 0.55f),
-                    contentColor = Color.White,
+                    containerColor = PaletteInk.copy(alpha = 0.55f),
+                    contentColor = PaletteMist,
                 ),
                 icon = MaterialSymbols.Close,
             )
@@ -1012,7 +1014,7 @@ fun ExpandedSelectionDispatchContent(
                 ) {
                     itemsIndexed(selectedUris, key = { _, uri -> uri.toString() }) { index, uri ->
                         val isSelected = index == pagerState.currentPage
-                        val discBorder = if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.35f)
+                        val discBorder = if (isSelected) MaterialTheme.colorScheme.primary else PaletteMist.copy(alpha = 0.35f)
                         val discWidth = if (isSelected) 2.dp else 1.dp
                         val discScale by animateFloatAsState(
                             targetValue = if (isSelected) 1.08f else 1.0f,
@@ -1063,12 +1065,12 @@ fun ExpandedSelectionDispatchContent(
                             onPreviewingIndexChange(null)
                         },
                         style = collapseStyle,
-                        containerColor = Color.White.copy(alpha = 0.14f),
+                        containerColor = PaletteMist.copy(alpha = 0.14f),
                     ) {
                         Icon(
                             imageVector = MaterialSymbols.ExpandMore,
                             contentDescription = "Collapse Preview",
-                            tint = Color.White,
+                            tint = PaletteMist,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -1077,8 +1079,8 @@ fun ExpandedSelectionDispatchContent(
                         onClick = onDismiss,
                         size = DeXCloseButtonSize.Medium,
                         colors = DeXCloseButtonColors(
-                            containerColor = Color.White.copy(alpha = 0.14f),
-                            contentColor = Color.White,
+                            containerColor = PaletteMist.copy(alpha = 0.14f),
+                            contentColor = PaletteMist,
                         ),
                         icon = MaterialSymbols.Close,
                     )
@@ -1151,7 +1153,7 @@ fun ExpandedSelectionDispatchContent(
                             text = "$itemCount item$itemSuffix selected",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = PaletteMist,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1159,7 +1161,7 @@ fun ExpandedSelectionDispatchContent(
                             Text(
                                 text = Formatters.formatBytes(totalSizeBytes),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.75f),
+                                color = PaletteMist.copy(alpha = 0.75f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -1179,8 +1181,8 @@ fun ExpandedSelectionDispatchContent(
                         onClick = onDismiss,
                         size = DeXCloseButtonSize.Medium,
                         colors = DeXCloseButtonColors(
-                            containerColor = Color.White.copy(alpha = 0.14f),
-                            contentColor = Color.White,
+                            containerColor = PaletteMist.copy(alpha = 0.14f),
+                            contentColor = PaletteMist,
                         ),
                         icon = MaterialSymbols.Close,
                     )
@@ -1250,19 +1252,19 @@ fun ExpandedSelectionDispatchContent(
                 DeXSharedButton(
                     onClick = onPairDevice,
                     style = devicePillStyle,
-                    containerColor = Color.White.copy(alpha = 0.12f),
+                    containerColor = PaletteMist.copy(alpha = 0.12f),
                 ) {
                     Icon(
                         imageVector = MaterialSymbols.Devices,
                         contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.90f),
+                        tint = PaletteMist.copy(alpha = 0.90f),
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
                         text = "Pair New Device",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
+                        color = PaletteMist,
                     )
                 }
             } else {

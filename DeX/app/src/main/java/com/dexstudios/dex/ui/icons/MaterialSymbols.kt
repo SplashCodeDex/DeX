@@ -8,6 +8,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
+import com.dexstudios.dex.core.designsystem.theme.PaletteGray
+import com.dexstudios.dex.core.designsystem.theme.PaletteAccent
+import com.dexstudios.dex.core.designsystem.theme.PaletteInk
 
 /**
  * Official Material Symbols Rounded icon repository for DeX.
@@ -23,7 +26,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -111,7 +114,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -193,7 +196,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -231,7 +234,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -287,7 +290,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -355,7 +358,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -403,7 +406,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -461,7 +464,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -541,7 +544,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -610,7 +613,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -650,7 +653,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -715,7 +718,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -780,7 +783,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -838,7 +841,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -890,7 +893,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -1000,7 +1003,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -1078,7 +1081,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -1163,7 +1166,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -1235,7 +1238,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -1287,7 +1290,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -1330,7 +1333,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -1395,7 +1398,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -1465,7 +1468,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -1526,7 +1529,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -1602,7 +1605,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -1671,7 +1674,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -1717,7 +1720,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -1911,7 +1914,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -1961,7 +1964,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -2006,7 +2009,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -2068,7 +2071,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -2126,7 +2129,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -2241,7 +2244,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -2295,7 +2298,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -2367,7 +2370,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -2439,7 +2442,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -2576,7 +2579,7 @@ object MaterialSymbols {
             viewportWidth = 24f,
             viewportHeight = 24f,
         ).apply {
-            path(fill = SolidColor(Color.Black)) {
+            path(fill = SolidColor(PaletteInk)) {
                 moveTo(11.3f, 17f)
                 curveTo(11.3f, 17.4f, 11.6f, 17.7f, 12f, 17.7f)
                 curveTo(12.4f, 17.7f, 12.7f, 17.4f, 12.7f, 17f)
@@ -2607,7 +2610,7 @@ object MaterialSymbols {
             viewportWidth = 24f,
             viewportHeight = 24f,
         ).apply {
-            path(fill = SolidColor(Color.Black)) {
+            path(fill = SolidColor(PaletteInk)) {
                 moveTo(12.7f, 7f)
                 curveTo(12.7f, 6.6f, 12.4f, 6.3f, 12f, 6.3f)
                 curveTo(11.6f, 6.3f, 11.3f, 6.6f, 11.3f, 7f)
@@ -2639,7 +2642,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -2715,7 +2718,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -2793,7 +2796,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -2871,7 +2874,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -2949,7 +2952,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -3027,7 +3030,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -3106,7 +3109,7 @@ object MaterialSymbols {
             viewportHeight = 24f,
         ).apply {
             path(
-                fill = SolidColor(Color.Black),
+                fill = SolidColor(PaletteInk),
                 fillAlpha = 1f,
                 stroke = null,
                 strokeAlpha = 1f,
@@ -3185,7 +3188,7 @@ object MaterialSymbols {
             viewportWidth = 24f,
             viewportHeight = 24f,
         ).apply {
-            path(fill = SolidColor(Color(0xFF4285F4))) {
+            path(fill = SolidColor(PaletteAccent)) {
                 moveTo(23.49f, 12.27f)
                 curveTo(23.49f, 11.48f, 23.42f, 10.73f, 23.3f, 10f)
                 horizontalLineTo(12f)
@@ -3197,7 +3200,7 @@ object MaterialSymbols {
                 curveTo(21.64f, 18.58f, 23.49f, 15.68f, 23.49f, 12.27f)
                 close()
             }
-            path(fill = SolidColor(Color(0xFF34A853))) {
+            path(fill = SolidColor(PaletteGray)) {
                 moveTo(12f, 24f)
                 curveTo(15.24f, 24f, 17.96f, 22.93f, 19.74f, 20.37f)
                 lineToRelative(-3.24f, -2.98f)
@@ -3208,7 +3211,7 @@ object MaterialSymbols {
                 curveTo(3.91f, 20.59f, 7.73f, 24f, 12f, 24f)
                 close()
             }
-            path(fill = SolidColor(Color(0xFFFBBC05))) {
+            path(fill = SolidColor(PaletteGray)) {
                 moveTo(5.28f, 13.53f)
                 curveTo(5.03f, 12.78f, 4.89f, 11.99f, 4.89f, 11.16f)
                 curveTo(4.89f, 10.33f, 5.03f, 9.54f, 5.28f, 8.79f)
@@ -3219,7 +3222,7 @@ object MaterialSymbols {
                 lineToRelative(3.36f, -3.11f)
                 close()
             }
-            path(fill = SolidColor(Color(0xFFEA4335))) {
+            path(fill = SolidColor(PaletteGray)) {
                 moveTo(12f, 4.32f)
                 curveTo(13.76f, 4.32f, 15.34f, 4.93f, 16.59f, 6.13f)
                 lineToRelative(3.24f, -3.24f)

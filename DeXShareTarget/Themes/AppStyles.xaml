@@ -705,7 +705,7 @@
                                 <Setter Property="Foreground" Value="White"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#CCFF453A"/>
+                                <Setter TargetName="border" Property="Background" Value="#CC6E6E73"/>
                                 <Setter Property="Foreground" Value="White"/>
                             </Trigger>
                             <EventTrigger RoutedEvent="MouseEnter">

@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.dexstudios.dex.core.designsystem.theme.PaletteInk
 
 // Rim tokens (Android-derived, matching liquid-glass-2026-08-17T18-35-42.json).
 // Dual-lobe lighting: a light specular rim at [DefaultGlareAngle] and a dark
@@ -47,17 +48,17 @@ fun Modifier.verticalFadingEdge(topFadeHeight: Dp = 40.dp, bottomFadeHeight: Dp 
         if (topFadePx > 0f && topFadePx < height) {
             val topStop = (topFadePx / height).coerceIn(0f, 1f)
             colorStops.add(0f to Color.Transparent)
-            colorStops.add(topStop to Color.Black)
+            colorStops.add(topStop to PaletteInk)
         } else {
-            colorStops.add(0f to Color.Black)
+            colorStops.add(0f to PaletteInk)
         }
 
         if (bottomFadePx > 0f && bottomFadePx < height) {
             val bottomStop = ((height - bottomFadePx) / height).coerceIn(0f, 1f)
-            colorStops.add(bottomStop to Color.Black)
+            colorStops.add(bottomStop to PaletteInk)
             colorStops.add(1f to Color.Transparent)
         } else {
-            colorStops.add(1f to Color.Black)
+            colorStops.add(1f to PaletteInk)
         }
 
         val brush = Brush.verticalGradient(

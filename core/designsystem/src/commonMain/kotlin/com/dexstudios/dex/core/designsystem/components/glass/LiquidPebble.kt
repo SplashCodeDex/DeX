@@ -42,6 +42,7 @@ import com.dexstudios.dex.core.designsystem.components.rememberDampedDragPhysics
 import com.dexstudios.dex.core.designsystem.components.spotlight.SpotlightConfig
 import com.dexstudios.dex.core.designsystem.components.spotlight.spotlight
 import com.dexstudios.dex.core.designsystem.theme.LiquidPebbleTokens
+import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.emptyBackdrop
 import com.kyant.backdrop.backdrops.rememberBackdrop
@@ -373,7 +374,7 @@ fun LiquidPebble(
                     if (config.surfaceTint.isSpecified && config.surfaceTintAlpha > 0f) {
                         drawRect(config.surfaceTint.copy(alpha = config.surfaceTintAlpha))
                     }
-                    drawRect(Color.White.copy(alpha = 1f - physics.opticalPressProgress))
+                    drawRect(PaletteMist.copy(alpha = 1f - physics.opticalPressProgress))
                 },
             )
             .spotlight(
