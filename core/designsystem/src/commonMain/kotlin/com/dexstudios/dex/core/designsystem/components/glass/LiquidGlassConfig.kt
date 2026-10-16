@@ -5,6 +5,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
@@ -25,14 +26,26 @@ object LiquidGlassTokens {
     val LensAmount = 35.dp
     val BlurRadius = 5.dp
     val RestRefraction = 0.8f
-    val GlareAngle = -52.82f
+
+    /** Light specular twin-lobe direction (screen degrees; 90° = downward axis). */
+    val GlareAngle = 90f
     val GlareFalloff = 2.5f
     val GlareFactor = 0.95f
     val GlareRestAlpha = 0.80f
 
-    val SheetGlareAngle = -52.82f
+    /**
+     * Dark/black kyant highlight on the horizontal axis — the side the light
+     * lobe at [GlareAngle] does not reach. Same twin-lobe shader, inverted color.
+     */
+    val DarkGlareAngle = 180f
+    val DarkGlareFalloff = 2.5f
+    val DarkGlareAlpha = 0.50f
+    val DarkGlareFactor = 0.80f
+
+    val SheetGlareAngle = 90f
     val SheetGlareFalloff = 3.5f
     val SheetGlareFactor = 0.3f
+    val SheetDarkGlareAngle = 180f
 
     val SurfaceTint = Color.Black
     val DarkTintAlpha = 0.23f
@@ -210,6 +223,10 @@ data class LiquidGlassConfig(
     val glareFactor: Float = LiquidGlassTokens.GlareFactor * 100f,
     val glareRestAlpha: Float = LiquidGlassTokens.GlareRestAlpha,
     val glareAngle: Float = LiquidGlassTokens.GlareAngle,
+    val darkGlareAngle: Float = LiquidGlassTokens.DarkGlareAngle,
+    val darkGlareFalloff: Float = LiquidGlassTokens.DarkGlareFalloff,
+    val darkGlareAlpha: Float = LiquidGlassTokens.DarkGlareAlpha,
+    val darkGlareFactor: Float = LiquidGlassTokens.DarkGlareFactor,
     val useAmbientHighlight: Boolean = false,
     val shadowRadius: Dp = 0.dp,
     val shadowColor: Color = Color.Black.copy(alpha = 0.2f),
@@ -261,6 +278,25 @@ data class LiquidGlassConfig(
         }
 
     /**
+     * Dark/black counterpart to [highlight] — a kyant-style twin-lobe rim on the
+     * horizontal axis ([darkGlareAngle]), where the light specular does not reach.
+     *
+     * [HighlightStyle.Default] is twin-lobe (`pow(abs(dot(grad, angle)), falloff)`),
+     * so this paints both horizontal sides. `Plus` blend is wrong for black (it adds
+     * nothing); `SrcOver` paints the dark rim as a real stroke.
+     */
+    val darkHighlight: Highlight
+        get() = Highlight(
+            style = HighlightStyle.Default(
+                color = Color.Black.copy(alpha = darkGlareAlpha),
+                blendMode = BlendMode.SrcOver,
+                angle = darkGlareAngle,
+                falloff = darkGlareFalloff,
+            ),
+            alpha = darkGlareFactor,
+        )
+
+    /**
      * Computes dynamic specular highlight reacting to physical touch compression [progress] (0f = rest, 1f = compressed).
      *
      * In authentic Apple glass optics, physical compression concentrates light along the incident rim:
@@ -276,6 +312,22 @@ data class LiquidGlassConfig(
         return Highlight(
             style = HighlightStyle.Default(
                 angle = glareAngle,
+                falloff = animatedFalloff,
+            ),
+            alpha = animatedAlpha,
+        )
+    }
+
+    /** Press-reactive dark rim: tightens and deepens slightly under compression. */
+    fun dynamicDarkHighlight(progress: Float): Highlight {
+        val peakAlpha = darkGlareFactor
+        val animatedAlpha = (peakAlpha * (0.85f + 0.15f * progress)).coerceIn(0f, 1f)
+        val animatedFalloff = darkGlareFalloff * (1f + 0.25f * progress.coerceIn(0f, 1.5f))
+        return Highlight(
+            style = HighlightStyle.Default(
+                color = Color.Black.copy(alpha = darkGlareAlpha),
+                blendMode = BlendMode.SrcOver,
+                angle = darkGlareAngle,
                 falloff = animatedFalloff,
             ),
             alpha = animatedAlpha,
@@ -592,6 +644,7 @@ object LiquidGlassPresets {
                 glareAngle = LiquidGlassTokens.SheetGlareAngle,
                 glareFalloff = LiquidGlassTokens.SheetGlareFalloff,
                 glareFactor = LiquidGlassTokens.SheetGlareFactor * 100f,
+                darkGlareAngle = LiquidGlassTokens.SheetDarkGlareAngle,
             ),
         )
 }

@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
+import com.dexstudios.dex.core.designsystem.components.glass.DefaultDarkGlareIntensity
 import com.dexstudios.dex.core.designsystem.components.glass.DefaultGlareIntensity
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassConfig
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
@@ -608,6 +609,15 @@ fun DeXButton(
                     // Always on where a surface exists: the rim is part of the material, so it is
                     // never gated on hover. It carries only the press flare, matching the beam.
                     intensity = if (style.glareEnabled) DefaultGlareIntensity * (1f + 0.60f * pressProgress) else 0f,
+                    // Glass paints the light 90° lobe via kyant Highlight; this supplies only
+                    // the dark 180° counterpart. Flat styles (glareEnabled=false, no glass) get
+                    // neither lobe.
+                    darkIntensity = if (glassActive || style.glareEnabled) {
+                        DefaultDarkGlareIntensity * (1f + 0.60f * pressProgress)
+                    } else {
+                        0f
+                    },
+                    drawDark = glassActive || style.glareEnabled,
                 )
                 .hoverable(interactionSource = interactionSource, enabled = enabled)
                 .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)

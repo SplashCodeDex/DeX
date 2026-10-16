@@ -25,26 +25,31 @@ import androidx.compose.ui.graphics.Color
 // this file does not map, add a seed in Color.kt and map it here.
 //
 // Note: there is deliberately no `dynamicColor` (Material You) support. DeX
-// enforces its own monochrome palette — letting the OS wallpaper tint the UI
+// enforces its own palette (neutral large areas + Apple accents from DeXColors.kt)
+// — letting the OS wallpaper tint the UI
 // would defeat the whole design system — and Material's dynamic schemes are
 // Android-only, so honouring the flag here was never possible anyway. The old
 // Android-side DeXTheme carried a `dynamicColor` argument that no caller ever
 // passed and that could not have worked from commonMain; it is gone.
 // ============================================================================
 
+// Containers are their hue at low alpha — the pattern `errorContainer` already used —
+// with the palette's accessible variant as ink, so container text keeps contrast
+// without inventing a second family of hexes. Background/surface/text stay neutral:
+// large areas are never chromatic.
 val DarkColorScheme = darkColorScheme(
     primary = DarkPrimary,
     onPrimary = DarkOnPrimary,
-    primaryContainer = DarkSurfaceVariant,
-    onPrimaryContainer = DarkText,
-    secondary = DarkPrimary,
-    onSecondary = DarkOnPrimary,
-    secondaryContainer = DarkSurfaceVariant,
-    onSecondaryContainer = DarkText,
-    tertiary = DarkPrimary,
-    onTertiary = DarkOnPrimary,
-    tertiaryContainer = DarkSurfaceVariant,
-    onTertiaryContainer = DarkText,
+    primaryContainer = DarkPrimary.copy(alpha = 0.18f),
+    onPrimaryContainer = AppleDarkPalette.blue.accessible,
+    secondary = DarkSecondary,
+    onSecondary = DarkOnSecondary,
+    secondaryContainer = DarkSecondary.copy(alpha = 0.18f),
+    onSecondaryContainer = AppleDarkPalette.indigo.accessible,
+    tertiary = DarkTertiary,
+    onTertiary = DarkOnTertiary,
+    tertiaryContainer = DarkTertiary.copy(alpha = 0.18f),
+    onTertiaryContainer = AppleDarkPalette.purple.accessible,
     background = DarkBackground,
     onBackground = DarkText,
     surface = DarkSurface,
@@ -56,7 +61,7 @@ val DarkColorScheme = darkColorScheme(
     outlineVariant = DarkSurfaceVariant,
     inverseSurface = Color.White,
     inverseOnSurface = DarkBackground,
-    inversePrimary = DarkOnPrimary,
+    inversePrimary = AppleLightPalette.blue.default,
     surfaceDim = DarkBackground,
     surfaceBright = DarkSurfaceVariant,
     surfaceContainerLowest = DarkBackground,
@@ -74,16 +79,16 @@ val DarkColorScheme = darkColorScheme(
 val LightColorScheme = lightColorScheme(
     primary = LightPrimary,
     onPrimary = LightOnPrimary,
-    primaryContainer = LightSurfaceVariant,
-    onPrimaryContainer = LightText,
-    secondary = LightPrimary,
-    onSecondary = LightOnPrimary,
-    secondaryContainer = LightSurfaceVariant,
-    onSecondaryContainer = LightText,
-    tertiary = LightPrimary,
-    onTertiary = LightOnPrimary,
-    tertiaryContainer = LightSurfaceVariant,
-    onTertiaryContainer = LightText,
+    primaryContainer = LightPrimary.copy(alpha = 0.14f),
+    onPrimaryContainer = AppleLightPalette.blue.accessible,
+    secondary = LightSecondary,
+    onSecondary = LightOnSecondary,
+    secondaryContainer = LightSecondary.copy(alpha = 0.14f),
+    onSecondaryContainer = AppleLightPalette.indigo.accessible,
+    tertiary = LightTertiary,
+    onTertiary = LightOnTertiary,
+    tertiaryContainer = LightTertiary.copy(alpha = 0.14f),
+    onTertiaryContainer = AppleLightPalette.purple.accessible,
     background = LightBackground,
     onBackground = LightText,
     surface = LightSurface,
@@ -95,7 +100,7 @@ val LightColorScheme = lightColorScheme(
     outlineVariant = LightSecondaryText.copy(alpha = 0.28f),
     inverseSurface = DarkSurface,
     inverseOnSurface = DarkText,
-    inversePrimary = DarkPrimary,
+    inversePrimary = AppleDarkPalette.blue.default,
     surfaceDim = LightBackground,
     surfaceBright = LightSurface,
     surfaceContainerLowest = LightSurface,

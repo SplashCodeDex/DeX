@@ -25,12 +25,17 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 // Glare tokens carried over from the retired `LiquidGlassTokens` (Android-derived,
-// matching liquid-glass-2026-08-17T18-35-42.json). These three are the only
-// survivors now that the kyant backdrop-sampling glass stack is gone —
-// shinyGlare never sampled backdrops, it only paints a directional rim.
+// matching liquid-glass-2026-08-17T18-35-42.json). shinyGlare never sampled
+// backdrops, it only paints directional rims.
+//
+// Dual-lobe lighting: a light specular rim at [DefaultGlareAngle] and a dark
+// (black) kyant-style highlight on the horizontal axis at [DefaultDarkGlareAngle],
+// where the light lobe does not reach.
 val DefaultGlareWidth = 1.dp
-const val DefaultGlareAngle = -52.82f
+const val DefaultGlareAngle = 90f
 const val DefaultGlareIntensity = 0.78f
+const val DefaultDarkGlareAngle = 180f
+const val DefaultDarkGlareIntensity = 0.42f
 
 /**
  * Applies a smooth vertical fading edge (alpha gradient mask) to scrollable containers,
@@ -109,16 +114,48 @@ fun Modifier.frostedSurface(shape: Shape, backgroundColor: Color, opacity: Float
  * Applies a "shiny glare" border effect that simulates a directional light source.
  * This is a high-performance visual illusion that does not require a backdrop.
  *
+ * Draws two independent twin-lobe rims:
+ * 1. A light specular shine along [angle] (default 90°).
+ * 2. A dark/black kyant-style highlight along [darkAngle] (default 180°, the
+ *    horizontal axis the light lobe does not cover).
+ *
  * @param shape The outline of the glare.
  * @param width Thickness of the shiny rim.
- * @param tint Optional color tint for the glare (defaults to white).
+ * @param tint Optional color tint for the light glare (defaults to white).
  * @param angle The direction of the light source in degrees.
+ * @param intensity Opacity of the light rim.
+ * @param darkTint Color of the dark highlight (defaults to black).
+ * @param darkAngle Direction of the dark highlight in degrees.
+ * @param darkIntensity Opacity of the dark rim.
+ * @param drawLight Set false when a kyant `Highlight` already paints the light lobe.
+ * @param drawDark Set false to restore the legacy single-lobe light-only rim.
  */
-fun Modifier.shinyGlare(shape: Shape, width: Dp = DefaultGlareWidth, tint: Color = Color.White, angle: Float = DefaultGlareAngle, intensity: Float = DefaultGlareIntensity): Modifier =
-    this then ShinyGlareElement(shape, width, tint, angle, intensity)
+fun Modifier.shinyGlare(
+    shape: Shape,
+    width: Dp = DefaultGlareWidth,
+    tint: Color = Color.White,
+    angle: Float = DefaultGlareAngle,
+    intensity: Float = DefaultGlareIntensity,
+    darkTint: Color = Color.Black,
+    darkAngle: Float = DefaultDarkGlareAngle,
+    darkIntensity: Float = DefaultDarkGlareIntensity,
+    drawLight: Boolean = true,
+    drawDark: Boolean = true,
+): Modifier = this then ShinyGlareElement(shape, width, tint, angle, intensity, darkTint, darkAngle, darkIntensity, drawLight, drawDark)
 
-private data class ShinyGlareElement(val shape: Shape, val width: Dp, val tint: Color, val angle: Float, val intensity: Float) : ModifierNodeElement<ShinyGlareNode>() {
-    override fun create(): ShinyGlareNode = ShinyGlareNode(shape, width, tint, angle, intensity)
+private data class ShinyGlareElement(
+    val shape: Shape,
+    val width: Dp,
+    val tint: Color,
+    val angle: Float,
+    val intensity: Float,
+    val darkTint: Color,
+    val darkAngle: Float,
+    val darkIntensity: Float,
+    val drawLight: Boolean,
+    val drawDark: Boolean,
+) : ModifierNodeElement<ShinyGlareNode>() {
+    override fun create(): ShinyGlareNode = ShinyGlareNode(shape, width, tint, angle, intensity, darkTint, darkAngle, darkIntensity, drawLight, drawDark)
 
     override fun update(node: ShinyGlareNode) {
         node.shape = shape
@@ -126,6 +163,11 @@ private data class ShinyGlareElement(val shape: Shape, val width: Dp, val tint: 
         node.tint = tint
         node.angle = angle
         node.intensity = intensity
+        node.darkTint = darkTint
+        node.darkAngle = darkAngle
+        node.darkIntensity = darkIntensity
+        node.drawLight = drawLight
+        node.drawDark = drawDark
     }
 
     override fun InspectorInfo.inspectableProperties() {
@@ -135,17 +177,41 @@ private data class ShinyGlareElement(val shape: Shape, val width: Dp, val tint: 
         properties["tint"] = tint
         properties["angle"] = angle
         properties["intensity"] = intensity
+        properties["darkTint"] = darkTint
+        properties["darkAngle"] = darkAngle
+        properties["darkIntensity"] = darkIntensity
+        properties["drawLight"] = drawLight
+        properties["drawDark"] = drawDark
     }
 }
 
-private class ShinyGlareNode(var shape: Shape, var width: Dp, var tint: Color, var angle: Float, var intensity: Float) :
-    Modifier.Node(),
+private class ShinyGlareNode(
+    var shape: Shape,
+    var width: Dp,
+    var tint: Color,
+    var angle: Float,
+    var intensity: Float,
+    var darkTint: Color,
+    var darkAngle: Float,
+    var darkIntensity: Float,
+    var drawLight: Boolean,
+    var drawDark: Boolean,
+) : Modifier.Node(),
     DrawModifierNode {
 
     override fun ContentDrawScope.draw() {
         drawContent()
 
-        val angleRad = angle * (PI / 180f).toFloat()
+        if (drawLight && intensity > 0f) {
+            drawDirectionalRim(angle, tint, intensity)
+        }
+        if (drawDark && darkIntensity > 0f) {
+            drawDirectionalRim(darkAngle, darkTint, darkIntensity)
+        }
+    }
+
+    private fun ContentDrawScope.drawDirectionalRim(rimAngle: Float, rimTint: Color, rimIntensity: Float) {
+        val angleRad = rimAngle * (PI / 180f).toFloat()
         val dx = cos(angleRad)
         val dy = sin(angleRad)
 
@@ -158,10 +224,10 @@ private class ShinyGlareNode(var shape: Shape, var width: Dp, var tint: Color, v
         val end = center + Offset(dx * radius, dy * radius)
 
         val brush = Brush.linearGradient(
-            0.0f to tint.copy(alpha = intensity), // Secondary bounced highlight (bottom-left)
-            0.2f to tint.copy(alpha = 0f), // Fade to transparent
-            0.7f to tint.copy(alpha = 0f), // Keep transparent across the middle
-            1.0f to tint.copy(alpha = intensity), // Tight primary highlight (top-right)
+            0.0f to rimTint.copy(alpha = rimIntensity), // Twin-lobe opposite side
+            0.2f to rimTint.copy(alpha = 0f), // Fade to transparent
+            0.7f to rimTint.copy(alpha = 0f), // Keep transparent across the middle
+            1.0f to rimTint.copy(alpha = rimIntensity), // Tight primary lobe
             start = start,
             end = end,
         )
