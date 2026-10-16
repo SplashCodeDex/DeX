@@ -24,38 +24,38 @@
   --font-brand: 'Caveat Variable', 'Space Grotesk Variable', cursive;
   --font-logo: 'Creepy Notes', 'Caveat Variable', cursive;
 
-    --color-primary-50: #F5F5F7;
-    --color-primary-100: #F5F5F7;
-    --color-primary-200: #6E6E73;
-    --color-primary-300: #6E6E73;
-    --color-primary-400: #434344;
-    --color-primary-500: #0071E3;
-    --color-primary-600: #0071E3;
-    --color-primary-700: #1D1D1F;
-    --color-primary-800: #1D1D1F;
-    --color-primary-900: #000000;
-    --color-primary-950: #000000;
+  --color-primary-50: oklch(95% 0.025 261.4);
+  --color-primary-100: oklch(86% 0.05 261.4);
+  --color-primary-200: oklch(76% 0.08 261.4);
+  --color-primary-300: oklch(64% 0.105 261.4);
+  --color-primary-400: oklch(52% 0.1 261.4);
+  --color-primary-500: oklch(42% 0.085 261.4);
+  --color-primary-600: oklch(33.2% 0.073 261.4);
+  --color-primary-700: oklch(27% 0.062 261.4);
+  --color-primary-800: oklch(22% 0.05 261.4);
+  --color-primary-900: oklch(17% 0.04 261.4);
+  --color-primary-950: oklch(11% 0.03 261.4);
 
-    --color-accent-50: #F5F5F7;
-    --color-accent-100: #F5F5F7;
-    --color-accent-200: #6E6E73;
-    --color-accent-300: #6E6E73;
-    --color-accent-400: #434344;
-    --color-accent-500: #0071E3;
-    --color-accent-600: #0071E3;
-    --color-accent-700: #1D1D1F;
-    --color-accent-800: #1D1D1F;
-    --color-accent-900: #000000;
-    --color-accent-950: #000000;
+  --color-accent-50: oklch(96% 0.03 285);
+  --color-accent-100: oklch(92% 0.06 285);
+  --color-accent-200: oklch(84% 0.12 285);
+  --color-accent-300: oklch(74% 0.18 285);
+  --color-accent-400: oklch(64% 0.22 285);
+  --color-accent-500: oklch(56% 0.23 285);
+  --color-accent-600: oklch(48% 0.21 285);
+  --color-accent-700: oklch(40% 0.18 285);
+  --color-accent-800: oklch(32% 0.14 285);
+  --color-accent-900: oklch(24% 0.1 285);
+  --color-accent-950: oklch(14% 0.06 285);
 
-    --color-success: #0071E3;
-    --color-success-foreground: #F5F5F7;
-    --color-warning: #6E6E73;
-    --color-warning-foreground: #000000;
-    --color-error: #000000;
-    --color-error-foreground: #F5F5F7;
-    --color-info: #0071E3;
-    --color-info-foreground: #F5F5F7;
+  --color-success: oklch(72% 0.19 145);
+  --color-success-foreground: oklch(98% 0.02 145);
+  --color-warning: oklch(80% 0.16 85);
+  --color-warning-foreground: oklch(25% 0.04 85);
+  --color-error: oklch(63% 0.24 27);
+  --color-error-foreground: oklch(98% 0.01 27);
+  --color-info: oklch(70% 0.14 240);
+  --color-info-foreground: oklch(98% 0.01 240);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -86,58 +86,58 @@
   --radius-2xl: 1.5rem;
   --radius-full: 9999px;
 
-    --shadow-xs: #000000;
-    --shadow-sm: #000000;
-    --shadow-md: #000000;
-    --shadow-lg: #000000;
-    --shadow-xl: #000000;
-    --shadow-2xl: #000000;
-    --shadow-inner: #000000;
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.03);
+  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.05);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.08);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.08);
+  --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.08);
+  --shadow-2xl: 0 25px 50px -12px rgb(0 0 0 / 0.1);
+  --shadow-inner: inset 0 2px 4px 0 rgb(0 0 0 / 0.05);
 }
 
 :root {
   /* Light mode sits on a cool paper tint (hue follows primary) instead of dead
      white, so translucent glass surfaces and ambient washes stay perceptible. */
-    --background: #F5F5F7;
-    --foreground: #000000;
-    --card: #F5F5F7;
-    --card-foreground: #000000;
-    --popover: #F5F5F7;
-    --popover-foreground: #000000;
+  --background: oklch(98.4% 0.007 261);
+  --foreground: oklch(15% 0.01 280);
+  --card: oklch(100% 0 0);
+  --card-foreground: oklch(15% 0.01 280);
+  --popover: oklch(100% 0 0);
+  --popover-foreground: oklch(15% 0.01 280);
   --primary: var(--color-primary-600);
-    --primary-foreground: #F5F5F7;
-    --secondary: #F5F5F7;
-    --secondary-foreground: #000000;
-    --muted: #F5F5F7;
-    --muted-foreground: #1D1D1F;
+  --primary-foreground: oklch(100% 0 0);
+  --secondary: oklch(96.6% 0.009 261);
+  --secondary-foreground: oklch(15% 0.01 280);
+  --muted: oklch(96% 0.01 261);
+  --muted-foreground: oklch(42% 0.025 261);
   --accent: var(--color-accent-600);
-    --accent-foreground: #F5F5F7;
+  --accent-foreground: oklch(100% 0 0);
   --destructive: var(--color-error);
   --destructive-foreground: var(--color-error-foreground);
-    --border: #F5F5F7;
-    --input: #F5F5F7;
+  --border: oklch(90.5% 0.012 261);
+  --input: oklch(90.5% 0.012 261);
   --ring: var(--color-primary-600);
 }
 
 .dark {
-    --background: #000000;
-    --foreground: #F5F5F7;
-    --card: #000000;
-    --card-foreground: #F5F5F7;
-    --popover: #000000;
-    --popover-foreground: #F5F5F7;
+  --background: oklch(11% 0.01 280);
+  --foreground: oklch(96% 0.01 280);
+  --card: oklch(14% 0.01 280);
+  --card-foreground: oklch(96% 0.01 280);
+  --popover: oklch(12% 0.01 280);
+  --popover-foreground: oklch(96% 0.01 280);
   --primary: var(--color-primary-500);
-    --primary-foreground: #F5F5F7;
-    --secondary: #000000;
-    --secondary-foreground: #F5F5F7;
-    --muted: #000000;
-    --muted-foreground: #6E6E73;
+  --primary-foreground: oklch(100% 0 0);
+  --secondary: oklch(18% 0.01 280);
+  --secondary-foreground: oklch(96% 0.01 280);
+  --muted: oklch(18% 0.01 280);
+  --muted-foreground: oklch(65% 0.02 280);
   --accent: var(--color-accent-500);
-    --accent-foreground: #F5F5F7;
+  --accent-foreground: oklch(100% 0 0);
   --destructive: var(--color-error);
   --destructive-foreground: var(--color-error-foreground);
-    --border: #000000;
-    --input: #000000;
+  --border: oklch(24% 0.01 280);
+  --input: oklch(24% 0.01 280);
   --ring: var(--color-primary-500);
 }
 
@@ -174,14 +174,14 @@
      the original white/5-on-black treatment. Radius, padding, and shadow stay
      per-call-site utilities. */
   .glass-card {
-    border: 1px solid rgb(29 29 31 / 0.08);
-    background: rgb(245 245 247 / 0.62);
+    border: 1px solid oklch(20% 0.02 261 / 0.08);
+    background: oklch(100% 0 0 / 0.62);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
   }
 
   .dark .glass-card {
-    border-color: rgb(245 245 247 / 0.05);
+    border-color: rgb(255 255 255 / 0.05);
     background: rgb(0 0 0 / 0.2);
   }
 
@@ -192,29 +192,29 @@
   }
 
   .glass-card-hover:hover {
-    background: rgb(245 245 247 / 0.85);
-    border-color: rgb(29 29 31 / 0.14);
+    background: oklch(100% 0 0 / 0.85);
+    border-color: oklch(20% 0.02 261 / 0.14);
   }
 
   .dark .glass-card-hover:hover {
     background: rgb(0 0 0 / 0.4);
-    border-color: rgb(245 245 247 / 0.09);
+    border-color: rgb(255 255 255 / 0.09);
   }
 
   /* Fixed ambient wash behind the whole landing page so sections never float
      on a bare field. Theme-aware: airy tints in light, deep glows in dark. */
   .ambient-bg {
     background:
-      radial-gradient(55rem 36rem at 50% -12rem, rgb(245 245 247 / 0.55), transparent 65%),
-      radial-gradient(42rem 30rem at 88% 12%, rgb(110 110 115 / 0.4), transparent 60%),
-      radial-gradient(48rem 34rem at 4% 78%, rgb(245 245 247 / 0.45), transparent 60%);
+      radial-gradient(55rem 36rem at 50% -12rem, oklch(88% 0.045 261 / 0.55), transparent 65%),
+      radial-gradient(42rem 30rem at 88% 12%, oklch(90% 0.05 300 / 0.4), transparent 60%),
+      radial-gradient(48rem 34rem at 4% 78%, oklch(91% 0.04 200 / 0.45), transparent 60%);
   }
 
   .dark .ambient-bg {
     background:
-      radial-gradient(55rem 36rem at 50% -12rem, rgb(0 113 227 / 0.28), transparent 65%),
-      radial-gradient(42rem 30rem at 88% 12%, rgb(67 67 68 / 0.14), transparent 60%),
-      radial-gradient(48rem 34rem at 4% 78%, rgb(110 110 115 / 0.14), transparent 60%);
+      radial-gradient(55rem 36rem at 50% -12rem, oklch(38% 0.09 261 / 0.28), transparent 65%),
+      radial-gradient(42rem 30rem at 88% 12%, oklch(34% 0.1 300 / 0.14), transparent 60%),
+      radial-gradient(48rem 34rem at 4% 78%, oklch(32% 0.07 200 / 0.14), transparent 60%);
   }
 }
 

@@ -21,7 +21,6 @@ import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.IntSize
-import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.pow
@@ -49,7 +48,7 @@ object SpotlightPhysics {
     const val DefaultFalloff = 1.9f
 
     /** Beam colour. White adds neutral light, so surfaces keep their own hue underneath. */
-    val DefaultTint = PaletteMist
+    val DefaultTint = Color(0xFFFFFFFF)
 
     /**
      * Pointer-tracking spring. Stiff and mildly under-damped, so the beam trails the cursor by

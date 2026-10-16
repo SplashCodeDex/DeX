@@ -30,8 +30,6 @@ import com.dexstudios.dex.core.designsystem.generated.resources.Res
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_rotate
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_smartphone
 import com.dexstudios.dex.core.designsystem.theme.DeXTheme
-import com.dexstudios.dex.core.designsystem.theme.PaletteInk
-import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 import com.dexstudios.dex.core.protocol.MessageTypes
 import com.dexstudios.dex.core.protocol.ProtocolEnvelope
 import kotlinx.coroutines.CoroutineScope
@@ -67,12 +65,12 @@ fun MirrorWindow(onClose: () -> Unit, peerName: String = "Connected Phone", mirr
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(PaletteInk),
+                        .background(Color.Black),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = com.dexstudios.dex.core.network.PausedFeatures.pauseNotice(com.dexstudios.dex.core.network.PausedFeatures.SCREEN_MIRROR),
-                        color = PaletteMist,
+                        color = Color.White,
                         fontSize = 14.sp,
                     )
                 }
@@ -137,7 +135,7 @@ fun MirrorWindow(onClose: () -> Unit, peerName: String = "Connected Phone", mirr
                     .fillMaxSize()
                     // Video letterbox stays pure black in both themes (cinema standard);
                     // the old purple-tinted hex was a dark-theme-only artifact.
-                    .background(PaletteInk),
+                    .background(Color.Black),
             ) {
                 // Local capture: delegated property cannot be smart-cast to non-null.
                 val currentFrame = latestFrame
@@ -208,7 +206,7 @@ fun MirrorWindow(onClose: () -> Unit, peerName: String = "Connected Phone", mirr
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
-                            .background(PaletteInk.copy(alpha = 0.65f))
+                            .background(Color.Black.copy(alpha = 0.65f))
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -223,7 +221,7 @@ fun MirrorWindow(onClose: () -> Unit, peerName: String = "Connected Phone", mirr
                                 text = "LIVE",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = PaletteMist,
+                                color = Color.White,
                             )
                         }
                     }
@@ -242,12 +240,12 @@ fun MirrorWindow(onClose: () -> Unit, peerName: String = "Connected Phone", mirr
                                 minWidth = 36.dp,
                                 minHeight = 36.dp,
                             ),
-                            containerColor = PaletteInk.copy(alpha = 0.65f),
+                            containerColor = Color.Black.copy(alpha = 0.65f),
                         ) {
                             Icon(
                                 painter = painterResource(Res.drawable.ic_fluent_rotate),
                                 contentDescription = "Rotate",
-                                tint = PaletteMist,
+                                tint = Color.White,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -255,9 +253,9 @@ fun MirrorWindow(onClose: () -> Unit, peerName: String = "Connected Phone", mirr
                         DeXCloseButton(
                             size = DeXCloseButtonSize.Large,
                             colors = DeXCloseButtonDefaults.glassColors(
-                                containerColor = PaletteInk.copy(alpha = 0.65f),
-                                contentColor = PaletteMist,
-                                hoverContainerColor = PaletteInk.copy(alpha = 0.85f),
+                                containerColor = Color.Black.copy(alpha = 0.65f),
+                                contentColor = Color.White,
+                                hoverContainerColor = Color.Black.copy(alpha = 0.85f),
                             ),
                             contentDescription = "Disconnect",
                             onClick = onClose,

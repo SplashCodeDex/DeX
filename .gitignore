@@ -66,6 +66,3 @@ oauth.local.json
 *.deps.json
 *.runtimeconfig.json
 server/build/
-# DeXShareTarget (.NET) build outputs
-DeXShareTarget/bin/
-DeXShareTarget/obj/

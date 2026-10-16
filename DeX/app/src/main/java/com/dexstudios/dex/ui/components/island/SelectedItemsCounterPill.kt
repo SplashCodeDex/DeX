@@ -62,8 +62,6 @@ import com.dexstudios.dex.ui.components.MediaThumbnailDisc
 import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.dexstudios.dex.ui.util.Formatters
 import com.kyant.backdrop.Backdrop
-import com.dexstudios.dex.core.designsystem.theme.PaletteInk
-import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 
 /**
  * Living dynamic pill button that directly inherits all expandable and non-expandable properties
@@ -268,7 +266,7 @@ fun SelectedItemsCounterPill(
                         size = 38.dp,
                         contentTint = contentTint,
                         borderWidth = 1.dp,
-                        borderColor = PaletteMist.copy(alpha = 0.40f),
+                        borderColor = Color.White.copy(alpha = 0.40f),
                     )
                 } else {
                     Icon(
@@ -292,13 +290,13 @@ fun SelectedItemsCounterPill(
                         .widthIn(min = 20.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary)
-                        .border(1.dp, PaletteMist.copy(alpha = 0.70f), CircleShape)
+                        .border(1.dp, Color.White.copy(alpha = 0.70f), CircleShape)
                         .padding(horizontal = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     RollingOdometerText(
                         count = displayCount,
-                        color = PaletteMist,
+                        color = Color.White,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
@@ -344,7 +342,7 @@ fun SelectedItemsCounterPill(
                                 uri = uri,
                                 size = 30.dp,
                                 borderWidth = 1.dp,
-                                borderColor = PaletteMist.copy(alpha = 0.50f),
+                                borderColor = Color.White.copy(alpha = 0.50f),
                             )
                         }
                     }
@@ -356,14 +354,14 @@ fun SelectedItemsCounterPill(
                                 .height(20.dp)
                                 .widthIn(min = 20.dp)
                                 .clip(CircleShape)
-                                .background(PaletteInk.copy(alpha = 0.65f))
-                                .border(1.dp, PaletteMist.copy(alpha = 0.60f), CircleShape)
+                                .background(Color.Black.copy(alpha = 0.65f))
+                                .border(1.dp, Color.White.copy(alpha = 0.60f), CircleShape)
                                 .padding(horizontal = 4.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = "+${displayCount - 3}",
-                                color = PaletteMist,
+                                color = Color.White,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,

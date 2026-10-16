@@ -59,8 +59,6 @@ import com.dexstudios.dex.core.designsystem.components.glass.frostedSurface
 import com.dexstudios.dex.core.designsystem.components.glass.verticalFadingEdge
 import com.dexstudios.dex.core.designsystem.generated.resources.Res
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_smartphone
-import com.dexstudios.dex.core.designsystem.theme.PaletteInk
-import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 import com.dexstudios.dex.core.domain.pairing.PairingEngine
 import com.dexstudios.dex.platform.DockCardMetrics
 import com.dexstudios.dex.window.components.DeviceStatusPanel
@@ -244,7 +242,7 @@ fun DockCardContent(controller: DockedWindowStateController, modifier: Modifier 
                 }
                 .background(
                     color = if (MaterialTheme.colorScheme.background.luminance() > 0.5f) {
-                        lerp(MaterialTheme.colorScheme.background, PaletteInk, 0.06f)
+                        lerp(MaterialTheme.colorScheme.background, Color.Black, 0.06f)
                     } else {
                         MaterialTheme.colorScheme.background
                     },
@@ -351,9 +349,9 @@ fun DockCardContent(controller: DockedWindowStateController, modifier: Modifier 
                                                         .clip(RoundedCornerShape(24.dp))
                                                         .background(
                                                             if (MaterialTheme.colorScheme.background.luminance() > 0.5f) {
-                                                                PaletteMist.copy(alpha = 0.45f)
+                                                                Color.White.copy(alpha = 0.45f)
                                                             } else {
-                                                                PaletteInk.copy(alpha = 0.45f)
+                                                                Color.Black.copy(alpha = 0.45f)
                                                             },
                                                         )
                                                         .verticalFadingEdge(topFadeHeight = 24.dp, bottomFadeHeight = 24.dp),

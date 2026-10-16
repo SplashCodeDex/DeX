@@ -12,8 +12,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import com.dexstudios.dex.core.designsystem.theme.PaletteInk
-import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.InnerShadow
@@ -49,7 +47,7 @@ object LiquidGlassTokens {
     val SheetGlareFactor = 0.3f
     val SheetDarkGlareAngle = 180f
 
-    val SurfaceTint = PaletteInk
+    val SurfaceTint = Color.Black
     val DarkTintAlpha = 0.23f
 
     /**
@@ -68,13 +66,13 @@ object LiquidGlassTokens {
 
     val InnerShadowRadius = 6.dp
     val InnerShadowOffset = DpOffset(x = 2.dp, y = 23.dp)
-    val InnerShadowColor = PaletteInk
+    val InnerShadowColor = Color.Black
     val InnerShadowAlpha = 0f
 
     // Centralized Deep Drop Shadow tokens (Search Island & Floating NavBar)
     val ExpandedSearchShadowRadius = 33.dp
     val ExpandedSearchShadowOffset = DpOffset(0.dp, 36.dp)
-    val ExpandedSearchShadowColor = PaletteInk.copy(alpha = 0.25f)
+    val ExpandedSearchShadowColor = Color.Black.copy(alpha = 0.25f)
 }
 
 /**
@@ -96,11 +94,11 @@ object LiquidGlassTokens {
  */
 data class LiquidGlassShadowProperties(
     val radius: Dp = 0.dp,
-    val color: Color = PaletteInk,
+    val color: Color = Color.Black,
     val alpha: Float = 0.20f,
     val offset: DpOffset = DpOffset.Zero,
     val innerRadius: Dp = 0.dp,
-    val innerColor: Color = PaletteInk,
+    val innerColor: Color = Color.Black,
     val innerAlpha: Float = 0f,
     val innerOffset: DpOffset = DpOffset.Zero,
 ) {
@@ -111,12 +109,12 @@ data class LiquidGlassShadowProperties(
 
     constructor(
         radius: Dp = 0.dp,
-        color: Color = PaletteInk,
+        color: Color = Color.Black,
         alpha: Float = 0.20f,
         offsetX: Dp = 0.dp,
         offsetY: Dp = 0.dp,
         innerRadius: Dp = 0.dp,
-        innerColor: Color = PaletteInk,
+        innerColor: Color = Color.Black,
         innerAlpha: Float = 0f,
         innerOffsetX: Dp = 0.dp,
         innerOffsetY: Dp = 0.dp,
@@ -160,11 +158,11 @@ data class LiquidGlassShadowProperties(
         /** Unexpanded (resting/collapsed) shadow variant. CodeDeX tuned elevation with volumetric glass bezel. */
         val Unexpanded = LiquidGlassShadowProperties(
             radius = 23.dp,
-            color = PaletteInk,
+            color = Color.Black,
             alpha = 0.28f,
             offset = DpOffset(0.dp, 18.dp),
             innerRadius = 10.dp,
-            innerColor = PaletteInk,
+            innerColor = Color.Black,
             innerAlpha = 0.22f,
             innerOffset = DpOffset(0.dp, 2.dp),
         )
@@ -172,11 +170,11 @@ data class LiquidGlassShadowProperties(
         /** Expanded shadow variant. CodeDeX tuned deep atmospheric floating sheet shadow. */
         val Expanded = LiquidGlassShadowProperties(
             radius = 28.dp,
-            color = PaletteInk,
+            color = Color.Black,
             alpha = 0.20f,
             offset = DpOffset(0.dp, 24.dp),
             innerRadius = 12.dp,
-            innerColor = PaletteInk,
+            innerColor = Color.Black,
             innerAlpha = 0.11f,
             innerOffset = DpOffset(0.dp, 7.dp),
         )
@@ -184,7 +182,7 @@ data class LiquidGlassShadowProperties(
         /** Search Island expanded shadow variant. Matches signature search island deep elevation. */
         val ExpandedSearch = LiquidGlassShadowProperties(
             radius = LiquidGlassTokens.ExpandedSearchShadowRadius,
-            color = PaletteInk,
+            color = Color.Black,
             alpha = 0.25f,
             offset = LiquidGlassTokens.ExpandedSearchShadowOffset,
             innerRadius = LiquidGlassTokens.InnerShadowRadius,
@@ -231,7 +229,7 @@ data class LiquidGlassConfig(
     val darkGlareFactor: Float = LiquidGlassTokens.DarkGlareFactor,
     val useAmbientHighlight: Boolean = false,
     val shadowRadius: Dp = 0.dp,
-    val shadowColor: Color = PaletteInk.copy(alpha = 0.2f),
+    val shadowColor: Color = Color.Black.copy(alpha = 0.2f),
     val shadowOffset: DpOffset = DpOffset.Zero,
     val innerShadowRadius: Dp = LiquidGlassTokens.InnerShadowRadius,
     val innerShadowOffset: DpOffset = LiquidGlassTokens.InnerShadowOffset,
@@ -290,7 +288,7 @@ data class LiquidGlassConfig(
     val darkHighlight: Highlight
         get() = Highlight(
             style = HighlightStyle.Default(
-                color = PaletteInk.copy(alpha = darkGlareAlpha),
+                color = Color.Black.copy(alpha = darkGlareAlpha),
                 blendMode = BlendMode.SrcOver,
                 angle = darkGlareAngle,
                 falloff = darkGlareFalloff,
@@ -327,7 +325,7 @@ data class LiquidGlassConfig(
         val animatedFalloff = darkGlareFalloff * (1f + 0.25f * progress.coerceIn(0f, 1.5f))
         return Highlight(
             style = HighlightStyle.Default(
-                color = PaletteInk.copy(alpha = darkGlareAlpha),
+                color = Color.Black.copy(alpha = darkGlareAlpha),
                 blendMode = BlendMode.SrcOver,
                 angle = darkGlareAngle,
                 falloff = animatedFalloff,
@@ -444,14 +442,14 @@ object LiquidGlassPresets {
                 // structured resolver guards on `&&` and is correct.
                 shadowProperties = LiquidGlassShadowProperties(
                     radius = 4.dp,
-                    color = PaletteInk,
+                    color = Color.Black,
                     alpha = 0.05f,
                     // The library's `Shadow` default offsets by `radius / 6` so a shadow
                     // reads as ambient occlusion rather than a hard drop. Stated as the
                     // ratio rather than the resolved value so the two cannot drift.
                     offset = DpOffset(0.dp, 4.dp / 6),
                     innerRadius = 4.dp,
-                    innerColor = PaletteInk,
+                    innerColor = Color.Black,
                     innerAlpha = 1f,
                     innerOffset = DpOffset(0.dp, 4.dp),
                 ),
@@ -591,7 +589,7 @@ object LiquidGlassPresets {
                 blurRadius = 16.dp,
                 restRefraction = 1.0f,
                 shadowRadius = 16.dp,
-                shadowColor = PaletteInk.copy(alpha = 0.3f),
+                shadowColor = Color.Black.copy(alpha = 0.3f),
             ),
         )
 
@@ -608,11 +606,11 @@ object LiquidGlassPresets {
                 vibrancyEnabled = false,
                 chromaticAberration = false,
                 depthEffect = false,
-                surfaceTint = PaletteMist,
+                surfaceTint = Color.White,
                 surfaceTintAlpha = 0.12f,
                 useAmbientHighlight = true,
                 shadowRadius = 12.dp,
-                shadowColor = PaletteInk.copy(alpha = 0.15f),
+                shadowColor = Color.Black.copy(alpha = 0.15f),
             ),
         )
 
@@ -629,11 +627,11 @@ object LiquidGlassPresets {
                 vibrancyEnabled = false,
                 chromaticAberration = false,
                 depthEffect = false,
-                surfaceTint = PaletteMist,
+                surfaceTint = Color.White,
                 surfaceTintAlpha = 0.15f,
                 useAmbientHighlight = true,
                 shadowRadius = 8.dp,
-                shadowColor = PaletteInk.copy(alpha = 0.2f),
+                shadowColor = Color.Black.copy(alpha = 0.2f),
             ),
         )
 

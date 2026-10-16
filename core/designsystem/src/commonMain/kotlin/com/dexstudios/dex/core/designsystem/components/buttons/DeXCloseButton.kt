@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.core.designsystem.components.spotlight.spotlight
 import com.dexstudios.dex.core.designsystem.icons.DeXIcons
-import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 import org.jetbrains.compose.resources.painterResource
 
 /**
@@ -102,7 +101,7 @@ object DeXCloseButtonDefaults {
      * High-contrast glass colors for dark overlays, media previews, and modal sheets.
      */
     @Composable
-    fun glassColors(containerColor: Color = PaletteMist.copy(alpha = 0.14f), contentColor: Color = PaletteMist, hoverContainerColor: Color = PaletteMist.copy(alpha = 0.22f)): DeXCloseButtonColors =
+    fun glassColors(containerColor: Color = Color.White.copy(alpha = 0.14f), contentColor: Color = Color.White, hoverContainerColor: Color = Color.White.copy(alpha = 0.22f)): DeXCloseButtonColors =
         DeXCloseButtonColors(
             containerColor = containerColor,
             contentColor = contentColor,

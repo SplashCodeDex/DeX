@@ -17,7 +17,6 @@ import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_invent
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_photo
 import com.dexstudios.dex.core.designsystem.theme.AddFolderColor
 import com.dexstudios.dex.core.designsystem.theme.FileCategory
-import com.dexstudios.dex.core.designsystem.theme.PaletteGray
 import com.dexstudios.dex.core.designsystem.theme.fileCategoryColor
 import com.dexstudios.dex.core.designsystem.theme.fileTypeColor
 import org.jetbrains.compose.resources.DrawableResource
@@ -76,7 +75,7 @@ internal fun File.isVideo(): Boolean {
 private object FallbackIconPainter : Painter() {
     override val intrinsicSize = Size(24f, 24f)
     override fun DrawScope.onDraw() {
-        drawCircle(color = PaletteGray.copy(alpha = 0.35f), radius = size.minDimension / 2f)
+        drawCircle(color = Color.Gray.copy(alpha = 0.35f), radius = size.minDimension / 2f)
     }
 }
 
