@@ -17,9 +17,6 @@ import com.dexstudios.dex.core.designsystem.theme.DeXTheme
 import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.dexstudios.dex.core.designsystem.theme.PaletteBlack
-import com.dexstudios.dex.core.designsystem.theme.PaletteAccent
-import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 
 @Composable
 fun LiquidGlassRefractionExperiment(
@@ -38,14 +35,14 @@ fun LiquidGlassRefractionExperiment(
         modifier = Modifier
             .fillMaxWidth()
             .height(250.dp)
-            .background(PaletteBlack),
+            .background(Color(0xFF080808)),
         contentAlignment = Alignment.Center,
     ) {
         // Background Scene
         Box(
             modifier = Modifier
                 .size(400.dp, 40.dp)
-                .background(PaletteBlack.copy(alpha = 0.1f)),
+                .background(Color.Red.copy(alpha = 0.1f)),
         )
 
         Box(
@@ -127,12 +124,12 @@ fun NavBarIconExperiment(isSelected: Boolean) {
         Icon(
             imageVector = MaterialSymbols.AccountCircle,
             contentDescription = null,
-            tint = if (isSelected) PaletteAccent else PaletteMist.copy(alpha = 0.6f),
+            tint = if (isSelected) Color(0xFF00BFFF) else Color.White.copy(alpha = 0.6f),
             modifier = Modifier.size(24.dp),
         )
         Text(
             text = "Profile",
-            color = if (isSelected) PaletteAccent else PaletteMist.copy(alpha = 0.6f),
+            color = if (isSelected) Color(0xFF00BFFF) else Color.White.copy(alpha = 0.6f),
             fontSize = 12.sp,
         )
     }
@@ -143,7 +140,7 @@ fun NavBarIconExperiment(isSelected: Boolean) {
 fun Preview_IconsOnTop() {
     DeXTheme {
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text("Icons On Top (Sharp Icons, Bent Background)", color = PaletteMist)
+            Text("Icons On Top (Sharp Icons, Bent Background)", color = Color.White)
             LiquidGlassRefractionExperiment(
                 lensAmount = 80f,
                 restRefraction = 1.2f,
@@ -158,7 +155,7 @@ fun Preview_IconsOnTop() {
 fun Preview_ReferenceMatch() {
     DeXTheme {
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text("Reference Match (Extreme Warp + Dark Tint)", color = PaletteMist)
+            Text("Reference Match (Extreme Warp + Dark Tint)", color = Color.White)
             LiquidGlassRefractionExperiment(
                 lensHeight = 40f,
                 lensAmount = 140f,

@@ -55,7 +55,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 import com.dexstudios.dex.mirror.toImageBitmap
 import com.dexstudios.dex.window.kinematics.DockCardAnimations
 import kotlinx.coroutines.Dispatchers
@@ -121,7 +120,7 @@ internal fun FileGridItemCard(
             .clip(RoundedCornerShape(10.dp))
             .background(
                 when {
-                    isSelected -> if (MaterialTheme.colorScheme.surface == PaletteMist) PaletteMist else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f)
+                    isSelected -> if (MaterialTheme.colorScheme.surface == Color.White) Color.White else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f)
                     isHovered -> MaterialTheme.colorScheme.surfaceVariant
                     else -> Color.Transparent
                 },

@@ -88,8 +88,6 @@ import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import timber.log.Timber
-import com.dexstudios.dex.core.designsystem.theme.PaletteInk
-import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 
 data class RecentMediaItem(val uri: Uri, val name: String, val size: Long = 0L, val dateAdded: Long = 0L, val isVideo: Boolean = false)
 
@@ -623,7 +621,7 @@ private fun FileDocumentCard(item: RecentFileItem, isSelected: Boolean, onToggle
             .clip(cardShape)
             .border(
                 width = if (isSelected) 1.5.dp else 0.5.dp,
-                color = if (isSelected) MaterialTheme.colorScheme.primary else PaletteMist.copy(alpha = 0.12f),
+                color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.12f),
                 shape = cardShape,
             )
             .background(bgColor)
@@ -735,7 +733,7 @@ private fun AudioTrackCard(item: RecentAudioItem, isSelected: Boolean, isPlaying
             .clip(cardShape)
             .border(
                 width = if (isSelected) 1.5.dp else 0.5.dp,
-                color = if (isSelected) MaterialTheme.colorScheme.primary else PaletteMist.copy(alpha = 0.12f),
+                color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.12f),
                 shape = cardShape,
             )
             .background(bgColor)
@@ -868,7 +866,7 @@ private fun MediaThumbnailCard(item: RecentMediaItem, isSelected: Boolean, onTog
             .clip(itemShape)
             .border(
                 width = if (isSelected) 2.5.dp else 0.5.dp,
-                color = if (isSelected) MaterialTheme.colorScheme.primary else PaletteMist.copy(alpha = 0.15f),
+                color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.15f),
                 shape = itemShape,
             )
             .clickable(onClick = onToggle)
@@ -903,14 +901,14 @@ private fun MediaThumbnailCard(item: RecentMediaItem, isSelected: Boolean, onTog
                     .align(Alignment.BottomStart)
                     .padding(6.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(PaletteInk.copy(alpha = 0.6f))
+                    .background(Color.Black.copy(alpha = 0.6f))
                     .padding(horizontal = 4.dp, vertical = 2.dp),
             ) {
                 Text(
                     text = "VIDEO",
                     fontSize = 8.sp,
                     fontWeight = FontWeight.Bold,
-                    color = PaletteMist,
+                    color = Color.White,
                 )
             }
         }
@@ -923,7 +921,7 @@ private fun MediaThumbnailCard(item: RecentMediaItem, isSelected: Boolean, onTog
                 .size(22.dp)
                 .clip(CircleShape)
                 .background(
-                    if (isSelected) MaterialTheme.colorScheme.primary else PaletteInk.copy(alpha = 0.5f),
+                    if (isSelected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.5f),
                 ),
             contentAlignment = Alignment.Center,
         ) {

@@ -50,8 +50,6 @@ import com.dexstudios.dex.network.DiscoveredDevice
 import com.dexstudios.dex.network.WallpaperState
 import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.kyant.backdrop.drawBackdrop
-import com.dexstudios.dex.core.designsystem.theme.PaletteInk
-import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class)
@@ -211,7 +209,7 @@ fun DeviceListItem(
                     .background(
                         Brush.verticalGradient(
                             0.1f to Color.Transparent,
-                            1f to PaletteInk.copy(alpha = 0.95f),
+                            1f to Color.Black.copy(alpha = 0.95f),
                         ),
                     ),
             )
@@ -248,8 +246,8 @@ fun DeviceListItem(
 private fun DeviceCardUIContent(device: DiscoveredDevice, isTrusted: Boolean, realBattery: Int?, batteryIcon: ImageVector, onButtonClick: () -> Unit) {
     // Trusted devices use white text to contrast with the dark gradient dim.
     // Discovered devices use onBackground to match the Scan card.
-    val textColor = if (isTrusted) PaletteMist else MaterialTheme.colorScheme.onBackground
-    val subtitleColor = if (isTrusted) PaletteMist.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
+    val textColor = if (isTrusted) Color.White else MaterialTheme.colorScheme.onBackground
+    val subtitleColor = if (isTrusted) Color.White.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
 
     Column(
         modifier = Modifier
@@ -313,8 +311,8 @@ private fun DeviceCardUIContent(device: DiscoveredDevice, isTrusted: Boolean, re
 
         val buttonColors = if (isTrusted) {
             ButtonDefaults.buttonColors(
-                containerColor = PaletteMist,
-                contentColor = PaletteInk,
+                containerColor = Color.White,
+                contentColor = Color.Black,
             )
         } else {
             ButtonDefaults.buttonColors()
@@ -348,14 +346,14 @@ private fun DeviceCardPairingContent(device: DiscoveredDevice, onPinCode: () -> 
             imageVector = MaterialSymbols.Devices,
             contentDescription = null,
             modifier = Modifier.size(28.dp).alpha(0.6f),
-            tint = PaletteMist,
+            tint = Color.White,
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = device.info.alias,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
-            color = PaletteMist,
+            color = Color.White,
             textAlign = TextAlign.Center,
         )
 
@@ -384,8 +382,8 @@ private fun PairingOptionButton(icon: ImageVector, label: String, onClick: () ->
         modifier = Modifier.fillMaxWidth().height(52.dp),
         shape = RoundedCornerShape(20.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = PaletteMist.copy(alpha = 0.15f),
-            contentColor = PaletteMist,
+            containerColor = Color.White.copy(alpha = 0.15f),
+            contentColor = Color.White,
         ),
     ) {
         Row(
@@ -395,7 +393,7 @@ private fun PairingOptionButton(icon: ImageVector, label: String, onClick: () ->
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .background(PaletteMist.copy(alpha = 0.1f), CircleShape),
+                    .background(Color.White.copy(alpha = 0.1f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp))

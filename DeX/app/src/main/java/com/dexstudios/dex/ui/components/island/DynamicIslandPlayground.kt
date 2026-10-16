@@ -72,10 +72,6 @@ import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.launch
 import timber.log.Timber
-import com.dexstudios.dex.core.designsystem.theme.PaletteInk
-import com.dexstudios.dex.core.designsystem.theme.PaletteCharcoal
-import com.dexstudios.dex.core.designsystem.theme.PaletteMist
-import com.dexstudios.dex.core.designsystem.theme.PaletteGray
 
 /**
  * Filter categories for grouping playground configuration settings.
@@ -188,11 +184,11 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
     ) {
         LiquidGlassShadowProperties(
             radius = unexpandedShadowRadius.dp,
-            color = PaletteInk,
+            color = Color.Black,
             alpha = unexpandedShadowAlpha,
             offset = DpOffset(0.dp, unexpandedShadowOffsetY.dp),
             innerRadius = unexpandedInnerShadowRadius.dp,
-            innerColor = PaletteInk,
+            innerColor = Color.Black,
             innerAlpha = unexpandedInnerShadowAlpha,
             innerOffset = DpOffset(0.dp, unexpandedInnerShadowOffsetY.dp),
         )
@@ -208,11 +204,11 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
     ) {
         LiquidGlassShadowProperties(
             radius = expandedShadowRadius.dp,
-            color = PaletteInk,
+            color = Color.Black,
             alpha = expandedShadowAlpha,
             offset = DpOffset(0.dp, expandedShadowOffsetY.dp),
             innerRadius = expandedInnerShadowRadius.dp,
-            innerColor = PaletteInk,
+            innerColor = Color.Black,
             innerAlpha = expandedInnerShadowAlpha,
             innerOffset = DpOffset(0.dp, expandedInnerShadowOffsetY.dp),
         )
@@ -368,7 +364,7 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
 
     Surface(
         modifier = modifier.fillMaxSize(),
-        color = PaletteMist,
+        color = Color.White,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             // Screen-level background scrim for outside-tap dismissal (sits behind stage)
@@ -423,13 +419,13 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                                     modifier = Modifier
                                         .size(36.dp)
                                         .clip(CircleShape)
-                                        .background(if (isRestingDark) MaterialTheme.colorScheme.primaryContainer else PaletteInk.copy(alpha = 0.08f)),
+                                        .background(if (isRestingDark) MaterialTheme.colorScheme.primaryContainer else Color.Black.copy(alpha = 0.08f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
                                         imageVector = MaterialSymbols.CheckCircle,
                                         contentDescription = "Pill Action",
-                                        tint = if (isRestingDark) MaterialTheme.colorScheme.onPrimaryContainer else PaletteInk,
+                                        tint = if (isRestingDark) MaterialTheme.colorScheme.onPrimaryContainer else Color(0xFF1E1E24),
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
@@ -438,12 +434,12 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                         expandedContent = { collapse ->
                             // Expanded Mock Pill: Strict stadium capsule (never rectangular)
                             val isPillDark = expandedButtonColor.luminance() < 0.5f || expandedButtonAlpha < 0.25f
-                            val pillTitleColor = if (isPillDark) PaletteMist else PaletteInk
-                            val pillSubtitleColor = if (isPillDark) PaletteMist.copy(alpha = 0.7f) else PaletteCharcoal
-                            val pillIconBg = if (isPillDark) MaterialTheme.colorScheme.primaryContainer else PaletteInk.copy(alpha = 0.08f)
-                            val pillIconTint = if (isPillDark) MaterialTheme.colorScheme.onPrimaryContainer else PaletteInk
-                            val pillCloseBg = if (isPillDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f) else PaletteInk.copy(alpha = 0.08f)
-                            val pillCloseTint = if (isPillDark) PaletteMist else PaletteInk
+                            val pillTitleColor = if (isPillDark) Color.White else Color(0xFF1E1E24)
+                            val pillSubtitleColor = if (isPillDark) Color.White.copy(alpha = 0.7f) else Color(0xFF4A4A52)
+                            val pillIconBg = if (isPillDark) MaterialTheme.colorScheme.primaryContainer else Color.Black.copy(alpha = 0.08f)
+                            val pillIconTint = if (isPillDark) MaterialTheme.colorScheme.onPrimaryContainer else Color(0xFF1E1E24)
+                            val pillCloseBg = if (isPillDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f) else Color.Black.copy(alpha = 0.08f)
+                            val pillCloseTint = if (isPillDark) Color.White else Color(0xFF1E1E24)
 
                             Row(
                                 modifier = Modifier
@@ -536,7 +532,7 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                                             when {
                                                 isCompanionActive -> MaterialTheme.colorScheme.primary
                                                 isRestingDark -> MaterialTheme.colorScheme.primaryContainer
-                                                else -> PaletteInk.copy(alpha = 0.08f)
+                                                else -> Color.Black.copy(alpha = 0.08f)
                                             },
                                         ),
                                     contentAlignment = Alignment.Center,
@@ -547,7 +543,7 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                                         tint = when {
                                             isCompanionActive -> MaterialTheme.colorScheme.onPrimary
                                             isRestingDark -> MaterialTheme.colorScheme.onPrimaryContainer
-                                            else -> PaletteInk
+                                            else -> Color(0xFF1E1E24)
                                         },
                                         modifier = Modifier.size(20.dp),
                                     )
@@ -557,18 +553,18 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                         expandedContent = { collapse ->
                             // Expanded Mock Pill: Strict stadium capsule (never rectangular)
                             val isPillDark = expandedButtonColor.luminance() < 0.5f || expandedButtonAlpha < 0.25f
-                            val pillTitleColor = if (isPillDark) PaletteMist else PaletteInk
-                            val pillSubtitleColor = if (isPillDark) PaletteMist.copy(alpha = 0.7f) else PaletteCharcoal
-                            val pillIconBg = if (isPillDark) MaterialTheme.colorScheme.primaryContainer else PaletteInk.copy(alpha = 0.08f)
-                            val pillIconTint = if (isPillDark) MaterialTheme.colorScheme.onPrimaryContainer else PaletteInk
+                            val pillTitleColor = if (isPillDark) Color.White else Color(0xFF1E1E24)
+                            val pillSubtitleColor = if (isPillDark) Color.White.copy(alpha = 0.7f) else Color(0xFF4A4A52)
+                            val pillIconBg = if (isPillDark) MaterialTheme.colorScheme.primaryContainer else Color.Black.copy(alpha = 0.08f)
+                            val pillIconTint = if (isPillDark) MaterialTheme.colorScheme.onPrimaryContainer else Color(0xFF1E1E24)
                             val pillActionBg = when {
                                 isCompanionActive -> MaterialTheme.colorScheme.primary
                                 isPillDark -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                                else -> PaletteInk.copy(alpha = 0.08f)
+                                else -> Color.Black.copy(alpha = 0.08f)
                             }
                             val pillActionTint = if (isCompanionActive) MaterialTheme.colorScheme.onPrimary else pillIconTint
-                            val pillCloseBg = if (isPillDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f) else PaletteInk.copy(alpha = 0.08f)
-                            val pillCloseTint = if (isPillDark) PaletteMist else PaletteInk
+                            val pillCloseBg = if (isPillDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f) else Color.Black.copy(alpha = 0.08f)
+                            val pillCloseTint = if (isPillDark) Color.White else Color(0xFF1E1E24)
 
                             Row(
                                 modifier = Modifier
@@ -680,7 +676,7 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                         text = "Dynamic Island Lab",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = PaletteInk,
+                        color = Color.Black,
                     )
                     DeXSharedButton(
                         onClick = onDismiss,
@@ -719,13 +715,13 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                     DeXSharedButton(
                         onClick = { showControls = !showControls },
                         style = labButtonStyle,
-                        containerColor = PaletteMist,
+                        containerColor = Color(0xFFF1F5F9),
                     ) {
                         Text(
                             text = if (showControls) "Hide Sliders" else "Tweak Sliders",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = PaletteInk,
+                            color = Color.Black,
                         )
                     }
                     DeXSharedButton(
@@ -771,13 +767,13 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                             Toast.makeText(context, "Applied CodeDeX Tuned Defaults", Toast.LENGTH_SHORT).show()
                         },
                         style = labButtonStyle,
-                        containerColor = PaletteMist,
+                        containerColor = Color(0xFFF1F5F9),
                     ) {
                         Text(
                             text = "Default",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = PaletteInk,
+                            color = Color.Black,
                         )
                     }
                 }
@@ -1314,17 +1310,17 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                                 Spacer(modifier = Modifier.height(6.dp))
 
                                 val swatches = listOf(
-                                    "Obsidian" to PaletteInk,
-                                    "Midnight" to PaletteInk,
-                                    "Deep Slate" to PaletteInk,
-                                    "Charcoal" to PaletteInk,
-                                    "Pure White" to PaletteMist,
-                                    "Indigo" to PaletteCharcoal,
-                                    "Violet" to PaletteCharcoal,
-                                    "Emerald" to PaletteInk,
-                                    "Crimson" to PaletteCharcoal,
-                                    "Amber" to PaletteCharcoal,
-                                    "Ocean" to PaletteCharcoal,
+                                    "Obsidian" to Color(0xFF121214),
+                                    "Midnight" to Color(0xFF0F172A),
+                                    "Deep Slate" to Color(0xFF1E293B),
+                                    "Charcoal" to Color(0xFF262626),
+                                    "Pure White" to Color(0xFFFFFFFF),
+                                    "Indigo" to Color(0xFF312E81),
+                                    "Violet" to Color(0xFF4C1D95),
+                                    "Emerald" to Color(0xFF064E3B),
+                                    "Crimson" to Color(0xFF881337),
+                                    "Amber" to Color(0xFF78350F),
+                                    "Ocean" to Color(0xFF0C4A6E),
                                 )
 
                                 Row(
@@ -1343,7 +1339,7 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                                                 .border(
                                                     BorderStroke(
                                                         if (isSelected) 2.5.dp else 1.dp,
-                                                        if (isSelected) MaterialTheme.colorScheme.primary else PaletteGray.copy(alpha = 0.4f),
+                                                        if (isSelected) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.4f),
                                                     ),
                                                     CircleShape,
                                                 )
@@ -1361,7 +1357,7 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                                                 Icon(
                                                     imageVector = MaterialSymbols.Check,
                                                     contentDescription = name,
-                                                    tint = if (color.luminance() > 0.5f) PaletteInk else PaletteMist,
+                                                    tint = if (color.luminance() > 0.5f) Color.Black else Color.White,
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                             }

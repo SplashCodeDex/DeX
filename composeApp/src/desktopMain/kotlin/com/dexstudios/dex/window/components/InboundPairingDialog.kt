@@ -42,7 +42,6 @@ import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonShadow
 import com.dexstudios.dex.core.designsystem.components.glass.kyantRim
 import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.core.designsystem.components.island.DynamicMotionConfig
-import com.dexstudios.dex.core.designsystem.theme.PaletteInk
 import com.dexstudios.dex.core.domain.pairing.PairingEngine
 import io.ktor.util.date.getTimeMillis
 import kotlinx.coroutines.delay
@@ -61,7 +60,7 @@ fun InboundPairingDialogOverlay() {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(PaletteInk.copy(alpha = 0.5f))
+                    .background(Color.Black.copy(alpha = 0.5f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -116,8 +115,8 @@ private fun InboundPairingCard(alias: String, deadlineElapsedMs: Long, onPinEnte
             .shadow(
                 elevation = 16.dp,
                 shape = cardShape,
-                spotColor = PaletteInk.copy(alpha = 0.25f),
-                ambientColor = PaletteInk.copy(alpha = 0.12f),
+                spotColor = Color.Black.copy(alpha = 0.25f),
+                ambientColor = Color.Black.copy(alpha = 0.12f),
             )
             .clip(cardShape)
             .background(MaterialTheme.colorScheme.surface)

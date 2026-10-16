@@ -61,7 +61,6 @@ import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_articl
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_folder
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_inventory
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_photo
-import com.dexstudios.dex.core.designsystem.theme.PaletteInk
 import com.dexstudios.dex.mirror.toImageBitmap
 import com.dexstudios.dex.window.kinematics.DockCardPhysics
 import kotlinx.coroutines.Dispatchers
@@ -129,7 +128,7 @@ fun QuickLookModal(
         modifier = modifier
             .fillMaxSize()
             .zIndex(100f)
-            .background(PaletteInk.copy(alpha = 0.55f))
+            .background(Color.Black.copy(alpha = 0.55f))
             .clickable(onClick = onDismiss),
         contentAlignment = Alignment.Center,
     ) {
@@ -145,8 +144,8 @@ fun QuickLookModal(
                 .shadow(
                     elevation = 28.dp,
                     shape = RoundedCornerShape(22.dp),
-                    spotColor = PaletteInk.copy(alpha = 0.6f),
-                    ambientColor = PaletteInk.copy(alpha = 0.35f),
+                    spotColor = Color.Black.copy(alpha = 0.6f),
+                    ambientColor = Color.Black.copy(alpha = 0.35f),
                 )
                 .frostedSurface(
                     shape = RoundedCornerShape(22.dp),

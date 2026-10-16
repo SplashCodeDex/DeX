@@ -70,8 +70,6 @@ import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import com.dexstudios.dex.core.designsystem.theme.PaletteInk
-import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 
 @Composable
 fun DeviceCarousel(
@@ -339,13 +337,13 @@ private fun ConnectedDevicesCarousel(
 @Composable
 private fun AddDeviceCarouselCard(isFocused: Boolean, proximityScale: Float, proximityAlpha: Float, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val isDark = isSystemInDarkTheme()
-    val circleBg = if (isDark) PaletteMist.copy(alpha = 0.08f) else PaletteInk.copy(alpha = 0.05f)
+    val circleBg = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
     val iconTint = if (isFocused) {
         MaterialTheme.colorScheme.primary
     } else if (isDark) {
-        PaletteMist
+        Color.White
     } else {
-        PaletteInk
+        Color.Black
     }
 
     Column(

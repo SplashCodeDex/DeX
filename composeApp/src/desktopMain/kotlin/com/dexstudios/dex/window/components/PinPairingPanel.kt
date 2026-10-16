@@ -79,7 +79,6 @@ import com.dexstudios.dex.core.designsystem.generated.resources.Res
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_check
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_qr_code
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_warning
-import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 import com.dexstudios.dex.core.domain.pairing.PairingEngine
 import com.dexstudios.dex.core.domain.pairing.PairingState
 import com.dexstudios.dex.ui.modifiers.shake
@@ -422,7 +421,7 @@ private fun QrContentView(qrState: PinPairingUiState.QrView, statusMessage: Stri
             modifier = Modifier
                 .size(168.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(PaletteMist)
+                .background(Color.White)
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
                 .padding(12.dp),
             contentAlignment = Alignment.Center,

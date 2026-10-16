@@ -31,8 +31,6 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.vibrancy
 import kotlin.math.roundToInt
-import com.dexstudios.dex.core.designsystem.theme.PaletteInk
-import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 
 @Composable
 fun HistoryLightbox(record: TransferRecord, onDismiss: () -> Unit, backdrop: Backdrop) {
@@ -65,7 +63,7 @@ fun HistoryLightbox(record: TransferRecord, onDismiss: () -> Unit, backdrop: Bac
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(PaletteInk.copy(alpha = 0.6f)), // Dimming
+                    .background(Color.Black.copy(alpha = 0.6f)), // Dimming
             )
         }
 
@@ -114,7 +112,7 @@ fun HistoryLightbox(record: TransferRecord, onDismiss: () -> Unit, backdrop: Bac
                 contentScale = ContentScale.Fit,
                 loading = {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = PaletteMist)
+                        CircularProgressIndicator(color = Color.White)
                     }
                 },
             )
@@ -130,13 +128,13 @@ fun HistoryLightbox(record: TransferRecord, onDismiss: () -> Unit, backdrop: Bac
                 Text(
                     text = record.name,
                     style = MaterialTheme.typography.titleMedium,
-                    color = PaletteMist,
+                    color = Color.White,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
                     text = record.peerDevice ?: "Unknown Device",
                     style = MaterialTheme.typography.bodySmall,
-                    color = PaletteMist.copy(alpha = 0.7f),
+                    color = Color.White.copy(alpha = 0.7f),
                 )
             }
         }

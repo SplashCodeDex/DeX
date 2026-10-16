@@ -47,7 +47,6 @@ import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_delete
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_folder
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_rotate
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_send
-import com.dexstudios.dex.core.designsystem.theme.PaletteInk
 import com.dexstudios.dex.window.kinematics.DockCardPhysics
 import org.jetbrains.compose.resources.painterResource
 
@@ -82,8 +81,8 @@ fun HistoryItemContextMenu(
             .shadow(
                 elevation = 14.dp,
                 shape = RoundedCornerShape(18.dp),
-                spotColor = PaletteInk.copy(alpha = 0.48f),
-                ambientColor = PaletteInk.copy(alpha = 0.26f),
+                spotColor = Color.Black.copy(alpha = 0.48f),
+                ambientColor = Color.Black.copy(alpha = 0.26f),
             )
             .frostedSurface(
                 shape = RoundedCornerShape(18.dp),
@@ -184,8 +183,8 @@ fun HistoryCanvasContextMenu(
             .shadow(
                 elevation = 14.dp,
                 shape = RoundedCornerShape(18.dp),
-                spotColor = PaletteInk.copy(alpha = 0.48f),
-                ambientColor = PaletteInk.copy(alpha = 0.26f),
+                spotColor = Color.Black.copy(alpha = 0.48f),
+                ambientColor = Color.Black.copy(alpha = 0.26f),
             )
             .frostedSurface(
                 shape = RoundedCornerShape(18.dp),

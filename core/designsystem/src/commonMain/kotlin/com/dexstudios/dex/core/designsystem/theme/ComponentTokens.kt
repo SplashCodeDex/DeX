@@ -31,14 +31,14 @@ import com.dexstudios.dex.core.designsystem.components.spotlight.SpotlightConfig
 object FluidSegmentedPickerTokens {
     /** Track fill behind the options. */
     object Track {
-        val Light = PaletteMist
-        val Dark = PaletteInk
+        val Light = Color(0xFFE4E7F0)
+        val Dark = Color(0xFF22242A)
     }
 
     /** Hairline around the track. */
     object TrackBorder {
-        val Light = PaletteGray
-        val Dark = PaletteCharcoal
+        val Light = Color(0xFFD0D4E0)
+        val Dark = Color(0xFF33363F)
     }
 }
 
@@ -62,8 +62,8 @@ object LiquidTabsTokens {
 
     /** Board surface fill, drawn under the glass. */
     object Container {
-        val Light = PaletteMist.copy(alpha = 0.4f)
-        val Dark = PaletteBlack.copy(alpha = 0.4f)
+        val Light = Color(0xFFFAFAFA).copy(alpha = 0.4f)
+        val Dark = Color(0xFF121212).copy(alpha = 0.4f)
     }
 
     /** Board blur and lens depth. */
@@ -85,14 +85,14 @@ object LiquidTabsTokens {
      * while the resting bar stays neutral.
      */
     object Accent {
-        val Light = PaletteAccent
-        val Dark = PaletteAccent
+        val Light = Color(0xFF0088FF)
+        val Dark = Color(0xFF0091FF)
     }
 
     /** Resting colour of tab icons and labels — the highlighter itself marks the selection. */
     object Content {
-        val Light = PaletteInk
-        val Dark = PaletteMist
+        val Light = Color.Black
+        val Dark = Color.White
     }
 
     /** Spring returning the elastic band to rest on release. */
@@ -183,14 +183,14 @@ object LiquidPebbleTokens {
 object LiquidToggleTokens {
     /** Track fill and thumb tint when checked — the shared palette's system green (`DeXColors.kt`). */
     object Accent {
-        val Light = PaletteAccent
-        val Dark = PaletteAccent
+        val Light = AppleLightPalette.green.default
+        val Dark = AppleDarkPalette.green.default
     }
 
     /** Track fill when unchecked, before [TrackAlpha] is applied. */
     object Track {
-        val Light = PaletteGray
-        val Dark = PaletteGray
+        val Light = Color(0xFF787878)
+        val Dark = Color(0xFF787880)
     }
 
     /**
@@ -204,8 +204,8 @@ object LiquidToggleTokens {
 
     /** Hairline around the track. */
     object Border {
-        val Light = PaletteGray
-        val Dark = PaletteCharcoal
+        val Light = Color(0xFFB8BCC6)
+        val Dark = Color(0xFF4F535C)
     }
 
     /** Opacity the rim takes on once the track is fully checked and tinted with the accent. */
