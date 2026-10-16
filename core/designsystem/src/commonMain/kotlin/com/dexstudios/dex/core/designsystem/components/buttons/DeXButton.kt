@@ -50,10 +50,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
 import com.dexstudios.dex.core.designsystem.components.glass.DefaultDarkGlareIntensity
-import com.dexstudios.dex.core.designsystem.components.glass.DefaultGlareIntensity
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassConfig
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.core.designsystem.components.glass.LocalBackdrop
+import com.dexstudios.dex.core.designsystem.components.glass.kyantRim
 import com.dexstudios.dex.core.designsystem.components.glass.shinyGlare
 import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.core.designsystem.components.island.DynamicMotionConfig
@@ -515,6 +515,11 @@ fun DeXButton(
 
     val glassActive = style.glass != null && backdrop != null && (!style.exactSize || (style.minWidth >= 1.dp && style.minHeight >= 1.dp))
 
+    // Flat surfaces still want the authentic kyant rim. Highlight is an SDF stroke
+    // shader and never samples pixels — only effects (blur/lens/vibrancy) do — so
+    // kyantRim runs it against an empty backdrop with an empty effects block.
+    val flatRimConfig = remember { LiquidGlassConfig() }
+
     Box(
         modifier = modifier
             .then(if (style.raiseOnHover) Modifier.zIndex(if (isActive) 1f else 0f) else Modifier)
@@ -594,6 +599,18 @@ fun DeXButton(
                                 )
                                 .clip(style.shape)
                                 .background(resolvedContainerColor)
+                                .then(
+                                    if (style.glareEnabled) {
+                                        Modifier.kyantRim(
+                                            shape = style.shape,
+                                            highlight = { flatRimConfig.dynamicHighlight(pressProgress) },
+                                            // Dark 180° lobe stays on the shared shinyGlare below.
+                                            includeDarkLobe = false,
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                )
                         }
                     },
                 )
@@ -606,12 +623,10 @@ fun DeXButton(
                 )
                 .shinyGlare(
                     shape = style.shape,
-                    // Always on where a surface exists: the rim is part of the material, so it is
-                    // never gated on hover. It carries only the press flare, matching the beam.
-                    intensity = if (style.glareEnabled) DefaultGlareIntensity * (1f + 0.60f * pressProgress) else 0f,
-                    // Glass paints the light 90° lobe via kyant Highlight; this supplies only
-                    // the dark 180° counterpart. Flat styles (glareEnabled=false, no glass) get
-                    // neither lobe.
+                    // Light 90° lobe is always the real kyant Highlight (glass drawBackdrop
+                    // slot, or flat kyantRim). This pass paints only the dark 180° lobe.
+                    intensity = 0f,
+                    drawLight = false,
                     darkIntensity = if (glassActive || style.glareEnabled) {
                         DefaultDarkGlareIntensity * (1f + 0.60f * pressProgress)
                     } else {

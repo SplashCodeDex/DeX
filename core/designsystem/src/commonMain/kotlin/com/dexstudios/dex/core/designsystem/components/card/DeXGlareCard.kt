@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.core.designsystem.components.glass.LocalBackdrop
+import com.dexstudios.dex.core.designsystem.components.glass.kyantRim
 import com.dexstudios.dex.core.designsystem.components.glass.shinyGlare
 import com.kyant.backdrop.drawBackdrop
 
@@ -57,7 +58,8 @@ fun DeXGlareCard(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShap
                             drawDark = true,
                         )
                 } else {
-                    Modifier.shinyGlare(shape = shape)
+                    // No backdrop to sample: still the real kyant rim, zero refraction.
+                    Modifier.kyantRim(shape = shape, highlight = { iconHighlight })
                 },
             )
             .clip(shape),
