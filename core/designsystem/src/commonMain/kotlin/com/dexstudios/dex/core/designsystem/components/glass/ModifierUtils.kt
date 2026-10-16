@@ -19,6 +19,9 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.emptyBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.highlight.Highlight
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -108,6 +111,42 @@ fun Modifier.frostedSurface(shape: Shape, backgroundColor: Color, opacity: Float
     }
 
     return modifier
+}
+
+/**
+ * Real kyant [Highlight] rim on a flat surface — no backdrop sampling, no blur,
+ * no lens, no refraction.
+ *
+ * [Highlight] is an SDF stroke shader (`pow(abs(dot(grad, angle)), falloff)`); it
+ * never reads backdrop pixels. Only `effects` (`blur`/`lens`/`vibrancy`) pay that
+ * cost. This entry point runs [drawBackdrop] against [emptyBackdrop] with an empty
+ * effects block so the control gets the authentic kyant rim (including its soft
+ * stroke edge) and nothing else — the right treatment where nothing dynamic needs
+ * to refract through the element.
+ *
+ * The dark 180° lobe is still [shinyGlare], because `drawBackdrop` accepts only one
+ * [Highlight] slot and that slot carries the light specular.
+ */
+fun Modifier.kyantRim(shape: Shape, highlight: () -> Highlight?, darkIntensity: Float = DefaultDarkGlareIntensity, includeDarkLobe: Boolean = true): Modifier {
+    val rim = this.drawBackdrop(
+        backdrop = emptyBackdrop(),
+        shape = { shape },
+        effects = {},
+        highlight = highlight,
+        shadow = null,
+        innerShadow = null,
+    )
+    return if (includeDarkLobe && darkIntensity > 0f) {
+        rim.shinyGlare(
+            shape = shape,
+            intensity = 0f,
+            darkIntensity = darkIntensity,
+            drawLight = false,
+            drawDark = true,
+        )
+    } else {
+        rim
+    }
 }
 
 /**
