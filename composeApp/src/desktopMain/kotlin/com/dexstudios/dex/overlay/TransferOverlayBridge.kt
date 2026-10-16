@@ -16,6 +16,7 @@ import androidx.compose.ui.layout.ContentScale
 import co.touchlab.kermit.Logger
 import com.dexstudios.dex.core.designsystem.components.overlay.ToastVariant
 import com.dexstudios.dex.core.designsystem.icons.DeXIcons
+import com.dexstudios.dex.core.designsystem.theme.PaletteGray
 import com.dexstudios.dex.core.network.ClientEngine
 import com.dexstudios.dex.core.network.TransferSpeedCalculator
 import com.dexstudios.dex.core.network.TransferStateMonitor
@@ -264,7 +265,7 @@ class TransferOverlayBridge(
                                                 modifier = Modifier.fillMaxSize(),
                                             )
                                         } else {
-                                            Box(modifier = Modifier.fillMaxSize().background(Color.Gray.copy(alpha = 0.2f)))
+                                            Box(modifier = Modifier.fillMaxSize().background(PaletteGray.copy(alpha = 0.2f)))
                                         }
                                     }
                                 } else {

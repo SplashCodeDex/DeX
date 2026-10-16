@@ -80,6 +80,8 @@ import kotlinx.serialization.json.Json
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import timber.log.Timber
+import com.dexstudios.dex.core.designsystem.theme.PaletteInk
+import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 
 enum class BottomRightButtonMode {
     // [EXPERIMENTED BUTTON - DO NOT TOUCH] Toggle preview mock devices.
@@ -415,7 +417,7 @@ fun MainNavigation(windowSizeClass: WindowSizeClass, onDismiss: () -> Unit = {})
                 }
 
                 val isDark = isSystemInDarkTheme()
-                val sheetBgColor = if (isDark) MaterialTheme.colorScheme.surfaceVariant else Color.White
+                val sheetBgColor = if (isDark) MaterialTheme.colorScheme.surfaceVariant else PaletteMist
                 val sheetContentBackdrop = rememberLayerBackdrop()
                 val bottomBarBackdrop = rememberLayerBackdrop()
 
@@ -1318,8 +1320,8 @@ private fun MorphingSheetNavPill(
         label = "navPillWidth",
     )
 
-    val buttonTint = if (isDark) Color.White else Color.Black
-    val contentTint = if (isDark) Color.Black else Color.White
+    val buttonTint = if (isDark) PaletteMist else PaletteInk
+    val contentTint = if (isDark) PaletteInk else PaletteMist
 
     val glassConfig = LiquidGlassPresets.NavBar.copy(
         shape = pillShape,

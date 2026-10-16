@@ -98,6 +98,7 @@ import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_folder
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_history
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_smartphone
 import com.dexstudios.dex.core.designsystem.icons.AnimatedSearchToXIcon
+import com.dexstudios.dex.core.designsystem.theme.PaletteInk
 import com.dexstudios.dex.core.network.ClientEngine
 import com.dexstudios.dex.core.network.DiscoveryEngine
 import com.dexstudios.dex.core.network.server.WebSocketConnectionManager
@@ -381,8 +382,8 @@ fun FileExplorerPanel(
                         .shadow(
                             elevation = 12.dp,
                             shape = CircleShape,
-                            spotColor = Color.Black.copy(alpha = 0.48f),
-                            ambientColor = Color.Black.copy(alpha = 0.26f),
+                            spotColor = PaletteInk.copy(alpha = 0.48f),
+                            ambientColor = PaletteInk.copy(alpha = 0.26f),
                         )
                         .frostedSurface(
                             shape = CircleShape,
@@ -950,7 +951,7 @@ fun FileExplorerPanel(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f))
+                    .background(PaletteInk.copy(alpha = 0.45f))
                     .zIndex(99f)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },

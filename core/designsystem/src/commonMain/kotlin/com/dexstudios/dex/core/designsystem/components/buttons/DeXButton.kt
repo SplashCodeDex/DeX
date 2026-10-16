@@ -61,6 +61,8 @@ import com.dexstudios.dex.core.designsystem.components.island.DynamicMotionConfi
 import com.dexstudios.dex.core.designsystem.components.spotlight.SpotlightConfig
 import com.dexstudios.dex.core.designsystem.components.spotlight.spotlight
 import com.dexstudios.dex.core.designsystem.theme.HoverEase
+import com.dexstudios.dex.core.designsystem.theme.PaletteInk
+import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -587,7 +589,7 @@ fun DeXButton(
                             Modifier
                                 .clip(style.shape)
                                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.4f))
-                                .border(1.dp, Color.White.copy(alpha = 0.2f), style.shape)
+                                .border(1.dp, PaletteMist.copy(alpha = 0.2f), style.shape)
                         }
 
                         else -> {
@@ -595,8 +597,8 @@ fun DeXButton(
                                 .shadow(
                                     elevation = elevation,
                                     shape = style.shape,
-                                    spotColor = Color.Black.copy(alpha = style.shadow.spotAlpha),
-                                    ambientColor = Color.Black.copy(alpha = style.shadow.ambientAlpha),
+                                    spotColor = PaletteInk.copy(alpha = style.shadow.spotAlpha),
+                                    ambientColor = PaletteInk.copy(alpha = style.shadow.ambientAlpha),
                                 )
                                 .clip(style.shape)
                                 .background(resolvedContainerColor)

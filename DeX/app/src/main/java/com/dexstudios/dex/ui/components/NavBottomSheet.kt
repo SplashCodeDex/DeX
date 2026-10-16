@@ -54,6 +54,8 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.shadow.Shadow
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
+import com.dexstudios.dex.core.designsystem.theme.PaletteInk
+import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 
 /**
  * 3-Tier Detents for the Anchored Dynamic Floating Card:
@@ -247,7 +249,7 @@ fun NavBottomSheet(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer { alpha = scrimAlpha }
-                        .background(Color.Black)
+                        .background(PaletteInk)
                         .then(
                             if (isIslandExpanded) {
                                 Modifier.clickable(
@@ -328,8 +330,8 @@ fun NavBottomSheet(
                 .shadow(
                     elevation = 16.dp,
                     shape = sheetShape,
-                    ambientColor = Color.Black.copy(alpha = 0.20f),
-                    spotColor = Color.Black.copy(alpha = 0.30f),
+                    ambientColor = PaletteInk.copy(alpha = 0.20f),
+                    spotColor = PaletteInk.copy(alpha = 0.30f),
                     clip = false,
                 )
                 .then(
@@ -406,7 +408,7 @@ fun NavBottomSheet(
                 ),
         ) {
             val isDark = isSystemInDarkTheme()
-            val sheetBgColor = if (isDark) MaterialTheme.colorScheme.surfaceVariant else Color.White
+            val sheetBgColor = if (isDark) MaterialTheme.colorScheme.surfaceVariant else PaletteMist
             val glassPreset = LiquidGlassPresets.Sheet
 
             val sheetSurfaceModifier = if (backdrop != null) {
@@ -420,7 +422,7 @@ fun NavBottomSheet(
                         shadow = {
                             Shadow(
                                 radius = 24.dp,
-                                color = Color.Black.copy(alpha = if (isDark) 0.45f else 0.16f),
+                                color = PaletteInk.copy(alpha = if (isDark) 0.45f else 0.16f),
                                 offset = DpOffset(0.dp, (-4).dp),
                             )
                         },

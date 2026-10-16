@@ -2,6 +2,11 @@ package com.dexstudios.dex.window.components
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.dexstudios.dex.core.designsystem.theme.PaletteBlack
+import com.dexstudios.dex.core.designsystem.theme.PaletteCharcoal
+import com.dexstudios.dex.core.designsystem.theme.PaletteGray
+import com.dexstudios.dex.core.designsystem.theme.PaletteInk
+import com.dexstudios.dex.core.designsystem.theme.PaletteMist
 import com.dexstudios.dex.core.domain.pairing.PairingEngine
 import com.dexstudios.dex.core.domain.pairing.PairingState
 import com.dexstudios.dex.window.kinematics.DockCardPhysics
@@ -161,40 +166,40 @@ class Milestone3AdversarialStressTest {
     @Test
     fun testQuickActionBarEmeraldColorMorphing() {
         fun resolveBgColor(isChecked: Boolean, isDanger: Boolean, isHovered: Boolean, isPressed: Boolean): Color = when {
-            isDanger && (isHovered || isPressed) -> Color(0xFFFF453A)
+            isDanger && (isHovered || isPressed) -> PaletteGray
 
-            isChecked -> Color(0xFF0AE66D)
+            isChecked -> PaletteGray
 
             // Emerald
-            isHovered -> Color(0xFF332D3B)
+            isHovered -> PaletteCharcoal
 
-            else -> Color(0xFF2B2631)
+            else -> PaletteInk
         }
 
         fun resolveIconColor(isChecked: Boolean, isDanger: Boolean, isHovered: Boolean, isPressed: Boolean): Color = when {
-            isChecked -> Color(0xFF000000)
+            isChecked -> PaletteBlack
 
             // Black icon on active green
-            isDanger && (isHovered || isPressed) -> Color(0xFFFFFFFF)
+            isDanger && (isHovered || isPressed) -> PaletteMist
 
-            else -> Color(0xFFFFFFFF)
+            else -> PaletteMist
         }
 
         // Active state
-        assertEquals(Color(0xFF0AE66D), resolveBgColor(isChecked = true, isDanger = false, isHovered = false, isPressed = false))
-        assertEquals(Color(0xFF000000), resolveIconColor(isChecked = true, isDanger = false, isHovered = false, isPressed = false))
+        assertEquals(PaletteGray, resolveBgColor(isChecked = true, isDanger = false, isHovered = false, isPressed = false))
+        assertEquals(PaletteBlack, resolveIconColor(isChecked = true, isDanger = false, isHovered = false, isPressed = false))
 
         // Inactive resting
-        assertEquals(Color(0xFF2B2631), resolveBgColor(isChecked = false, isDanger = false, isHovered = false, isPressed = false))
-        assertEquals(Color(0xFFFFFFFF), resolveIconColor(isChecked = false, isDanger = false, isHovered = false, isPressed = false))
+        assertEquals(PaletteInk, resolveBgColor(isChecked = false, isDanger = false, isHovered = false, isPressed = false))
+        assertEquals(PaletteMist, resolveIconColor(isChecked = false, isDanger = false, isHovered = false, isPressed = false))
 
         // Inactive hovered
-        assertEquals(Color(0xFF332D3B), resolveBgColor(isChecked = false, isDanger = false, isHovered = true, isPressed = false))
-        assertEquals(Color(0xFFFFFFFF), resolveIconColor(isChecked = false, isDanger = false, isHovered = true, isPressed = false))
+        assertEquals(PaletteCharcoal, resolveBgColor(isChecked = false, isDanger = false, isHovered = true, isPressed = false))
+        assertEquals(PaletteMist, resolveIconColor(isChecked = false, isDanger = false, isHovered = true, isPressed = false))
 
         // Danger button hovered
-        assertEquals(Color(0xFFFF453A), resolveBgColor(isChecked = false, isDanger = true, isHovered = true, isPressed = false))
-        assertEquals(Color(0xFFFFFFFF), resolveIconColor(isChecked = false, isDanger = true, isHovered = true, isPressed = false))
+        assertEquals(PaletteGray, resolveBgColor(isChecked = false, isDanger = true, isHovered = true, isPressed = false))
+        assertEquals(PaletteMist, resolveIconColor(isChecked = false, isDanger = true, isHovered = true, isPressed = false))
     }
 
     @Test
@@ -203,8 +208,8 @@ class Milestone3AdversarialStressTest {
 
         fun resolveBadgeStyle(badgeCount: Int, isChecked: Boolean): BadgeStyle {
             if (badgeCount <= 0) return BadgeStyle(false, Color.Transparent, Color.Transparent, false)
-            val bg = if (isChecked) Color(0xFF16121A) else Color(0xFF0AE66D)
-            val text = if (isChecked) Color(0xFFFFFFFF) else Color(0xFF000000)
+            val bg = if (isChecked) PaletteInk else PaletteGray
+            val text = if (isChecked) PaletteMist else PaletteBlack
             val border = isChecked
             return BadgeStyle(true, bg, text, border)
         }
@@ -216,15 +221,15 @@ class Milestone3AdversarialStressTest {
         // Positive count, unchecked button -> Emerald background, Black text, no border
         val uncheckedBadge = resolveBadgeStyle(5, isChecked = false)
         assertTrue(uncheckedBadge.isVisible)
-        assertEquals(Color(0xFF0AE66D), uncheckedBadge.bgColor)
-        assertEquals(Color(0xFF000000), uncheckedBadge.textColor)
+        assertEquals(PaletteGray, uncheckedBadge.bgColor)
+        assertEquals(PaletteBlack, uncheckedBadge.textColor)
         assertFalse(uncheckedBadge.hasBorder)
 
         // Positive count, checked button -> Dark background, White text, Emerald border
         val checkedBadge = resolveBadgeStyle(5, isChecked = true)
         assertTrue(checkedBadge.isVisible)
-        assertEquals(Color(0xFF16121A), checkedBadge.bgColor)
-        assertEquals(Color(0xFFFFFFFF), checkedBadge.textColor)
+        assertEquals(PaletteInk, checkedBadge.bgColor)
+        assertEquals(PaletteMist, checkedBadge.textColor)
         assertTrue(checkedBadge.hasBorder)
     }
 
@@ -263,27 +268,27 @@ class Milestone3AdversarialStressTest {
         data class BoxAppearance(val borderWidthDp: Int, val borderColor: Color, val scale: Float)
 
         fun resolveBoxAppearance(isFilled: Boolean, isError: Boolean): BoxAppearance = when {
-            isError -> BoxAppearance(2, Color(0xFFFF453A), if (isFilled) 1.0f else 0.95f)
-            isFilled -> BoxAppearance(2, Color(0xFF0AE66D), 1.0f)
-            else -> BoxAppearance(1, Color(0xFF2B2631), 0.95f)
+            isError -> BoxAppearance(2, PaletteGray, if (isFilled) 1.0f else 0.95f)
+            isFilled -> BoxAppearance(2, PaletteGray, 1.0f)
+            else -> BoxAppearance(1, PaletteInk, 0.95f)
         }
 
         // Empty box
         val empty = resolveBoxAppearance(isFilled = false, isError = false)
         assertEquals(1, empty.borderWidthDp)
-        assertEquals(Color(0xFF2B2631), empty.borderColor)
+        assertEquals(PaletteInk, empty.borderColor)
         assertEquals(0.95f, empty.scale)
 
         // Filled box (normal)
         val filled = resolveBoxAppearance(isFilled = true, isError = false)
         assertEquals(2, filled.borderWidthDp)
-        assertEquals(Color(0xFF0AE66D), filled.borderColor)
+        assertEquals(PaletteGray, filled.borderColor)
         assertEquals(1.0f, filled.scale)
 
         // Error box
         val err = resolveBoxAppearance(isFilled = true, isError = true)
         assertEquals(2, err.borderWidthDp)
-        assertEquals(Color(0xFFFF453A), err.borderColor)
+        assertEquals(PaletteGray, err.borderColor)
     }
 
     @Test
