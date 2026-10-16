@@ -268,31 +268,16 @@ data class LiquidGlassConfig(
         get() = if (useAmbientHighlight) {
             Highlight.Ambient
         } else {
-            Highlight(
-                style = HighlightStyle.Default(
-                    angle = glareAngle,
-                    falloff = glareFalloff,
-                ),
-                alpha = glareFactor / 100f,
-            )
+            DefaultKyantLight.copy(alpha = glareFactor / 100f)
         }
 
     /**
-     * Dark/black counterpart to [highlight] — a kyant-style twin-lobe rim on the
-     * horizontal axis ([darkGlareAngle]), where the light specular does not reach.
-     *
-     * [HighlightStyle.Default] is twin-lobe (`pow(abs(dot(grad, angle)), falloff)`),
-     * so this paints both horizontal sides. `Plus` blend is wrong for black (it adds
-     * nothing); `SrcOver` paints the dark rim as a real stroke.
+     * Dark/black counterpart to [highlight] — same [DefaultKyantDark] twin-lobe,
+     * 180° axis. `Plus` blend is wrong for black; `SrcOver` paints a real stroke.
      */
     val darkHighlight: Highlight
-        get() = Highlight(
-            style = HighlightStyle.Default(
-                color = Color.Black.copy(alpha = darkGlareAlpha),
-                blendMode = BlendMode.SrcOver,
-                angle = darkGlareAngle,
-                falloff = darkGlareFalloff,
-            ),
+        get() = DefaultKyantDark.copy(
+            width = DefaultGlareWidth,
             alpha = darkGlareFactor,
         )
 
@@ -309,12 +294,11 @@ data class LiquidGlassConfig(
         val baseAlpha = glareRestAlpha.coerceAtMost(peakAlpha)
         val animatedAlpha = (baseAlpha + (peakAlpha - baseAlpha) * progress).coerceIn(0f, 1f)
         val animatedFalloff = glareFalloff * (1f + 0.25f * progress.coerceIn(0f, 1.5f))
-        return Highlight(
-            style = HighlightStyle.Default(
-                angle = glareAngle,
-                falloff = animatedFalloff,
-            ),
+        return DefaultKyantLight.copy(
             alpha = animatedAlpha,
+            style = DefaultKyantLight.style.let {
+                if (it is HighlightStyle.Default) it.copy(falloff = animatedFalloff) else it
+            },
         )
     }
 
@@ -323,14 +307,11 @@ data class LiquidGlassConfig(
         val peakAlpha = darkGlareFactor
         val animatedAlpha = (peakAlpha * (0.85f + 0.15f * progress)).coerceIn(0f, 1f)
         val animatedFalloff = darkGlareFalloff * (1f + 0.25f * progress.coerceIn(0f, 1.5f))
-        return Highlight(
-            style = HighlightStyle.Default(
-                color = Color.Black.copy(alpha = darkGlareAlpha),
-                blendMode = BlendMode.SrcOver,
-                angle = darkGlareAngle,
-                falloff = animatedFalloff,
-            ),
+        return DefaultKyantDark.copy(
             alpha = animatedAlpha,
+            style = DefaultKyantDark.style.let {
+                if (it is HighlightStyle.Default) it.copy(falloff = animatedFalloff) else it
+            },
         )
     }
 
