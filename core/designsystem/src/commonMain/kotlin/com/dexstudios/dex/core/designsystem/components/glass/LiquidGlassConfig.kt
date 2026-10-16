@@ -39,7 +39,7 @@ object LiquidGlassTokens {
      */
     val DarkGlareAngle = 180f
     val DarkGlareFalloff = 2.5f
-    val DarkGlareAlpha = 0.50f
+    val DarkGlareAlpha = 0.44f
     val DarkGlareFactor = 0.80f
 
     val SheetGlareAngle = 90f

@@ -21,7 +21,7 @@ val DefaultGlareWidth = 1.dp
 const val DefaultGlareAngle = 90f
 const val DefaultGlareIntensity = 0.78f
 const val DefaultDarkGlareAngle = 180f
-const val DefaultDarkGlareIntensity = 0.42f
+const val DefaultDarkGlareIntensity = 0.36f
 
 /**
  * Applies a smooth vertical fading edge (alpha gradient mask) to scrollable containers,
