@@ -2,6 +2,7 @@ package com.dexstudios.dex.core.designsystem.components.glass
 
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -12,12 +13,17 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceAtMost
@@ -29,18 +35,15 @@ import com.kyant.backdrop.isRuntimeShaderSupported
 import org.intellij.lang.annotations.Language
 import kotlin.math.PI
 import kotlin.math.ceil
+import kotlin.math.exp
 
 /**
- * Kyant's DefaultHighlight shader, vendored from
- * [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) (Apache-2.0)
- * `backdrop/.../internal/Shaders.kt`. The library keeps the string `internal`, and
- * `HighlightStyle.createShader` requires a `sealed` cache we cannot implement, so the
- * only public path to this shader is `drawBackdrop`'s single highlight slot. To paint
- * a **second** dark lobe (or a rim with no backdrop at all) we run the same AGSL here
- * through the public `RuntimeShader` / `asComposeShader` API.
+ * Kyant's DefaultHighlight shader (Apache-2.0, AndroidLiquidGlass / Shaders.kt),
+ * plus an Ambient one-sided mode and an intensity-driven thickness taper.
  *
- * Formula: `pow(abs(dot(sdfGradient, direction(angle))), falloff)` — a symmetric
- * twin-lobe rim. `abs` lights both sides of the angle axis; `color` tints the lobes.
+ * The library keeps the AGSL string `internal` and `HighlightStyle.createShader`
+ * needs a `sealed` cache we cannot implement, so dual-lobe / no-backdrop rims run
+ * the shader here via public `RuntimeShader` / `asComposeShader`.
  */
 @Language("AGSL")
 private const val RoundedRectSDF = """
@@ -79,6 +82,7 @@ layout(color) uniform half4 color;
 uniform float angle;
 uniform float falloff;
 uniform float thickness;
+uniform float oneSided;
 
 $RoundedRectSDF
 
@@ -93,9 +97,13 @@ half4 main(float2 coord) {
     float d = dot(grad, normal);
     float intensity = pow(abs(d), falloff);
 
-    // Taper thickness with the same intensity: the lobe peak stays thick, the
-    // arc thins as it runs toward the center. A uniform stroke only faded alpha
-    // (constant geometric width); this shrinks the visible band instead.
+    // Ambient (oneSided=1): only the +normal half, matching the library's
+    // `step(0, d)` mask. Default keeps the twin-lobe `abs(d)`.
+    if (oneSided > 0.5) {
+        intensity *= step(0.0, d);
+    }
+
+    // Taper: lobe peak stays thick, arc thins toward the center.
     float sd = sdRoundedRect(centeredCoord, halfSize, radius);
     float inward = max(0.0, -sd);
     float band = 1.0 - smoothstep(0.0, thickness * max(intensity, 0.12), inward);
@@ -130,21 +138,18 @@ val DefaultKyantDark: Highlight = Highlight(
 )
 
 /** Full-perimeter hairline border: uniform 0.5dp black, no directional falloff. */
-val DefaultKyantHairlineWidth = 0.35.dp
+val DefaultKyantHairlineWidth = 0.5.dp
 val DefaultKyantHairlineColor: Color = Color.Black
 
 /**
  * Dual-lobe kyant AGSL rim: light specular at [DefaultGlareAngle] (90°) and a dark
  * black highlight at [DefaultDarkGlareAngle] (180°). No backdrop sampling, no lens,
- * no refraction — only the SDF stroke shader.
+ * no refraction.
  *
- * Also paints a uniform [hairlineWidth] black border around the whole shape, and
- * feathers the dark lobe (wider faint passes under the core) so it blurs slightly
- * without gaining thickness.
- *
- * Use on flat surfaces where nothing needs to refract through the control. For glass
- * that already paints light via `drawBackdrop`'s `highlight` slot, pass
- * `highlight = { null }` and keep only [darkHighlight].
+ * Parity with the library `HighlightNode`: offscreen [GraphicsLayer] with layer-level
+ * alpha/blend, stroke blur scaled by [Highlight.blurRadius], Plain = solid stroke,
+ * Ambient = one-sided shader. Plus a uniform hairline under the lobes and an
+ * intensity-driven thickness taper on the AGSL path.
  */
 fun Modifier.kyantRim(
     shape: Shape,
@@ -189,69 +194,83 @@ private class KyantRimNode(var shape: Shape, var highlight: () -> Highlight?, va
     private val shaders = mutableMapOf<String, RuntimeShader>()
     private val paint = Paint().apply { style = PaintingStyle.Stroke }
     private var clipPath: Path? = null
+    private var highlightLayer: GraphicsLayer? = null
+
+    override fun onAttach() {
+        highlightLayer = requireGraphicsContext().createGraphicsLayer()
+    }
+
+    override fun onDetach() {
+        highlightLayer?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
+        highlightLayer = null
+        shaders.clear()
+        clipPath = null
+    }
 
     override fun ContentDrawScope.draw() {
         drawContent()
-        // Order matters: hairline is the edge definition and must sit UNDER the
-        // lobes. Drawing it last paints black over the 90° specular and kills it.
+        // Hairline is the edge definition and sits UNDER the lobes.
         drawHairline()
-        darkHighlight?.let { drawKyantStroke(it(), soft = true) }
-        drawKyantStroke(highlight(), soft = false)
+        darkHighlight?.let { drawKyantStroke(it()) }
+        drawKyantStroke(highlight())
     }
 
     /** Uniform hairline border around the entire shape (no directional shader). */
     private fun DrawScope.drawHairline() {
         if (hairlineWidth.value <= 0f || hairlineAlpha <= 0f) return
         val outline = shape.createOutline(size, layoutDirection, this)
-        // No ceil: 0.5dp must stay 0.5dp. *2 + clip-to-shape = half the centered
-        // stroke is visible, i.e. exactly hairlineWidth on the edge.
         val strokeWidth = hairlineWidth.toPx().fastCoerceAtMost(size.minDimension / 2f) * 2f
         paint.shader = null
-        paint.color = hairlineColor
+        paint.color = hairlineColor.copy(alpha = hairlineAlpha)
         paint.strokeWidth = strokeWidth
-        drawIntoCanvas { canvas ->
-            canvas.save()
-            clipTo(outline)
-            paint.alpha = hairlineAlpha
-            canvas.drawOutline(outline, paint)
-            canvas.restore()
-        }
+        paint.alpha = 1f
+        drawIntoCanvasClip(outline, listOf(strokeWidth to 1f))
     }
 
     /**
-     * @param soft Feather the dark lobe with wider faint passes under the core, so the
-     * edge blooms slightly while the visible core thickness stays [Highlight.width].
-     * True Gaussian stroke blur lives on the library's internal `Paint.blur`; this is
-     * the portable approximation.
+     * Library-faithful stroke: record into a [GraphicsLayer] (1px pad for blur bleed),
+     * apply [Highlight.alpha] and [HighlightStyle.blendMode] at layer level, and soften
+     * the edge with a Gaussian-weighted multi-pass stand-in for the internal
+     * `Paint.blur(blurRadius)`.
      */
-    private fun DrawScope.drawKyantStroke(highlight: Highlight?, soft: Boolean) {
+    private fun DrawScope.drawKyantStroke(highlight: Highlight?) {
         if (highlight == null || highlight.width.value <= 0f || highlight.alpha <= 0f) return
 
         val style = highlight.style
+        val oneSided: Float
         val angle: Float
         val falloff: Float
         val rgb: Color
         val blend: BlendMode
+        val useShader: Boolean
         when (style) {
             is HighlightStyle.Default -> {
                 angle = style.angle
                 falloff = style.falloff
                 rgb = style.color
                 blend = style.blendMode
+                oneSided = 0f
+                useShader = true
             }
 
             is HighlightStyle.Plain -> {
-                angle = DefaultGlareAngle
+                // Library createShader returns null — solid rim, no directional AGSL.
+                angle = 0f
                 falloff = 1f
                 rgb = style.color
                 blend = style.blendMode
+                oneSided = 0f
+                useShader = false
             }
 
             is HighlightStyle.Ambient -> {
+                // Library Ambient shader: hardcoded 45°, falloff 1, one-sided.
                 angle = 45f
                 falloff = 1f
                 rgb = style.color
                 blend = style.blendMode
+                oneSided = 1f
+                useShader = true
             }
 
             else -> {
@@ -259,50 +278,92 @@ private class KyantRimNode(var shape: Shape, var highlight: () -> Highlight?, va
                 falloff = 1f
                 rgb = style.color
                 blend = BlendMode.SrcOver
+                oneSided = 0f
+                useShader = false
             }
         }
 
         val outline = shape.createOutline(size, layoutDirection, this)
-        // Library parity: stroke is doubled and clipped to the shape, so only the
-        // inner half of the centered stroke reads as a rim on the edge.
         val coreWidth = ceil(highlight.width.toPx().fastCoerceAtMost(size.minDimension / 2f)) * 2f
-
-        paint.color = rgb.copy(alpha = 1f)
-        paint.blendMode = blend
-        // Visible band after clip = coreWidth/2. Shader tapers inward over
-        // thickness*intensity so the lobe peak stays thick and the arc thins
-        // toward the center — not a constant-width stroke with fading alpha.
+        val blurPx = highlight.blurRadius.toPx().fastCoerceAtMost(size.minDimension / 2f)
         val taperPx = coreWidth * 0.5f
-        paint.shader = if (isRuntimeShaderSupported()) {
-            obtainShader(angle, falloff, rgb, taperPx).asComposeShader()
+
+        // Preserve style.color alpha for the no-shader fallback (library parity).
+        paint.color = rgb
+        paint.blendMode = BlendMode.SrcOver // layer carries the real blend
+        paint.shader = if (useShader && isRuntimeShaderSupported()) {
+            obtainShader(angle, falloff, rgb.copy(alpha = 1f), taperPx, oneSided).asComposeShader()
         } else {
             null
         }
 
-        // Feather under the core: wider + fainter = soft inner falloff after clip,
-        // while the core pass keeps the nominal thickness.
-        val passes =
-            if (soft) {
-                listOf(
-                    coreWidth * 2.6f to highlight.alpha * 0.07f,
-                    coreWidth * 1.45f to highlight.alpha * 0.18f,
-                    coreWidth to highlight.alpha,
-                )
-            } else {
-                listOf(coreWidth to highlight.alpha)
-            }
+        // Gaussian stand-in: sample the stroke at several widths with exp weights
+        // so the edge softens over ~blurRadius instead of a hard cut.
+        val passes = softPasses(coreWidth, blurPx)
 
-        drawIntoCanvas { canvas ->
-            canvas.save()
-            clipTo(outline)
-            for ((width, alpha) in passes) {
-                if (alpha <= 0f) continue
-                paint.strokeWidth = width
-                paint.alpha = alpha
-                canvas.drawOutline(outline, paint)
-            }
-            canvas.restore()
+        val layer = highlightLayer ?: run {
+            // No graphics context — direct draw with paint-level alpha.
+            paint.alpha = highlight.alpha
+            drawIntoCanvasClip(outline, passes)
+            return
         }
+
+        val pad = if (blurPx > 0f) 1 else 0
+        val safeSize = IntSize(ceil(size.width).toInt() + pad * 2, ceil(size.height).toInt() + pad * 2)
+
+        layer.alpha = highlight.alpha
+        layer.blendMode = blend
+        layer.record(safeSize) {
+            if (pad != 0) {
+                translate(pad.toFloat(), pad.toFloat()) {
+                    paint.strokeWidth = coreWidth
+                    drawIntoCanvasClip(outline, passes)
+                }
+            } else {
+                paint.strokeWidth = coreWidth
+                drawIntoCanvasClip(outline, passes)
+            }
+        }
+
+        if (pad != 0) {
+            translate(-pad.toFloat(), -pad.toFloat()) { drawLayer(layer) }
+        } else {
+            drawLayer(layer)
+        }
+    }
+
+    private fun DrawScope.drawIntoCanvasClip(outline: Outline, passes: List<Pair<Float, Float>>) {
+        val canvas = drawContext.canvas
+        canvas.save()
+        clipTo(outline)
+        for ((width, alpha) in passes) {
+            if (alpha <= 0f) continue
+            paint.strokeWidth = width
+            paint.alpha = alpha
+            canvas.drawOutline(outline, paint)
+        }
+        canvas.restore()
+    }
+
+    /**
+     * Widths/alphas approximating `Paint.blur(blurRadius)`. Core width at full
+     * alpha, plus a short Gaussian tail. `blurRadius = 0` → a single hard pass.
+     */
+    private fun softPasses(coreWidth: Float, blurPx: Float): List<Pair<Float, Float>> {
+        if (blurPx <= 0.5f) return listOf(coreWidth to 1f)
+        val steps = 4
+        val result = ArrayList<Pair<Float, Float>>(steps + 1)
+        // Core
+        result.add(coreWidth to 1f)
+        // Tail: wider strokes, exponentially falling alpha (sigma ~ blurPx)
+        val sigma = blurPx.coerceAtLeast(0.5f)
+        for (i in 1..steps) {
+            val t = i / steps.toFloat()
+            val width = coreWidth + blurPx * 2f * t
+            val weight = exp(-0.5f * (blurPx * t / sigma) * (blurPx * t / sigma)) * 0.45f
+            result.add(width to weight)
+        }
+        return result
     }
 
     private fun DrawScope.clipTo(outline: Outline) {
@@ -321,22 +382,17 @@ private class KyantRimNode(var shape: Shape, var highlight: () -> Highlight?, va
         }
     }
 
-    private fun DrawScope.obtainShader(angle: Float, falloff: Float, color: Color, thickness: Float): RuntimeShader {
-        val key = "Default|$angle|$falloff|$color|$thickness"
-        val shader = shaders.getOrPut(key) { RuntimeShader(KyantHighlightShader) }
-        // Uniforms are reapplied every frame: size tracks the node bounds.
+    private fun DrawScope.obtainShader(angle: Float, falloff: Float, color: Color, thickness: Float, oneSided: Float): RuntimeShader {
+        val key = "Default|$angle|$falloff|$color|$thickness|$oneSided"
+        val shader: RuntimeShader = shaders.getOrPut(key) { RuntimeShader(KyantHighlightShader) }
         shader.setFloatUniform("size", size.width, size.height)
         shader.setFloatUniform("cornerRadii", cornerRadiiOf(shape))
         shader.setColorUniform("color", color.copy(alpha = 1f))
         shader.setFloatUniform("angle", angle * (PI / 180f).toFloat())
         shader.setFloatUniform("falloff", falloff)
         shader.setFloatUniform("thickness", thickness)
+        shader.setFloatUniform("oneSided", oneSided)
         return shader
-    }
-
-    override fun onDetach() {
-        shaders.clear()
-        clipPath = null
     }
 }
 
