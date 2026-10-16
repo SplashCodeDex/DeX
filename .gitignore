@@ -66,3 +66,6 @@ oauth.local.json
 *.deps.json
 *.runtimeconfig.json
 server/build/
+# MiMo Desktop agent session state
+/.mimocode/
+

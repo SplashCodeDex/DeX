@@ -121,8 +121,8 @@ val DefaultKyantDark: Highlight = Highlight(
 )
 
 /** Full-perimeter hairline border: uniform 0.5dp black, no directional falloff. */
-val DefaultKyantHairlineWidth = 0.5.dp
-val DefaultKyantHairlineColor: Color = PaletteInk
+val DefaultKyantHairlineWidth = 0.35.dp
+val DefaultKyantHairlineColor: Color = Color.Black
 
 /**
  * Dual-lobe kyant AGSL rim: light specular at [DefaultGlareAngle] (90°) and a dark
@@ -143,7 +143,7 @@ fun Modifier.kyantRim(
     darkHighlight: (() -> Highlight?)? = { DefaultKyantDark },
     hairlineWidth: Dp = DefaultKyantHairlineWidth,
     hairlineColor: Color = DefaultKyantHairlineColor,
-    hairlineAlpha: Float = 1f,
+    hairlineAlpha: Float = 0.38f,
 ): Modifier = this then KyantRimElement(shape, highlight, darkHighlight, hairlineWidth, hairlineColor, hairlineAlpha)
 
 private data class KyantRimElement(
@@ -188,12 +188,13 @@ private class KyantRimNode(var shape: Shape, var highlight: () -> Highlight?, va
         drawHairline()
     }
 
-    /** Uniform 0.5dp black border around the entire shape (no directional shader). */
+    /** Uniform hairline border around the entire shape (no directional shader). */
     private fun DrawScope.drawHairline() {
         if (hairlineWidth.value <= 0f || hairlineAlpha <= 0f) return
         val outline = shape.createOutline(size, layoutDirection, this)
-        // *2 + clip-to-shape = the inner half reads as a hairline on the edge.
-        val strokeWidth = ceil(hairlineWidth.toPx().fastCoerceAtMost(size.minDimension / 2f)) * 2f
+        // No ceil: 0.5dp must stay 0.5dp. *2 + clip-to-shape = half the centered
+        // stroke is visible, i.e. exactly hairlineWidth on the edge.
+        val strokeWidth = hairlineWidth.toPx().fastCoerceAtMost(size.minDimension / 2f) * 2f
         paint.shader = null
         paint.color = hairlineColor
         paint.strokeWidth = strokeWidth
@@ -262,8 +263,8 @@ private class KyantRimNode(var shape: Shape, var highlight: () -> Highlight?, va
         val passes =
             if (soft) {
                 listOf(
-                    coreWidth * 3.2f to highlight.alpha * 0.10f,
-                    coreWidth * 1.7f to highlight.alpha * 0.28f,
+                    coreWidth * 2.6f to highlight.alpha * 0.07f,
+                    coreWidth * 1.45f to highlight.alpha * 0.18f,
                     coreWidth to highlight.alpha,
                 )
             } else {

@@ -59,7 +59,7 @@ import androidx.compose.ui.graphics.Color
  * @param accessible the higher-contrast variant for this mode, for text and thin
  *   strokes that must stay legible against the surface.
  */
-data class AppleTint(val default: Color, val accessible: Color) {
+data class AppleTint(val default: Color, val accessible: Color = default) {
     /**
      * Picks which variant to draw with.
      *
@@ -77,25 +77,15 @@ data class AppleTint(val default: Color, val accessible: Color) {
  * palette their mode resolves to.
  */
 data class ApplePalette(
-    // --- Hues ----------------------------------------------------------------
-    val mint: AppleTint,
-    val teal: AppleTint,
-    val cyan: AppleTint,
+    // Only hues with real call-site access. Unused tints (mint/teal/cyan/pink/
+    // brown/yellow/systemGray…systemGray5) were removed — reintroduce via the
+    // palette picker if a role needs them again.
     val blue: AppleTint,
     val indigo: AppleTint,
     val purple: AppleTint,
-    val pink: AppleTint,
-    val brown: AppleTint,
     val red: AppleTint,
     val orange: AppleTint,
-    val yellow: AppleTint,
     val green: AppleTint,
-    // --- Neutrals (systemGray…systemGray6) -----------------------------------
-    val systemGray: AppleTint,
-    val systemGray2: AppleTint,
-    val systemGray3: AppleTint,
-    val systemGray4: AppleTint,
-    val systemGray5: AppleTint,
     val systemGray6: AppleTint,
 )
 
@@ -103,48 +93,26 @@ data class ApplePalette(
 // Light-mode module
 // ----------------------------------------------------------------------------
 val AppleLightPalette = ApplePalette(
-    mint = AppleTint(default = Color(0xFF00C7BE), accessible = Color(0xFF0C817B)),
-    teal = AppleTint(default = Color(0xFF30B0C7), accessible = Color(0xFF008299)),
-    cyan = AppleTint(default = Color(0xFF32ADE6), accessible = Color(0xFF0071A4)),
     blue = AppleTint(default = Color(0xFF007AFF), accessible = Color(0xFF0040DD)),
     indigo = AppleTint(default = Color(0xFF5856D6), accessible = Color(0xFF3634A3)),
     purple = AppleTint(default = Color(0xFFAF52DE), accessible = Color(0xFF8944AB)),
-    pink = AppleTint(default = Color(0xFFFF2D55), accessible = Color(0xFFD30F45)),
-    brown = AppleTint(default = Color(0xFFA5845E), accessible = Color(0xFF7F6545)),
-    red = AppleTint(default = Color(0xFFFF3B30), accessible = Color(0xFFD70015)),
-    orange = AppleTint(default = Color(0xFFFF9500), accessible = Color(0xFFC93400)),
-    yellow = AppleTint(default = Color(0xFFFFCC00), accessible = Color(0xFFB25000)),
-    green = AppleTint(default = Color(0xFF34C759), accessible = Color(0xFF248A3D)),
-    systemGray = AppleTint(default = Color(0xFF8E8E93), accessible = Color(0xFF6C6C70)),
-    systemGray2 = AppleTint(default = Color(0xFFAEAEB2), accessible = Color(0xFF8E8E93)),
-    systemGray3 = AppleTint(default = Color(0xFFC7C7CC), accessible = Color(0xFFAEAEB2)),
-    systemGray4 = AppleTint(default = Color(0xFFD1D1D6), accessible = Color(0xFFBCBCC0)),
-    systemGray5 = AppleTint(default = Color(0xFFE5E5EA), accessible = Color(0xFFD8D8DC)),
-    systemGray6 = AppleTint(default = Color(0xFFF2F2F7), accessible = Color(0xFFEBEBF0)),
+    red = AppleTint(default = Color(0xFFFF3B30)),
+    orange = AppleTint(default = Color(0xFFFF9500)),
+    green = AppleTint(default = Color(0xFF34C759)),
+    systemGray6 = AppleTint(default = Color(0xFFF2F2F7)),
 )
 
 // ----------------------------------------------------------------------------
 // Dark-mode module
 // ----------------------------------------------------------------------------
 val AppleDarkPalette = ApplePalette(
-    mint = AppleTint(default = Color(0xFF66D4CF), accessible = Color(0xFF66D4CF)),
-    teal = AppleTint(default = Color(0xFF40C8E0), accessible = Color(0xFF5DE6FF)),
-    cyan = AppleTint(default = Color(0xFF64D2FF), accessible = Color(0xFF70D7FF)),
     blue = AppleTint(default = Color(0xFF0A84FF), accessible = Color(0xFF409CFF)),
     indigo = AppleTint(default = Color(0xFF5E5CE6), accessible = Color(0xFF7D7AFF)),
     purple = AppleTint(default = Color(0xFFBF5AF2), accessible = Color(0xFFDA8FFF)),
-    pink = AppleTint(default = Color(0xFFFF3760), accessible = Color(0xFFFF6482)),
-    brown = AppleTint(default = Color(0xFFAC8E68), accessible = Color(0xFFB59469)),
-    red = AppleTint(default = Color(0xFFFF453A), accessible = Color(0xFFFF6961)),
-    orange = AppleTint(default = Color(0xFFFF9F0A), accessible = Color(0xFFFFB340)),
-    yellow = AppleTint(default = Color(0xFFFFD60A), accessible = Color(0xFFFFD426)),
-    green = AppleTint(default = Color(0xFF30D158), accessible = Color(0xFF30DB5B)),
-    systemGray = AppleTint(default = Color(0xFF8E8E93), accessible = Color(0xFFAEAEB2)),
-    systemGray2 = AppleTint(default = Color(0xFF636366), accessible = Color(0xFF7C7C80)),
-    systemGray3 = AppleTint(default = Color(0xFF48484A), accessible = Color(0xFF545456)),
-    systemGray4 = AppleTint(default = Color(0xFF3A3A3C), accessible = Color(0xFF444446)),
-    systemGray5 = AppleTint(default = Color(0xFF2C2C2E), accessible = Color(0xFF363638)),
-    systemGray6 = AppleTint(default = Color(0xFF1C1C1E), accessible = Color(0xFF242426)),
+    red = AppleTint(default = Color(0xFFFF453A)),
+    orange = AppleTint(default = Color(0xFFFF9F0A)),
+    green = AppleTint(default = Color(0xFF30D158)),
+    systemGray6 = AppleTint(default = Color(0xFF1C1C1E)),
 )
 
 /**
