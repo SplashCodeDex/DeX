@@ -17,7 +17,9 @@ import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceAtMost
 import com.dexstudios.dex.core.designsystem.theme.PaletteInk
 import com.dexstudios.dex.core.designsystem.theme.PaletteMist
@@ -120,35 +122,60 @@ val DefaultKyantDark: Highlight = Highlight(
     ),
 )
 
+/** Full-perimeter hairline border: uniform 0.5dp black, no directional falloff. */
+val DefaultKyantHairlineWidth = 0.5.dp
+val DefaultKyantHairlineColor: Color = PaletteInk
+
 /**
  * Dual-lobe kyant AGSL rim: light specular at [DefaultGlareAngle] (90°) and a dark
- * black highlight at [DefaultDarkGlareAngle] (180°). No backdrop sampling, no blur,
- * no lens, no refraction — only the SDF stroke shader.
+ * black highlight at [DefaultDarkGlareAngle] (180°). No backdrop sampling, no lens,
+ * no refraction — only the SDF stroke shader.
+ *
+ * Also paints a uniform [hairlineWidth] black border around the whole shape, and
+ * feathers the dark lobe (wider faint passes under the core) so it blurs slightly
+ * without gaining thickness.
  *
  * Use on flat surfaces where nothing needs to refract through the control. For glass
  * that already paints light via `drawBackdrop`'s `highlight` slot, pass
  * `highlight = { null }` and keep only [darkHighlight].
  */
-fun Modifier.kyantRim(shape: Shape, highlight: () -> Highlight? = { DefaultKyantLight }, darkHighlight: (() -> Highlight?)? = { DefaultKyantDark }): Modifier =
-    this then KyantRimElement(shape, highlight, darkHighlight)
+fun Modifier.kyantRim(
+    shape: Shape,
+    highlight: () -> Highlight? = { DefaultKyantLight },
+    darkHighlight: (() -> Highlight?)? = { DefaultKyantDark },
+    hairlineWidth: Dp = DefaultKyantHairlineWidth,
+    hairlineColor: Color = DefaultKyantHairlineColor,
+    hairlineAlpha: Float = 1f,
+): Modifier = this then KyantRimElement(shape, highlight, darkHighlight, hairlineWidth, hairlineColor, hairlineAlpha)
 
-private data class KyantRimElement(val shape: Shape, val highlight: () -> Highlight?, val darkHighlight: (() -> Highlight?)?) : ModifierNodeElement<KyantRimNode>() {
-    override fun create(): KyantRimNode = KyantRimNode(shape, highlight, darkHighlight)
+private data class KyantRimElement(
+    val shape: Shape,
+    val highlight: () -> Highlight?,
+    val darkHighlight: (() -> Highlight?)?,
+    val hairlineWidth: Dp,
+    val hairlineColor: Color,
+    val hairlineAlpha: Float,
+) : ModifierNodeElement<KyantRimNode>() {
+    override fun create(): KyantRimNode = KyantRimNode(shape, highlight, darkHighlight, hairlineWidth, hairlineColor, hairlineAlpha)
 
     override fun update(node: KyantRimNode) {
         node.shape = shape
         node.highlight = highlight
         node.darkHighlight = darkHighlight
+        node.hairlineWidth = hairlineWidth
+        node.hairlineColor = hairlineColor
+        node.hairlineAlpha = hairlineAlpha
         node.invalidateDraw()
     }
 
     override fun InspectorInfo.inspectableProperties() {
         name = "kyantRim"
         properties["shape"] = shape
+        properties["hairlineWidth"] = hairlineWidth
     }
 }
 
-private class KyantRimNode(var shape: Shape, var highlight: () -> Highlight?, var darkHighlight: (() -> Highlight?)?) :
+private class KyantRimNode(var shape: Shape, var highlight: () -> Highlight?, var darkHighlight: (() -> Highlight?)?, var hairlineWidth: Dp, var hairlineColor: Color, var hairlineAlpha: Float) :
     Modifier.Node(),
     DrawModifierNode {
 
@@ -158,11 +185,36 @@ private class KyantRimNode(var shape: Shape, var highlight: () -> Highlight?, va
 
     override fun ContentDrawScope.draw() {
         drawContent()
-        drawKyantStroke(highlight())
-        darkHighlight?.let { drawKyantStroke(it()) }
+        drawKyantStroke(highlight(), soft = false)
+        darkHighlight?.let { drawKyantStroke(it(), soft = true) }
+        drawHairline()
     }
 
-    private fun DrawScope.drawKyantStroke(highlight: Highlight?) {
+    /** Uniform 0.5dp black border around the entire shape (no directional shader). */
+    private fun DrawScope.drawHairline() {
+        if (hairlineWidth.value <= 0f || hairlineAlpha <= 0f) return
+        val outline = shape.createOutline(size, layoutDirection, this)
+        // *2 + clip-to-shape = the inner half reads as a hairline on the edge.
+        val strokeWidth = ceil(hairlineWidth.toPx().fastCoerceAtMost(size.minDimension / 2f)) * 2f
+        paint.shader = null
+        paint.color = hairlineColor
+        paint.strokeWidth = strokeWidth
+        drawIntoCanvas { canvas ->
+            canvas.save()
+            clipTo(outline)
+            paint.alpha = hairlineAlpha
+            canvas.drawOutline(outline, paint)
+            canvas.restore()
+        }
+    }
+
+    /**
+     * @param soft Feather the dark lobe with wider faint passes under the core, so the
+     * edge blooms slightly while the visible core thickness stays [Highlight.width].
+     * True Gaussian stroke blur lives on the library's internal `Paint.blur`; this is
+     * the portable approximation.
+     */
+    private fun DrawScope.drawKyantStroke(highlight: Highlight?, soft: Boolean) {
         if (highlight == null || highlight.width.value <= 0f || highlight.alpha <= 0f) return
 
         val style = highlight.style
@@ -177,7 +229,6 @@ private class KyantRimNode(var shape: Shape, var highlight: () -> Highlight?, va
             }
 
             is HighlightStyle.Plain -> {
-                // No directional shader — solid rim at the stroke's colour.
                 angle = DefaultGlareAngle
                 falloff = 1f
                 rgb = style.color
@@ -199,23 +250,37 @@ private class KyantRimNode(var shape: Shape, var highlight: () -> Highlight?, va
         val outline = shape.createOutline(size, layoutDirection, this)
         // Library parity: stroke is doubled and clipped to the shape, so only the
         // inner half of the centered stroke reads as a rim on the edge.
-        val strokeWidth = ceil(highlight.width.toPx().fastCoerceAtMost(size.minDimension / 2f)) * 2f
+        val coreWidth = ceil(highlight.width.toPx().fastCoerceAtMost(size.minDimension / 2f)) * 2f
 
         paint.color = rgb.copy(alpha = 1f)
-        paint.strokeWidth = strokeWidth
         paint.shader = if (isRuntimeShaderSupported()) {
             obtainShader(angle, falloff, rgb).asComposeShader()
         } else {
             null
         }
 
+        // Feather under the core: wider + fainter = soft inner falloff after clip,
+        // while the core pass keeps the nominal thickness.
+        val passes =
+            if (soft) {
+                listOf(
+                    coreWidth * 3.2f to highlight.alpha * 0.10f,
+                    coreWidth * 1.7f to highlight.alpha * 0.28f,
+                    coreWidth to highlight.alpha,
+                )
+            } else {
+                listOf(coreWidth to highlight.alpha)
+            }
+
         drawIntoCanvas { canvas ->
             canvas.save()
             clipTo(outline)
-            // Premultiply alpha onto the shader colour by drawing through a layer
-            // would be ideal; Paint.alpha is the portable knob here.
-            paint.alpha = highlight.alpha
-            canvas.drawOutline(outline, paint)
+            for ((width, alpha) in passes) {
+                if (alpha <= 0f) continue
+                paint.strokeWidth = width
+                paint.alpha = alpha
+                canvas.drawOutline(outline, paint)
+            }
             canvas.restore()
         }
     }
