@@ -93,26 +93,26 @@ data class ApplePalette(
 // Light-mode module
 // ----------------------------------------------------------------------------
 val AppleLightPalette = ApplePalette(
-    blue = AppleTint(default = Color(0xFF007AFF), accessible = Color(0xFF0040DD)),
+    blue = AppleTint(default = PaletteAccent, accessible = PaletteAccent),
     indigo = AppleTint(default = Color(0xFF5856D6), accessible = Color(0xFF3634A3)),
     purple = AppleTint(default = Color(0xFFAF52DE), accessible = Color(0xFF8944AB)),
-    red = AppleTint(default = Color(0xFFFF3B30)),
-    orange = AppleTint(default = Color(0xFFFF9500)),
+    red = AppleTint(default = PaletteRedDark),
+    orange = AppleTint(default = PaletteOrange),
     green = AppleTint(default = Color(0xFF34C759)),
-    systemGray6 = AppleTint(default = Color(0xFFF2F2F7)),
+    systemGray6 = AppleTint(default = PaletteMist),
 )
 
 // ----------------------------------------------------------------------------
 // Dark-mode module
 // ----------------------------------------------------------------------------
 val AppleDarkPalette = ApplePalette(
-    blue = AppleTint(default = Color(0xFF0A84FF), accessible = Color(0xFF409CFF)),
+    blue = AppleTint(default = PaletteAccent, accessible = PaletteAccent),
     indigo = AppleTint(default = Color(0xFF5E5CE6), accessible = Color(0xFF7D7AFF)),
     purple = AppleTint(default = Color(0xFFBF5AF2), accessible = Color(0xFFDA8FFF)),
-    red = AppleTint(default = Color(0xFFFF453A)),
-    orange = AppleTint(default = Color(0xFFFF9F0A)),
+    red = AppleTint(default = PaletteRedDark),
+    orange = AppleTint(default = PaletteOrange),
     green = AppleTint(default = Color(0xFF30D158)),
-    systemGray6 = AppleTint(default = Color(0xFF1C1C1E)),
+    systemGray6 = AppleTint(default = PaletteInk),
 )
 
 /**

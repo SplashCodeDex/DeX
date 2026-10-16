@@ -50,20 +50,20 @@ enum class FileCategory {
 val FileCategoryColors: Map<FileCategory, Color> = mapOf(
     FileCategory.Image to Color(0xFF60A5FA),
     FileCategory.Video to Color(0xFFF472B6),
-    FileCategory.Audio to Color(0xFFA78BFA),
-    FileCategory.Document to Color(0xFFE53935),
+    FileCategory.Audio to FileAudioColor,
+    FileCategory.Document to PaletteRedDark,
     FileCategory.Text to Color(0xFF1E88E5),
     FileCategory.Spreadsheet to Color(0xFF43A047),
     FileCategory.Presentation to Color(0xFFF4511E),
-    FileCategory.Archive to Color(0xFFFB8C00),
+    FileCategory.Archive to PaletteOrange,
     FileCategory.Package to Color(0xFF00897B),
     FileCategory.Source to Color(0xFF5E35B1),
-    FileCategory.Folder to Color(0xFFFBBF24),
+    FileCategory.Folder to FileFolderColor,
     FileCategory.Generic to Color(0xFF9CA3AF),
 )
 
 /** Colour for the "add folder" affordance, which is an action rather than a file. */
-val AddFolderColor: Color = Color(0xFF10B981)
+val AddFolderColor: Color = FileFolderColor
 
 private val CATEGORY_BY_EXTENSION: Map<String, FileCategory> = buildMap {
     fun put(category: FileCategory, vararg extensions: String) {

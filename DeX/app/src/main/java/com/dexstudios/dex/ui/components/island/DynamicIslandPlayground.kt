@@ -72,6 +72,10 @@ import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import com.dexstudios.dex.core.designsystem.theme.PaletteInk
+import com.dexstudios.dex.core.designsystem.theme.PaletteCharcoal
+import com.dexstudios.dex.core.designsystem.theme.PaletteMist
+import com.dexstudios.dex.core.designsystem.theme.PaletteWhite
 
 /**
  * Filter categories for grouping playground configuration settings.
@@ -425,7 +429,7 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                                     Icon(
                                         imageVector = MaterialSymbols.CheckCircle,
                                         contentDescription = "Pill Action",
-                                        tint = if (isRestingDark) MaterialTheme.colorScheme.onPrimaryContainer else Color(0xFF1E1E24),
+                                        tint = if (isRestingDark) MaterialTheme.colorScheme.onPrimaryContainer else PaletteInk,
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
@@ -434,12 +438,12 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                         expandedContent = { collapse ->
                             // Expanded Mock Pill: Strict stadium capsule (never rectangular)
                             val isPillDark = expandedButtonColor.luminance() < 0.5f || expandedButtonAlpha < 0.25f
-                            val pillTitleColor = if (isPillDark) Color.White else Color(0xFF1E1E24)
-                            val pillSubtitleColor = if (isPillDark) Color.White.copy(alpha = 0.7f) else Color(0xFF4A4A52)
+                            val pillTitleColor = if (isPillDark) Color.White else PaletteInk
+                            val pillSubtitleColor = if (isPillDark) Color.White.copy(alpha = 0.7f) else PaletteCharcoal
                             val pillIconBg = if (isPillDark) MaterialTheme.colorScheme.primaryContainer else Color.Black.copy(alpha = 0.08f)
-                            val pillIconTint = if (isPillDark) MaterialTheme.colorScheme.onPrimaryContainer else Color(0xFF1E1E24)
+                            val pillIconTint = if (isPillDark) MaterialTheme.colorScheme.onPrimaryContainer else PaletteInk
                             val pillCloseBg = if (isPillDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f) else Color.Black.copy(alpha = 0.08f)
-                            val pillCloseTint = if (isPillDark) Color.White else Color(0xFF1E1E24)
+                            val pillCloseTint = if (isPillDark) Color.White else PaletteInk
 
                             Row(
                                 modifier = Modifier
@@ -543,7 +547,7 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                                         tint = when {
                                             isCompanionActive -> MaterialTheme.colorScheme.onPrimary
                                             isRestingDark -> MaterialTheme.colorScheme.onPrimaryContainer
-                                            else -> Color(0xFF1E1E24)
+                                            else -> PaletteInk
                                         },
                                         modifier = Modifier.size(20.dp),
                                     )
@@ -553,10 +557,10 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                         expandedContent = { collapse ->
                             // Expanded Mock Pill: Strict stadium capsule (never rectangular)
                             val isPillDark = expandedButtonColor.luminance() < 0.5f || expandedButtonAlpha < 0.25f
-                            val pillTitleColor = if (isPillDark) Color.White else Color(0xFF1E1E24)
-                            val pillSubtitleColor = if (isPillDark) Color.White.copy(alpha = 0.7f) else Color(0xFF4A4A52)
+                            val pillTitleColor = if (isPillDark) Color.White else PaletteInk
+                            val pillSubtitleColor = if (isPillDark) Color.White.copy(alpha = 0.7f) else PaletteCharcoal
                             val pillIconBg = if (isPillDark) MaterialTheme.colorScheme.primaryContainer else Color.Black.copy(alpha = 0.08f)
-                            val pillIconTint = if (isPillDark) MaterialTheme.colorScheme.onPrimaryContainer else Color(0xFF1E1E24)
+                            val pillIconTint = if (isPillDark) MaterialTheme.colorScheme.onPrimaryContainer else PaletteInk
                             val pillActionBg = when {
                                 isCompanionActive -> MaterialTheme.colorScheme.primary
                                 isPillDark -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
@@ -564,7 +568,7 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                             }
                             val pillActionTint = if (isCompanionActive) MaterialTheme.colorScheme.onPrimary else pillIconTint
                             val pillCloseBg = if (isPillDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f) else Color.Black.copy(alpha = 0.08f)
-                            val pillCloseTint = if (isPillDark) Color.White else Color(0xFF1E1E24)
+                            val pillCloseTint = if (isPillDark) Color.White else PaletteInk
 
                             Row(
                                 modifier = Modifier
@@ -715,7 +719,7 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                     DeXSharedButton(
                         onClick = { showControls = !showControls },
                         style = labButtonStyle,
-                        containerColor = Color(0xFFF1F5F9),
+                        containerColor = PaletteMist,
                     ) {
                         Text(
                             text = if (showControls) "Hide Sliders" else "Tweak Sliders",
@@ -767,7 +771,7 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                             Toast.makeText(context, "Applied CodeDeX Tuned Defaults", Toast.LENGTH_SHORT).show()
                         },
                         style = labButtonStyle,
-                        containerColor = Color(0xFFF1F5F9),
+                        containerColor = PaletteMist,
                     ) {
                         Text(
                             text = "Default",
@@ -1310,11 +1314,11 @@ fun DynamicIslandPlayground(onDismiss: () -> Unit, modifier: Modifier = Modifier
                                 Spacer(modifier = Modifier.height(6.dp))
 
                                 val swatches = listOf(
-                                    "Obsidian" to Color(0xFF121214),
-                                    "Midnight" to Color(0xFF0F172A),
+                                    "Obsidian" to PaletteInk,
+                                    "Midnight" to PaletteInk,
                                     "Deep Slate" to Color(0xFF1E293B),
-                                    "Charcoal" to Color(0xFF262626),
-                                    "Pure White" to Color(0xFFFFFFFF),
+                                    "Charcoal" to PaletteInk,
+                                    "Pure White" to PaletteWhite,
                                     "Indigo" to Color(0xFF312E81),
                                     "Violet" to Color(0xFF4C1D95),
                                     "Emerald" to Color(0xFF064E3B),

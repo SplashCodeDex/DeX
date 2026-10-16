@@ -17,6 +17,7 @@ import com.dexstudios.dex.core.designsystem.theme.DeXTheme
 import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.dexstudios.dex.core.designsystem.theme.PaletteBlack
 
 @Composable
 fun LiquidGlassRefractionExperiment(
@@ -35,7 +36,7 @@ fun LiquidGlassRefractionExperiment(
         modifier = Modifier
             .fillMaxWidth()
             .height(250.dp)
-            .background(Color(0xFF080808)),
+            .background(PaletteBlack),
         contentAlignment = Alignment.Center,
     ) {
         // Background Scene
