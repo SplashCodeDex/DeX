@@ -24,6 +24,12 @@ const val DefaultDarkGlareAngle = 180f
 const val DefaultDarkGlareIntensity = 0.36f
 
 /**
+ * Flat (non-glass) surface fill alpha. Translucent so the kyant `Plus` rim can
+ * brighten the page through the fill instead of only the button's own color.
+ */
+const val DefaultFlatFillAlpha = 0.72f
+
+/**
  * Applies a smooth vertical fading edge (alpha gradient mask) to scrollable containers,
  * seamlessly dissolving scrolling items before they reach viewport boundaries instead of
  * hitting an abrupt, sharp cut-off.
