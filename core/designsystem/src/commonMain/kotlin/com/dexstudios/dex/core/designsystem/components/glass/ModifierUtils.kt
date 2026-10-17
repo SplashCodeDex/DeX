@@ -20,7 +20,9 @@ import androidx.compose.ui.unit.dp
 val DefaultGlareWidth = 1.dp
 const val DefaultGlareAngle = 90f
 const val DefaultGlareIntensity = 0.78f
-const val DefaultDarkGlareAngle = 180f
+
+/** Inner dark shade shares the light specular's arc (not a 180° border lobe). */
+const val DefaultDarkGlareAngle = 90f
 const val DefaultDarkGlareIntensity = 0.36f
 
 /**
