@@ -21,8 +21,8 @@ val DefaultGlareWidth = 1.dp
 const val DefaultGlareAngle = 90f
 const val DefaultGlareIntensity = 0.78f
 
-/** Inner dark shade shares the light specular's arc (not a 180° border lobe). */
-const val DefaultDarkGlareAngle = 90f
+/** Dark arc: horizontal, outside the edge — opposite axis from the light (90°). */
+const val DefaultDarkGlareAngle = 180f
 const val DefaultDarkGlareIntensity = 0.36f
 
 /**
