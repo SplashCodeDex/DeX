@@ -37,7 +37,7 @@ object LiquidGlassTokens {
      * Dark/black kyant highlight on the horizontal axis — the side the light
      * lobe at [GlareAngle] does not reach. Same twin-lobe shader, inverted color.
      */
-    val DarkGlareAngle = 180f
+    val DarkGlareAngle = 90f
     val DarkGlareFalloff = 2.5f
     val DarkGlareAlpha = 0.44f
     val DarkGlareFactor = 0.80f
