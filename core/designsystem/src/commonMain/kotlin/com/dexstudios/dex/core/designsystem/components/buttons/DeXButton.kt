@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
 import com.dexstudios.dex.core.designsystem.components.glass.DefaultDarkGlareIntensity
+import com.dexstudios.dex.core.designsystem.components.glass.DefaultFlatFillAlpha
 import com.dexstudios.dex.core.designsystem.components.glass.DefaultGlareIntensity
 import com.dexstudios.dex.core.designsystem.components.glass.DefaultKyantDark
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassConfig
@@ -599,7 +600,9 @@ fun DeXButton(
                                     ambientColor = Color.Black.copy(alpha = style.shadow.ambientAlpha),
                                 )
                                 .clip(style.shape)
-                                .background(resolvedContainerColor)
+                                // Translucent flat fill: the kyant Plus rim brightens the page
+                                // through the surface, not only the button's own colour.
+                                .background(resolvedContainerColor.copy(alpha = resolvedContainerColor.alpha * DefaultFlatFillAlpha))
                                 .then(
                                     if (style.glareEnabled) {
                                         Modifier.kyantRim(
