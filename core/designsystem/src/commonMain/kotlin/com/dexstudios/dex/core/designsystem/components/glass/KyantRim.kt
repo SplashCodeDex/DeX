@@ -44,10 +44,14 @@ fun Modifier.kyantRim(
     hairlineAlpha: Float = DefaultKyantHairlineAlpha,
 ): Modifier {
     var rim = this
-    if (hairlineWidth.value > 0f && hairlineAlpha > 0f) {
-        rim = rim.then(KyantHairlineElement(shape, hairlineWidth, hairlineColor, hairlineAlpha))
-    }
-    // Inner dark first (behind the edge), light specular on top — same arc.
+        .drawBackdrop(
+            backdrop = emptyBackdrop(),
+            shape = { shape },
+            effects = {},
+            highlight = highlight,
+            shadow = null,
+            innerShadow = null,
+        )
     if (darkHighlight != null) {
         rim = rim.drawBackdrop(
             backdrop = emptyBackdrop(),
@@ -58,14 +62,9 @@ fun Modifier.kyantRim(
             innerShadow = null,
         )
     }
-    rim = rim.drawBackdrop(
-        backdrop = emptyBackdrop(),
-        shape = { shape },
-        effects = {},
-        highlight = highlight,
-        shadow = null,
-        innerShadow = null,
-    )
+    if (hairlineWidth.value > 0f && hairlineAlpha > 0f) {
+        rim = rim.then(KyantHairlineElement(shape, hairlineWidth, hairlineColor, hairlineAlpha))
+    }
     return rim
 }
 
@@ -83,19 +82,18 @@ val DefaultKyantLight: Highlight = Highlight(
 )
 
 /**
- * Inner dark shade: **same arc** as the light specular, sitting behind the edge
- * (wider stroke under the light, not a 180° border lobe). Stock Apple liquid glass
- * keeps depth under the highlight; a black rim on the opposite axis was wrong.
+ * Dark lobe: same [Highlight] machinery, black on the horizontal 180° axis.
+ * This is the only visual that stock kyant does not ship.
  */
 val DefaultKyantDark: Highlight = Highlight(
-    width = DefaultGlareWidth * 1.6f,
+    width = DefaultGlareWidth,
     blurRadius = DefaultGlareWidth / 2f,
     alpha = DefaultDarkGlareIntensity,
     style = HighlightStyle.Default(
         color = Color.Black,
         blendMode = BlendMode.SrcOver,
-        angle = DefaultGlareAngle,
-        falloff = LiquidGlassTokens.GlareFalloff,
+        angle = DefaultDarkGlareAngle,
+        falloff = LiquidGlassTokens.DarkGlareFalloff,
     ),
 )
 
