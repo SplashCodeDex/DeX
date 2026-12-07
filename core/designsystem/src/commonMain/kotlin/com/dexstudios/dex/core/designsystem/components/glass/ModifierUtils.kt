@@ -12,24 +12,45 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.emptyBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.highlight.HighlightStyle
 
 // Rim tokens (Android-derived, matching liquid-glass-2026-08-17T18-35-42.json).
-// Dual-lobe lighting: a light specular rim at [DefaultGlareAngle] and a dark
-// black kyant highlight on the horizontal axis at [DefaultDarkGlareAngle],
-// where the light lobe does not reach. Both are painted by [kyantRim].
-val DefaultGlareWidth = 1.dp
-const val DefaultGlareAngle = 90f
+const val DefaultGlareAngle = -52.82f
 const val DefaultGlareIntensity = 0.78f
 
-/** Dark arc: horizontal, outside the edge — opposite axis from the light (90°). */
-const val DefaultDarkGlareAngle = 180f
-const val DefaultDarkGlareIntensity = 0.36f
+/**
+ * Default stock Kyant [Highlight] for flat surfaces — diagonal at [DefaultGlareAngle]
+ * with [LiquidGlassTokens.GlareFalloff], using stock width (`0.5.dp`), stock blur (`0.25.dp`),
+ * and stock [HighlightStyle.Default] color (`Color.White.copy(alpha = 0.5f)`).
+ */
+val DefaultKyantLight: Highlight = Highlight(
+    alpha = DefaultGlareIntensity,
+    style = HighlightStyle.Default(
+        angle = DefaultGlareAngle,
+        falloff = LiquidGlassTokens.GlareFalloff,
+    ),
+)
 
 /**
- * Flat (non-glass) surface fill alpha. Slightly translucent so the kyant `Plus` rim can
- * brighten the page through the fill, without washing out icons/labels on light themes.
+ * Real stock Kyant [Highlight] rim on a flat surface — no backdrop sampling, no blur,
+ * no lens, no refraction.
+ *
+ * [Highlight] is an SDF stroke shader (`pow(abs(dot(grad, angle)), falloff)`); it
+ * never reads backdrop pixels. This entry point runs [drawBackdrop] against
+ * [emptyBackdrop] with an empty effects block so flat controls keep the authentic
+ * single-pass Kyant rim at zero sampling cost.
  */
-const val DefaultFlatFillAlpha = 0.88f
+fun Modifier.kyantRim(shape: Shape, highlight: () -> Highlight? = { DefaultKyantLight }): Modifier = this.drawBackdrop(
+    backdrop = emptyBackdrop(),
+    shape = { shape },
+    effects = {},
+    highlight = highlight,
+    shadow = null,
+    innerShadow = null,
+)
 
 /**
  * Applies a smooth vertical fading edge (alpha gradient mask) to scrollable containers,
@@ -84,7 +105,7 @@ fun Modifier.verticalFadingEdge(topFadeHeight: Dp = 40.dp, bottomFadeHeight: Dp 
  * Applies a 100% native frosted surface styling:
  * 1. Clips to [shape].
  * 2. Draws the background with [opacity] (default 1.0f for 100% opaque).
- * 3. Adds the dual-lobe [kyantRim] (light 90° + dark 180°).
+ * 3. Adds the directional [kyantRim] highlight rim.
  *
  * @param shape Outline shape to clip and outline.
  * @param backgroundColor Base solid color (typically MaterialTheme.colorScheme.surfaceVariant).

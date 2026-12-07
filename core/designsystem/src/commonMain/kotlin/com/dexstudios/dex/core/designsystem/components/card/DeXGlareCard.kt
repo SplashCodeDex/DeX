@@ -11,7 +11,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
-import com.dexstudios.dex.core.designsystem.components.glass.DefaultKyantDark
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.core.designsystem.components.glass.LocalBackdrop
 import com.dexstudios.dex.core.designsystem.components.glass.kyantRim
@@ -34,28 +33,17 @@ import com.kyant.backdrop.drawBackdrop
 @Composable
 fun DeXGlareCard(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(48.dp), backgroundColor: Color? = null, content: @Composable BoxScope.() -> Unit) {
     val backdrop = LocalBackdrop.current
-    val iconConfig = LiquidGlassPresets.IconButton
-    val iconHighlight = iconConfig.highlight
+    val iconHighlight = LiquidGlassPresets.IconButton.highlight
     Box(
         modifier = modifier
             .then(
                 if (backdrop != null) {
-                    Modifier
-                        .drawBackdrop(
-                            backdrop = backdrop,
-                            shape = { shape },
-                            effects = {},
-                            highlight = { iconHighlight },
-                        )
-                        .kyantRim(
-                            shape = shape,
-                            highlight = { null },
-                            darkHighlight = {
-                                DefaultKyantDark.copy(
-                                    alpha = iconConfig.darkGlareAlpha * iconConfig.darkGlareFactor,
-                                )
-                            },
-                        )
+                    Modifier.drawBackdrop(
+                        backdrop = backdrop,
+                        shape = { shape },
+                        effects = {},
+                        highlight = { iconHighlight },
+                    )
                 } else {
                     // No backdrop to sample: still the real kyant rim, zero refraction.
                     Modifier.kyantRim(shape = shape, highlight = { iconHighlight })

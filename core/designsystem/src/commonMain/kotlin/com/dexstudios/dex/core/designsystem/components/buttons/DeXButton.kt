@@ -49,10 +49,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
-import com.dexstudios.dex.core.designsystem.components.glass.DefaultDarkGlareIntensity
-import com.dexstudios.dex.core.designsystem.components.glass.DefaultFlatFillAlpha
-import com.dexstudios.dex.core.designsystem.components.glass.DefaultGlareIntensity
-import com.dexstudios.dex.core.designsystem.components.glass.DefaultKyantDark
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassConfig
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.core.designsystem.components.glass.LocalBackdrop
@@ -600,24 +596,7 @@ fun DeXButton(
                                     ambientColor = Color.Black.copy(alpha = style.shadow.ambientAlpha),
                                 )
                                 .clip(style.shape)
-                                // Translucent flat fill: the kyant Plus rim brightens the page
-                                // through the surface, not only the button's own colour.
-                                .background(resolvedContainerColor.copy(alpha = resolvedContainerColor.alpha * DefaultFlatFillAlpha))
-                                .then(
-                                    if (style.glareEnabled) {
-                                        Modifier.kyantRim(
-                                            shape = style.shape,
-                                            highlight = { flatRimConfig.dynamicHighlight(pressProgress) },
-                                            darkHighlight = {
-                                                DefaultKyantDark.copy(
-                                                    alpha = DefaultDarkGlareIntensity * (1f + 0.60f * pressProgress),
-                                                )
-                                            },
-                                        )
-                                    } else {
-                                        Modifier
-                                    },
-                                )
+                                .background(resolvedContainerColor)
                         }
                     },
                 )
@@ -629,17 +608,13 @@ fun DeXButton(
                     pressProgress = { pressProgress },
                 )
                 .then(
-                    // Glass paints light via drawBackdrop's highlight slot; only the dark
-                    // 180° lobe is missing. Flat styles with glare already drew both above.
-                    if (glassActive) {
+                    // Rim stays above the spotlight so the beam lands on the surface fill in
+                    // the same layer instead of inside drawBackdrop's offscreen child layer.
+                    // Glass buttons already paint their rim via drawBackdrop's highlight slot.
+                    if (style.glass == null && style.glareEnabled) {
                         Modifier.kyantRim(
                             shape = style.shape,
-                            highlight = { null },
-                            darkHighlight = {
-                                DefaultKyantDark.copy(
-                                    alpha = DefaultDarkGlareIntensity * (1f + 0.60f * pressProgress),
-                                )
-                            },
+                            highlight = { flatRimConfig.dynamicHighlight(pressProgress) },
                         )
                     } else {
                         Modifier
