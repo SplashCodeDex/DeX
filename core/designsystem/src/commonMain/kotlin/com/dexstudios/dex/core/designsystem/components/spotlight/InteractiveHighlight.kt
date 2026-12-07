@@ -162,7 +162,7 @@ private data class InteractiveHighlightElement(val highlight: InteractiveHighlig
     override fun update(node: InteractiveHighlightNode) {
         node.highlight = highlight
         node.drawsPool = drawsPool
-        if (!drawsPool) {
+        if (drawsPool) {
             node.invalidateDraw()
         }
     }
@@ -182,10 +182,11 @@ private class InteractiveHighlightNode(var highlight: InteractiveHighlight, var 
     override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
         // Only the gesture surface reacts. A pool is painted on several surfaces at once, and
         // each one observing the press would report it once per surface.
-        if (!drawsPool) return
+        if (drawsPool || pass != PointerEventPass.Initial) return
         when (pointerEvent.type) {
             PointerEventType.Press -> highlight.reportPress(true)
-            PointerEventType.Release, PointerEventType.Exit -> highlight.reportPress(false)
+            PointerEventType.Release -> highlight.reportPress(false)
+            PointerEventType.Exit -> if (pointerEvent.changes.none { it.pressed }) highlight.reportPress(false)
             else -> Unit
         }
     }
