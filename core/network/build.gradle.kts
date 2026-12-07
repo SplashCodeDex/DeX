@@ -72,3 +72,22 @@ kotlin {
         }
     }
 }
+
+// :core:network:desktopTest exercises the real :server relay routes (WanRelayClientTest),
+// and :server targets JDK 25 (FFM API for fast-anything Rust ports). Scope JDK 25 strictly
+// to desktopTest so commonMain / desktopMain / androidMain remain JVM 17 compatible.
+configurations.matching {
+    it.name in setOf("desktopTestCompileClasspath", "desktopTestRuntimeClasspath")
+}.configureEach {
+    attributes.attribute(org.gradle.api.attributes.java.TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
+}
+
+tasks.named<Test>("desktopTest") {
+    val toolchains = project.extensions.getByType(org.gradle.jvm.toolchain.JavaToolchainService::class.java)
+    javaLauncher.set(
+        toolchains.launcherFor {
+            languageVersion.set(JavaLanguageVersion.of(25))
+        },
+    )
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+}

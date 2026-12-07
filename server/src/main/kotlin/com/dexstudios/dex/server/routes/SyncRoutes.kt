@@ -91,7 +91,7 @@ fun Route.syncRoutes(verifier: IdTokenVerifier, store: SyncHostStore) {
 
             // deviceId is advisory metadata on the wire; the tenant boundary comes from
             // the token alone. Deltas outside legal collections are dropped by the store.
-            request.deltas.forEach { store.merge(tenant, it) }
+            store.mergeAll(tenant, request.deltas)
 
             // Delta window: only records newer than the caller's cursor. since=0 (first
             // contact / cursor loss) yields the full snapshot — backward compatible with

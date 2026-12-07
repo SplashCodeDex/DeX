@@ -56,8 +56,8 @@ req() {
   curl -s -o "$out" -w '%{http_code}' -X "$method" "$@" "$url"
 }
 
-json_field() { # json_field <file> <key> -> raw value of "key":"..."
-  grep -o "\"$1\":\"[^\"]*\"" "$2" | head -n1 | cut -d'"' -f4
+json_field() { # json_field <key> <file> -> raw value of "key":"..." or "key":123
+  grep -oE "\"$1\":(\"[^\"]*\"|[0-9]+)" "$2" | head -n1 | sed -E 's/^"[^"]*"://; s/^"//; s/"$//'
 }
 
 echo "=== DeX server load test — $HOST ==="

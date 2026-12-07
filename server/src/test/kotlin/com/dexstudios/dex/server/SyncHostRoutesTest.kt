@@ -194,4 +194,125 @@ class SyncHostRoutesTest {
         )
         assertEquals(listOf("locale"), delta.records.map { it.key }, "delta windows return only newer records")
     }
+
+    @Test
+    fun `parseFixtureTokens handles blank, valid, and malformed entries`() {
+        assertEquals(emptyMap(), parseFixtureTokens(null))
+        assertEquals(emptyMap(), parseFixtureTokens("   "))
+        assertEquals(
+            mapOf("tok-a" to "sub-a", "tok-b" to "sub=b"),
+            parseFixtureTokens(" tok-a = sub-a , , badentry , =missingKey , missingVal= , tok-b=sub=b "),
+        )
+    }
+
+    @Test
+    fun `SyncHostStore superseding a key removes old seq and avoids duplicate keys`() {
+        val store = SyncHostStore()
+        val r1 = record(key = "k1", physical = 100L, deviceId = "dev-a", alias = "v1")
+        val r2 = record(key = "k2", physical = 200L, deviceId = "dev-a", alias = "v2")
+        val r1Updated = record(key = "k1", physical = 300L, deviceId = "dev-a", alias = "v1-new")
+
+        assertTrue(store.merge("sub-a", r1))
+        assertTrue(store.merge("sub-a", r2))
+        assertTrue(store.merge("sub-a", r1Updated))
+
+        assertEquals(3L, store.currentSeq("sub-a"))
+        assertEquals(listOf(r2, r1Updated), store.snapshot("sub-a"))
+        val (sinceZero, hasMore) = store.snapshotSince("sub-a", since = 0L)
+        assertEquals(listOf(r2, r1Updated), sinceZero)
+        assertTrue(!hasMore)
+    }
+
+    @Test
+    fun `SyncHostStore snapshotSince paginates strictly ascending seq and handles currentSeq`() {
+        val store = SyncHostStore()
+        val items = (1..10).map { i ->
+            record(key = "k-$i", physical = i * 100L, deviceId = "dev-a", alias = "v-$i")
+        }
+        assertEquals(10, store.mergeAll("sub-a", items))
+
+        val (page1, more1) = store.snapshotSince("sub-a", since = 0L, limit = 3)
+        assertEquals(items.subList(0, 3), page1)
+        assertTrue(more1)
+
+        val (page2, more2) = store.snapshotSince("sub-a", since = 3L, limit = 3)
+        assertEquals(items.subList(3, 6), page2)
+        assertTrue(more2)
+
+        val (page3, more3) = store.snapshotSince("sub-a", since = 6L, limit = 3)
+        assertEquals(items.subList(6, 9), page3)
+        assertTrue(more3)
+
+        val (page4, more4) = store.snapshotSince("sub-a", since = 9L, limit = 3)
+        assertEquals(items.subList(9, 10), page4)
+        assertTrue(!more4)
+
+        val (empty, moreAtTip) = store.snapshotSince("sub-a", since = store.currentSeq("sub-a"), limit = 3)
+        assertTrue(empty.isEmpty())
+        assertTrue(!moreAtTip)
+    }
+
+    @Test
+    fun `SyncHostStore enforces MAX_RECORDS_PER_TENANT while allowing existing key updates`() {
+        val store = SyncHostStore()
+        val batchSize = 1_000
+        for (b in 0 until SyncHostStore.MAX_RECORDS_PER_TENANT / batchSize) {
+            val batch = (0 until batchSize).map { offset ->
+                val idx = b * batchSize + offset
+                record(key = "key-$idx", physical = 1_000L + idx, deviceId = "dev-a", alias = "v-$idx")
+            }
+            assertEquals(batchSize, store.mergeAll("sub-cap", batch))
+        }
+
+        // 20,001st distinct key must be rejected.
+        val overflow = record(key = "key-overflow", physical = 50_000L, deviceId = "dev-a", alias = "overflow")
+        assertTrue(!store.merge("sub-cap", overflow))
+        assertNull(store.record("sub-cap", SyncCollections.SETTINGS, "key-overflow"))
+
+        // Updating an existing key must still succeed even at cap.
+        val updateExisting = record(key = "key-0", physical = 99_999L, deviceId = "dev-a", alias = "updated")
+        assertTrue(store.merge("sub-cap", updateExisting))
+        assertEquals(updateExisting, store.record("sub-cap", SyncCollections.SETTINGS, "key-0"))
+    }
+
+    @Test
+    fun `SyncHostStore supports concurrent mergeAll and snapshotSince without loss or errors`() {
+        val store = SyncHostStore()
+        val distinctKeys = 100
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(6)
+        try {
+            val writers = (0 until 4).map { writerId ->
+                java.util.concurrent.Callable<Unit> {
+                    for (round in 1..20) {
+                        val deltas = (0 until 50).map { j ->
+                            val k = (writerId * 25 + j) % distinctKeys
+                            record(
+                                key = "k-$k",
+                                physical = round * 1_000L + writerId,
+                                deviceId = "dev-$writerId",
+                                alias = "w$writerId-r$round",
+                            )
+                        }
+                        store.mergeAll("sub-conc", deltas)
+                    }
+                }
+            }
+            val readers = (0 until 2).map {
+                java.util.concurrent.Callable<Unit> {
+                    repeat(100) {
+                        val (recs, _) = store.snapshotSince("sub-conc", since = 0L, limit = 250)
+                        assertTrue(recs.size <= 250)
+                    }
+                }
+            }
+            val futures = (writers + readers).map { pool.submit(it) }
+            futures.forEach { it.get() }
+        } finally {
+            pool.shutdownNow()
+        }
+
+        val finalSnap = store.snapshot("sub-conc")
+        assertEquals(distinctKeys, finalSnap.size)
+        assertEquals(finalSnap.size, finalSnap.map { it.key }.toSet().size)
+    }
 }
