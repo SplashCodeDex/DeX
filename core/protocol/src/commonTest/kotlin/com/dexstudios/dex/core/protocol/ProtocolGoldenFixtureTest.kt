@@ -173,4 +173,24 @@ class ProtocolGoldenFixtureTest {
         assertEquals("grant-reply", MessageTypes.GRANT_REPLY)
         assertEquals("reply", MessageTypes.REPLY)
     }
+
+    @Test
+    fun decode_parses_type_and_data_single_pass_and_tolerates_malformed() {
+        val original = """{"type":"unpair","data":{"fingerprint":"fp-x"}}"""
+        val decoded = ProtocolEnvelope.decode(original)
+        assertEquals(MessageTypes.UNPAIR, decoded?.type)
+        val data = assertIs<JsonObject>(decoded?.data)
+        assertEquals("fp-x", data[FieldNames.FINGERPRINT]?.jsonPrimitive?.contentOrNull)
+
+        assertNull(ProtocolEnvelope.decode("not json"))
+        assertNull(ProtocolEnvelope.decode("[]"))
+
+        val missingType = ProtocolEnvelope.decode("""{"data":{}}""")
+        assertNull(missingType?.type)
+        assertIs<JsonObject>(missingType?.data)
+
+        val missingData = ProtocolEnvelope.decode("""{"type":"x"}""")
+        assertEquals("x", missingData?.type)
+        assertNull(missingData?.data)
+    }
 }

@@ -31,6 +31,17 @@ object ProtocolEnvelope {
         putJsonObject(FieldNames.DATA) { data() }
     }
 
+    data class DecodedEnvelope(val type: String?, val data: JsonObject?)
+
+    /** Decodes both `type` and `data` in a single JSON pass, or null when malformed. */
+    fun decode(frame: String): DecodedEnvelope? = runCatching {
+        val obj = frame.parseJson()
+        DecodedEnvelope(
+            type = obj[FieldNames.TYPE]?.jsonPrimitive?.contentOrNull,
+            data = obj[FieldNames.DATA] as? JsonObject,
+        )
+    }.getOrNull()
+
     /** Extracts the `type` discriminator, or null when absent/malformed. */
     fun decodeType(frame: String): String? = runCatching {
         frame.parseJson().jsonObject[FieldNames.TYPE]?.jsonPrimitive?.contentOrNull

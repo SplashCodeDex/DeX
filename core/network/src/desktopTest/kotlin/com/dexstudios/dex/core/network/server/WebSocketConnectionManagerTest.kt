@@ -92,4 +92,23 @@ class WebSocketConnectionManagerTest {
         DexRequestStore.cancelRequest("req-2")
         assertTrue(cancelled.isCancelled)
     }
+
+    @Test
+    fun `broadcastToPaired sends only to trusted sessions and skips untrusted sessions`() = runTest {
+        val manager = freshManager()
+        val trusted = mockk<io.ktor.websocket.WebSocketSession>(relaxed = true)
+        val untrusted = mockk<io.ktor.websocket.WebSocketSession>(relaxed = true)
+
+        assertTrue(manager.register("fp-broadcast-trusted", trusted, trusted = true))
+        assertTrue(manager.register("fp-broadcast-untrusted", untrusted, trusted = false))
+        try {
+            val payload = """{"type":"set-clipboard","data":{"text":"hi"}}"""
+            assertTrue(manager.broadcastToPaired(payload))
+            io.mockk.coVerify(exactly = 1) { trusted.send(any()) }
+            io.mockk.coVerify(exactly = 0) { untrusted.send(any()) }
+        } finally {
+            manager.unregister("fp-broadcast-trusted", trusted)
+            manager.unregister("fp-broadcast-untrusted", untrusted)
+        }
+    }
 }

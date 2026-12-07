@@ -149,10 +149,9 @@ object WebSocketConnectionManager {
         // Session-level proof is mandatory: persistence alone (paired fingerprint on disk)
         // must never qualify a live session whose handshake/identity-proof did not pass —
         // otherwise a reconnecting stranger holding nothing receives clipboard/mirror pushes.
-        val trustedFps = sessions.filterValues { it.trusted }.keys
-        for ((fp, holder) in sessions) {
-            if (fp in trustedFps && holder.trusted) {
-                if (trySend(holder, json)) sentAny = true
+        for ((_, holder) in sessions) {
+            if (holder.trusted && trySend(holder, json)) {
+                sentAny = true
             }
         }
         return sentAny
@@ -171,9 +170,11 @@ object WebSocketConnectionManager {
 object DexRequestStore {
     /** Unanswered requests older than this are cancelled so vanished peers cannot leak slots. */
     private const val PENDING_TTL_MS = 5 * 60 * 1000L
+    private const val SWEEP_INTERVAL_MS = 10_000L
 
     private val pendingRequests = ConcurrentHashMap<String, CompletableDeferred<JsonObject>>()
     private val requestTimestamps = ConcurrentHashMap<String, Long>()
+    private val lastSweepMs = java.util.concurrent.atomic.AtomicLong(0L)
 
     fun createRequest(requestId: String): CompletableDeferred<JsonObject> {
         sweepExpired()
@@ -194,7 +195,10 @@ object DexRequestStore {
     }
 
     private fun sweepExpired() {
+        if (requestTimestamps.isEmpty()) return
         val now = System.currentTimeMillis()
+        val last = lastSweepMs.get()
+        if (now - last < SWEEP_INTERVAL_MS || !lastSweepMs.compareAndSet(last, now)) return
         for ((id, ts) in requestTimestamps) {
             if (now - ts > PENDING_TTL_MS) {
                 cancelRequest(id)

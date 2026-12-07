@@ -95,3 +95,52 @@ actual fun actualRelayOpen(key: ByteArray, sealed: ByteArray): ByteArray = openI
 actual fun actualRelaySealFrame(key: ByteArray, seq: Long, plaintext: ByteArray): ByteArray = sealInternal(key, seq, plaintext)
 
 actual fun actualRelayOpenFrame(key: ByteArray, seq: Long, sealed: ByteArray): ByteArray = openInternal(key, seq, sealed)
+
+actual fun actualRelaySealFrameInto(key: ByteArray, seq: Long, plaintext: ByteArray, plaintextOffset: Int, plaintextLength: Int, out: ByteArray, outOffset: Int): Int {
+    require(key.size == RelayCrypto.KEY_LENGTH_BYTES) { "relay session key must be 256-bit" }
+    require(plaintextOffset >= 0 && plaintextLength >= 0 && plaintextOffset <= plaintext.size - plaintextLength) {
+        "plaintext range out of bounds"
+    }
+    require(outOffset >= 0) { "output offset must be non-negative" }
+    val nonce = threadLocalNonce.get()!!
+    threadLocalRandom.get()!!.nextBytes(nonce)
+    val cipher = threadLocalCipher.get()!!
+    cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(GCM_TAG_BITS, nonce))
+    val aad = threadLocalAad.get()!!
+    fillSeqAad(aad, seq)
+    cipher.updateAAD(aad)
+    val needed = RelayCrypto.NONCE_LENGTH_BYTES + cipher.getOutputSize(plaintextLength)
+    require(outOffset <= out.size - needed) { "output buffer too small" }
+    System.arraycopy(nonce, 0, out, outOffset, RelayCrypto.NONCE_LENGTH_BYTES)
+    val written = cipher.doFinal(plaintext, plaintextOffset, plaintextLength, out, outOffset + RelayCrypto.NONCE_LENGTH_BYTES)
+    return RelayCrypto.NONCE_LENGTH_BYTES + written
+}
+
+actual fun actualRelayOpenFrameInto(key: ByteArray, seq: Long, sealed: ByteArray, sealedOffset: Int, sealedLength: Int, out: ByteArray, outOffset: Int): Int {
+    require(key.size == RelayCrypto.KEY_LENGTH_BYTES) { "relay session key must be 256-bit" }
+    require(sealedOffset >= 0 && sealedLength >= 0 && sealedOffset <= sealed.size - sealedLength) {
+        "sealed range out of bounds"
+    }
+    require(outOffset >= 0) { "output offset must be non-negative" }
+    if (sealedLength <= RelayCrypto.NONCE_LENGTH_BYTES) {
+        throw RelayCryptoException("sealed frame too short ($sealedLength bytes)")
+    }
+    val plainNeeded = (sealedLength - RelayCrypto.NONCE_LENGTH_BYTES - RelayCrypto.TAG_LENGTH_BYTES).coerceAtLeast(0)
+    require(outOffset <= out.size - plainNeeded) { "output buffer too small" }
+    val cipher = threadLocalCipher.get()!!
+    cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(GCM_TAG_BITS, sealed, sealedOffset, RelayCrypto.NONCE_LENGTH_BYTES))
+    val aad = threadLocalAad.get()!!
+    fillSeqAad(aad, seq)
+    cipher.updateAAD(aad)
+    return try {
+        cipher.doFinal(
+            sealed,
+            sealedOffset + RelayCrypto.NONCE_LENGTH_BYTES,
+            sealedLength - RelayCrypto.NONCE_LENGTH_BYTES,
+            out,
+            outOffset,
+        )
+    } catch (e: Exception) {
+        throw RelayCryptoException("frame failed authentication (seq=$seq): ${e.javaClass.simpleName}")
+    }
+}

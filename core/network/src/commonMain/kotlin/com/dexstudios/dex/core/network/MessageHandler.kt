@@ -52,8 +52,9 @@ class MessageHandler(
     fun handleMessage(text: String, senderIp: String, senderPort: Int) {
         try {
             Logger.i("Received message from $senderIp:$senderPort")
-            val type = ProtocolEnvelope.decodeType(text) ?: return
-            val dataElement = ProtocolEnvelope.decodeData(text) ?: return
+            val envelope = ProtocolEnvelope.decode(text) ?: return
+            val type = envelope.type ?: return
+            val dataElement = envelope.data ?: return
 
             when (type) {
                 MessageTypes.PAIR_PROMPT -> handlePairPrompt(dataElement)

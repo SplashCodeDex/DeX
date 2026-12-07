@@ -91,6 +91,7 @@ object RelayService {
 
     // Push bookkeeping for delivery confirmation callbacks (H1: never fake "sent")
     private val pushes = ConcurrentHashMap<String, HostedPush>()
+    private val fileToPush = ConcurrentHashMap<String, HostedPush>()
 
     /** Sliding TTLs: a hosted file dies 5 min after its last pull attempt; relay staging 10 min after its last arrival. */
     private const val HOSTED_TTL_MS = 5 * 60 * 1000L
@@ -176,6 +177,8 @@ object RelayService {
         }
     }
 
+    fun isHosted(fileId: String): Boolean = hostedFiles.containsKey(fileId)
+
     fun touchHosted(fileId: String): Boolean = synchronized(hostedLock) {
         if (!hostedFiles.containsKey(fileId)) return@synchronized false
         hostedFileLastAccess[fileId] = System.currentTimeMillis()
@@ -198,6 +201,7 @@ object RelayService {
             push.finished = true
         }
         pushes.remove(push.pushId)
+        for (id in push.fileIds) fileToPush.remove(id, push)
         for (id in push.fileIds) removeHosted(id, cancelDownloads = !completed)
         try {
             if (notifyCallbacks) {
@@ -213,12 +217,11 @@ object RelayService {
     /** Call only after the complete response body has been written and flushed. */
     fun markPulled(fileId: String) {
         if (!touchHosted(fileId)) return
-        for (push in pushes.values) {
-            synchronized(push) {
-                if (!push.finished && push.fileIds.contains(fileId)) {
-                    push.pulled.add(fileId)
-                    if (push.pulled.containsAll(push.fileIds)) finishPush(push, completed = true)
-                }
+        val push = fileToPush[fileId] ?: return
+        synchronized(push) {
+            if (!push.finished && push.fileIds.contains(fileId)) {
+                push.pulled.add(fileId)
+                if (push.pulled.containsAll(push.fileIds)) finishPush(push, completed = true)
             }
         }
     }
@@ -329,6 +332,7 @@ object RelayService {
         if (fileMap.isEmpty()) return false
         val push = HostedPush(pushId, ids, onCompleted, onExpired)
         pushes[pushId] = push
+        for (id in ids) fileToPush[id] = push
         ensureMaintenanceLoop()
         var delivered = false
         try {

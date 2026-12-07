@@ -178,7 +178,7 @@ class ClientEngine(
                     override val contentLength = remainingLength
                     override suspend fun writeTo(channel: ByteWriteChannel) {
                         withContext(Dispatchers.IO) {
-                            val buffer = ByteArray(81920)
+                            val buffer = ByteArray(256 * 1024)
                             var bytesRead = stream.read(buffer)
                             while (bytesRead != -1) {
                                 channel.writeFully(buffer, 0, bytesRead)
@@ -293,14 +293,15 @@ class ClientEngine(
          */
         fun skipFully(stream: java.io.InputStream, bytesToSkip: Long) {
             var remaining = bytesToSkip
-            val buf = ByteArray(8192)
+            var buf: ByteArray? = null
             while (remaining > 0L) {
                 val skipped = stream.skip(remaining)
                 if (skipped > 0L) {
                     remaining -= skipped
                 } else {
-                    val toRead = minOf(remaining, buf.size.toLong()).toInt()
-                    val read = stream.read(buf, 0, toRead)
+                    val discard = buf ?: ByteArray(8192).also { buf = it }
+                    val toRead = minOf(remaining, discard.size.toLong()).toInt()
+                    val read = stream.read(discard, 0, toRead)
                     if (read == -1) {
                         throw java.io.EOFException("Premature end of stream while skipping $bytesToSkip bytes (reached EOF after ${bytesToSkip - remaining} bytes)")
                     }

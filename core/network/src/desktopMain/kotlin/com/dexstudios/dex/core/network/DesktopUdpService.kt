@@ -42,11 +42,37 @@ class DesktopUdpService : IDiscoveryService {
     private var replySocket: DatagramSocket? = null
     private val lastSeenByFingerprint = ConcurrentHashMap<String, Long>()
 
+    companion object {
+        private const val MULTICAST_IP = "224.0.0.167"
+        private val MULTICAST_GROUP: InetAddress = InetAddress.getByName(MULTICAST_IP)
+        private val GROUP_ADDR_HTTPS: InetSocketAddress = InetSocketAddress(MULTICAST_GROUP, DeXPorts.HTTPS)
+        private val GROUP_ADDR_LEGACY: InetSocketAddress = InetSocketAddress(MULTICAST_GROUP, 28424)
+    }
+
     private var localInfo: RegisterDto? = null
+
+    @Volatile
+    private var localInfoBytes: ByteArray? = null
     private var onDeviceDiscovered: ((DiscoveredDevice) -> Unit)? = null
+
+    private fun encodeLocalInfo(info: RegisterDto): ByteArray = buildJsonObject {
+        put("alias", info.alias)
+        put("version", info.version)
+        put("deviceModel", info.deviceModel)
+        put("deviceType", info.deviceType)
+        put("fingerprint", info.fingerprint)
+        put("port", info.port)
+        put("quicPort", info.quicPort)
+        put("tcpFallbackPort", info.tcpFallbackPort)
+        put("protocol", info.protocol)
+        put("download", info.download)
+        info.identityHash?.let { put("identityHash", it) }
+        info.googleSub?.let { put("googleSub", it) }
+    }.toString().toByteArray(Charsets.UTF_8)
 
     override fun start(localInfo: RegisterDto, onDeviceDiscovered: (DiscoveredDevice) -> Unit) {
         this.localInfo = localInfo
+        this.localInfoBytes = encodeLocalInfo(localInfo)
         this.onDeviceDiscovered = onDeviceDiscovered
         replySocket = runCatching { DatagramSocket() }.getOrNull()
 
@@ -61,7 +87,7 @@ class DesktopUdpService : IDiscoveryService {
             try {
                 socket = MulticastSocket(port).apply {
                     reuseAddress = true
-                    val groupAddr = InetSocketAddress(InetAddress.getByName("224.0.0.167"), port)
+                    val groupAddr = if (port == DeXPorts.HTTPS) GROUP_ADDR_HTTPS else GROUP_ADDR_LEGACY
                     NetworkInterface.getNetworkInterfaces().toList().forEach { ni ->
                         runCatching {
                             if (ni.isUp && !ni.isLoopback && ni.supportsMulticast()) {
@@ -135,25 +161,9 @@ class DesktopUdpService : IDiscoveryService {
     }
 
     private fun sendReply(packet: DatagramPacket) {
-        val info = localInfo ?: return
+        val replyData = localInfoBytes ?: localInfo?.let { encodeLocalInfo(it).also { encoded -> localInfoBytes = encoded } } ?: return
         val socket = replySocket ?: return
         runCatching {
-            val replyJson = buildJsonObject {
-                put("alias", info.alias)
-                put("version", info.version)
-                put("deviceModel", info.deviceModel)
-                put("deviceType", info.deviceType)
-                put("fingerprint", info.fingerprint)
-                put("port", info.port)
-                put("quicPort", info.quicPort)
-                put("tcpFallbackPort", info.tcpFallbackPort)
-                put("protocol", info.protocol)
-                put("download", info.download)
-                info.identityHash?.let { put("identityHash", it) }
-                info.googleSub?.let { put("googleSub", it) }
-            }
-            val replyData = replyJson.toString().toByteArray(Charsets.UTF_8)
-
             // Unicast only, straight back to the sender. The announcement itself already
             // reached every group member, so multicasting the answer would re-broadcast
             // into the group and make every member answer again - the discovery echo
@@ -171,53 +181,36 @@ class DesktopUdpService : IDiscoveryService {
     private fun startBroadcasting() {
         broadcastJob = scope.launch {
             while (isActive) {
-                val info = localInfo
-                if (info != null) {
+                val replyData = localInfoBytes ?: localInfo?.let { encodeLocalInfo(it).also { encoded -> localInfoBytes = encoded } }
+                if (replyData != null) {
                     runCatching {
-                        val replyJson = buildJsonObject {
-                            put("alias", info.alias)
-                            put("version", info.version)
-                            put("deviceModel", info.deviceModel)
-                            put("deviceType", info.deviceType)
-                            put("fingerprint", info.fingerprint)
-                            put("port", info.port)
-                            put("quicPort", info.quicPort)
-                            put("tcpFallbackPort", info.tcpFallbackPort)
-                            put("protocol", info.protocol)
-                            put("download", info.download)
-                            info.identityHash?.let { put("identityHash", it) }
-                            info.googleSub?.let { put("googleSub", it) }
-                        }
-                        val replyData = replyJson.toString().toByteArray(Charsets.UTF_8)
-                        val mcastPacketHttps = DatagramPacket(replyData, replyData.size, InetAddress.getByName("224.0.0.167"), DeXPorts.HTTPS)
-                        val mcastPacketLegacy = DatagramPacket(replyData, replyData.size, InetAddress.getByName("224.0.0.167"), 28424)
+                        val mcastPacketHttps = DatagramPacket(replyData, replyData.size, MULTICAST_GROUP, DeXPorts.HTTPS)
+                        val mcastPacketLegacy = DatagramPacket(replyData, replyData.size, MULTICAST_GROUP, 28424)
+                        val bcastSocket = replySocket?.also { it.broadcast = true }
 
-                        // 1. Send Multicast
-                        val groupAddrHttps = InetSocketAddress(InetAddress.getByName("224.0.0.167"), DeXPorts.HTTPS)
-                        val groupAddrLegacy = InetSocketAddress(InetAddress.getByName("224.0.0.167"), 28424)
-                        NetworkInterface.getNetworkInterfaces().toList().forEach { ni ->
+                        val interfaces = NetworkInterface.getNetworkInterfaces()
+                        while (interfaces.hasMoreElements()) {
+                            val ni = interfaces.nextElement()
                             runCatching {
-                                if (ni.isUp && !ni.isLoopback && ni.supportsMulticast()) {
-                                    runCatching { httpsSocket?.joinGroup(groupAddrHttps, ni) }
-                                    runCatching { legacySocket?.joinGroup(groupAddrLegacy, ni) }
+                                if (!ni.isUp || ni.isLoopback) return@runCatching
+                                if (ni.supportsMulticast()) {
+                                    runCatching { httpsSocket?.joinGroup(GROUP_ADDR_HTTPS, ni) }
+                                    runCatching { legacySocket?.joinGroup(GROUP_ADDR_LEGACY, ni) }
                                     httpsSocket?.networkInterface = ni
                                     httpsSocket?.send(mcastPacketHttps)
                                     legacySocket?.networkInterface = ni
                                     legacySocket?.send(mcastPacketLegacy)
                                 }
-                            }
-                        }
-
-                        // 2. Send Directed Broadcasts (Subnet broadcasts)
-                        runCatching {
-                            val bcastSocket = replySocket ?: return@runCatching
-                            bcastSocket.broadcast = true
-                            NetworkInterface.getNetworkInterfaces().toList().forEach { ni ->
-                                if (ni.isUp && !ni.isLoopback) {
-                                    ni.interfaceAddresses.forEach { ia ->
-                                        ia.broadcast?.let { bcastAddr ->
-                                            runCatching { bcastSocket.send(DatagramPacket(replyData, replyData.size, bcastAddr, DeXPorts.HTTPS)) }
-                                            runCatching { bcastSocket.send(DatagramPacket(replyData, replyData.size, bcastAddr, 28424)) }
+                                if (bcastSocket != null) {
+                                    for (ia in ni.interfaceAddresses) {
+                                        val bcastAddr = ia.broadcast ?: continue
+                                        runCatching {
+                                            val pktHttps = DatagramPacket(replyData, replyData.size, bcastAddr, DeXPorts.HTTPS)
+                                            val pktLegacy = DatagramPacket(replyData, replyData.size, bcastAddr, 28424)
+                                            synchronized(bcastSocket) {
+                                                bcastSocket.send(pktHttps)
+                                                bcastSocket.send(pktLegacy)
+                                            }
                                         }
                                     }
                                 }
@@ -238,6 +231,7 @@ class DesktopUdpService : IDiscoveryService {
         runCatching { legacySocket?.close() }
         runCatching { replySocket?.close() }
         replySocket = null
+        localInfoBytes = null
         lastSeenByFingerprint.clear()
     }
 }

@@ -208,4 +208,20 @@ class ReceiveStorageTest {
         assertEquals("report data", committed.readText())
         assertFalse(part.exists())
     }
+
+    @Test
+    fun `sanitizeFileName fast path matches legacy edge cases`() {
+        assertEquals(".gitignore", ReceiveStorage.sanitizeFileName(".gitignore"))
+        assertEquals("_con.txt", ReceiveStorage.sanitizeFileName("con .txt"))
+        assertEquals("a.b", ReceiveStorage.sanitizeFileName("a..b"))
+        assertEquals("a.txt", ReceiveStorage.sanitizeFileName("a. .txt"))
+        assertEquals("unnamed_file.txt", ReceiveStorage.sanitizeFileName(". .txt"))
+        assertEquals("com0.txt", ReceiveStorage.sanitizeFileName("com0.txt"))
+        assertEquals("_com1.txt", ReceiveStorage.sanitizeFileName("com1.txt"))
+        assertEquals("lpt0.log", ReceiveStorage.sanitizeFileName("lpt0.log"))
+        assertEquals("_lpt9.log", ReceiveStorage.sanitizeFileName("lpt9.log"))
+        assertEquals("a_b_c", ReceiveStorage.sanitizeFileName("a\u0000b\u001Fc"))
+        assertEquals("a_b_c_d_e_f_g_h_i", ReceiveStorage.sanitizeFileName("""a\b/c:d*e?f"g<h>i"""))
+        assertEquals("a_b.txt", ReceiveStorage.sanitizeFileName("a|b.txt"))
+    }
 }
