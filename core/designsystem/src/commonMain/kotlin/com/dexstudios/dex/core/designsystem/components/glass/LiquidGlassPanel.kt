@@ -33,40 +33,30 @@ fun LiquidGlassPanel(
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
-        modifier = modifier
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { shape },
-                effects = {
-                    if (config.vibrancyEnabled) vibrancy()
-                    blur(config.blurRadius.toPx())
-                    if ((config.lensHeight > 0.dp) && (config.lensAmount > 0.dp)) {
-                        lens(
-                            refractionHeight = (config.lensHeight * config.restRefraction).toPx(),
-                            refractionAmount = (config.lensAmount * config.restRefraction).toPx(),
-                            depthEffect = config.depthEffect,
-                            chromaticAberration = config.chromaticAberration,
-                        )
-                    }
-                },
-                highlight = { config.highlight },
-                shadow = { config.dropShadow },
-                innerShadow = { config.innerShadow },
-                onDrawSurface = {
-                    if (config.surfaceTint.isSpecified && config.surfaceTintAlpha > 0f) {
-                        drawRect(config.surfaceTint.copy(alpha = config.surfaceTintAlpha))
-                    }
-                },
-            )
-            // Dark 180° lobe rides outside the glass so it composites over the
-            // light kyant highlight instead of competing for the single slot.
-            .kyantRim(
-                shape = shape,
-                highlight = { null },
-                darkHighlight = {
-                    config.darkHighlight.copy(alpha = config.darkGlareAlpha * config.darkGlareFactor)
-                },
-            ),
+        modifier = modifier.drawBackdrop(
+            backdrop = backdrop,
+            shape = { shape },
+            effects = {
+                if (config.vibrancyEnabled) vibrancy()
+                blur(config.blurRadius.toPx())
+                if ((config.lensHeight > 0.dp) && (config.lensAmount > 0.dp)) {
+                    lens(
+                        refractionHeight = (config.lensHeight * config.restRefraction).toPx(),
+                        refractionAmount = (config.lensAmount * config.restRefraction).toPx(),
+                        depthEffect = config.depthEffect,
+                        chromaticAberration = config.chromaticAberration,
+                    )
+                }
+            },
+            highlight = { config.highlight },
+            shadow = { config.dropShadow },
+            innerShadow = { config.innerShadow },
+            onDrawSurface = {
+                if (config.surfaceTint.isSpecified && config.surfaceTintAlpha > 0f) {
+                    drawRect(config.surfaceTint.copy(alpha = config.surfaceTintAlpha))
+                }
+            },
+        ),
         content = content,
     )
 }

@@ -48,8 +48,6 @@ import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButton
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonDefaults
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonSize
-import com.dexstudios.dex.core.designsystem.components.glass.DefaultKyantDark
-import com.dexstudios.dex.core.designsystem.components.glass.DefaultKyantLight
 import com.dexstudios.dex.core.designsystem.components.glass.kyantRim
 import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.core.designsystem.theme.OverlayPhysics
@@ -264,11 +262,7 @@ fun FluidOverlaySurface(
             .border(width = OverlayPhysics.BORDER_WIDTH, color = animatedBorderColor, shape = effectiveShape)
             .then(
                 if (enableGlare) {
-                    Modifier.kyantRim(
-                        shape = effectiveShape,
-                        highlight = { DefaultKyantLight.copy(width = OverlayPhysics.BORDER_WIDTH) },
-                        darkHighlight = { DefaultKyantDark.copy(width = OverlayPhysics.BORDER_WIDTH) },
-                    )
+                    Modifier.kyantRim(shape = effectiveShape)
                 } else {
                     Modifier
                 },
