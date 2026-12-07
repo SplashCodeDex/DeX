@@ -383,4 +383,91 @@ class SyncEngineTest {
         assertTrue(survivors.none { it.key == "rec-000" }, "oldest record is trimmed")
         assertTrue(survivors.none { it.key == "rec-001" }, "second-oldest record is trimmed")
     }
+
+    @Test
+    fun `compact loads HISTORY once while purging expired tombstones and trimming excess`() = kotlinx.coroutines.test.runTest {
+        var historyLoads = 0
+        val base = MemoryStorage()
+        val countingStorage = object : SyncStorage by base {
+            override suspend fun loadAll(collection: String): List<SyncRecord> {
+                if (collection == SyncCollections.HISTORY) historyLoads++
+                return base.loadAll(collection)
+            }
+        }
+        var wall = 10_000L
+        val sync = SyncEngine(
+            storage = countingStorage,
+            clock = HybridLogicalClock(wallClock = { wall }),
+            deviceId = "device-a",
+            tombstoneCompactionMillis = 1_000L,
+            wallClock = { wall },
+        )
+
+        // Add 2 expired tombstones + 550 live history records.
+        sync.mutate(SyncCollections.HISTORY, "tomb-1", null)
+        sync.mutate(SyncCollections.HISTORY, "tomb-2", null)
+        wall += 2_000L
+        repeat(550) { i ->
+            wall += 10L
+            sync.mutate(SyncCollections.HISTORY, "rec-$i", payload("item-$i"))
+        }
+
+        historyLoads = 0
+        sync.compact()
+
+        assertEquals(1, historyLoads, "compact() must load HISTORY exactly once")
+        assertNull(base.load(SyncCollections.HISTORY, "tomb-1"))
+        assertNull(base.load(SyncCollections.HISTORY, "tomb-2"))
+        assertEquals(SyncEngine.MAX_SYNCED_HISTORY, base.loadAll(SyncCollections.HISTORY).size)
+    }
+
+    @Test
+    fun `requeueDrained preserves newer in-flight mutations across 500 keys`() = kotlinx.coroutines.test.runTest {
+        val storage = MemoryStorage()
+        var wall = 1_000L
+        val sync = SyncEngine(
+            storage = storage,
+            clock = HybridLogicalClock(wallClock = { wall }),
+            deviceId = "device-a",
+            wallClock = { wall },
+        )
+
+        repeat(500) { i ->
+            sync.mutate(SyncCollections.SETTINGS, "k-$i", payload("initial-$i"))
+        }
+
+        val failingTransport = object : SyncTransport {
+            override suspend fun exchange(deltas: List<SyncRecord>, sinceHostSeq: Long?): SyncExchangeBatch {
+                // Simulate 50 newer writes landing mid-flight during failed flush.
+                wall = 5_000L
+                repeat(50) { i ->
+                    sync.mutate(SyncCollections.SETTINGS, "k-$i", payload("inflight-$i"))
+                }
+                throw RuntimeException("simulated transport failure")
+            }
+        }
+
+        var failed = false
+        try {
+            sync.flush(failingTransport)
+        } catch (_: RuntimeException) {
+            failed = true
+        }
+        assertTrue(failed)
+        assertEquals(SyncEngine.SyncState.QUEUED, sync.state.value)
+
+        val succeedingTransport = FakeTransport(SyncExchangeBatch(emptyList(), hostSeq = 1L, hasMore = false))
+        sync.flush(succeedingTransport)
+
+        assertEquals(500, succeedingTransport.lastExchange.size)
+        val byKey = succeedingTransport.lastExchange.associateBy { it.key }
+        for (i in 0 until 50) {
+            val alias = (byKey["k-$i"]!!.payload as JsonObject)["alias"]?.let { (it as JsonPrimitive).content }
+            assertEquals("inflight-$i", alias, "newer in-flight mutation must win for k-$i")
+        }
+        for (i in 50 until 500) {
+            val alias = (byKey["k-$i"]!!.payload as JsonObject)["alias"]?.let { (it as JsonPrimitive).content }
+            assertEquals("initial-$i", alias, "initial delta must be preserved for k-$i")
+        }
+    }
 }

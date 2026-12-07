@@ -33,15 +33,16 @@ object HashUtils {
 
     private fun skipFully(stream: java.io.InputStream, bytesToSkip: Long): Long {
         var totalSkipped = 0L
-        val discard = ByteArray(8192)
+        var discard: ByteArray? = null
         while (totalSkipped < bytesToSkip) {
             val remaining = bytesToSkip - totalSkipped
             val skipped = stream.skip(remaining)
             if (skipped > 0) {
                 totalSkipped += skipped
             } else {
-                val toRead = min(remaining, discard.size.toLong()).toInt()
-                val read = stream.read(discard, 0, toRead)
+                val buf = discard ?: ByteArray(8192).also { discard = it }
+                val toRead = min(remaining, buf.size.toLong()).toInt()
+                val read = stream.read(buf, 0, toRead)
                 if (read <= 0) break
                 totalSkipped += read
             }
@@ -84,7 +85,15 @@ object HashUtils {
                 }
             }
 
-            md.digest().joinToString("") { "%02X".format(it) }
+            val digest = md.digest()
+            val hex = charArrayOf('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F')
+            val chars = CharArray(digest.size * 2)
+            for (i in digest.indices) {
+                val v = digest[i].toInt() and 0xFF
+                chars[i * 2] = hex[v ushr 4]
+                chars[i * 2 + 1] = hex[v and 0x0F]
+            }
+            String(chars)
         } catch (e: Exception) {
             Timber.e(e, "Operation failed")
             null

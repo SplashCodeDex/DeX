@@ -254,7 +254,10 @@ private const val MaxThumbSourceBytes = 25L * 1024 * 1024
 private const val MaxCachedThumbs = 1024
 
 private val imageExtensions = setOf("jpg", "jpeg", "png", "gif", "bmp", "webp")
-private val thumbnailCache = ConcurrentHashMap<String, String?>()
+private val thumbnailCacheLock = Any()
+private val thumbnailCache = object : LinkedHashMap<String, String?>(MaxCachedThumbs + 1, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String?>?): Boolean = size > MaxCachedThumbs
+}
 
 internal fun isLocalImageFile(name: String): Boolean = name.substringAfterLast('.', "").lowercase() in imageExtensions
 
@@ -264,7 +267,9 @@ internal fun localFileThumbBase64(path: String?, lastModified: Long): String? {
     if (!isLocalImageFile(path)) return null
 
     val cacheKey = "$path|$lastModified"
-    if (thumbnailCache.containsKey(cacheKey)) return thumbnailCache[cacheKey]
+    synchronized(thumbnailCacheLock) {
+        if (thumbnailCache.containsKey(cacheKey)) return thumbnailCache[cacheKey]
+    }
 
     val encoded = runCatching {
         val f = File(path)
@@ -282,7 +287,8 @@ internal fun localFileThumbBase64(path: String?, lastModified: Long): String? {
         Base64.getEncoder().encodeToString(bytes.toByteArray())
     }.getOrNull()
 
-    if (thumbnailCache.size > MaxCachedThumbs) thumbnailCache.clear()
-    thumbnailCache[cacheKey] = encoded
+    synchronized(thumbnailCacheLock) {
+        thumbnailCache[cacheKey] = encoded
+    }
     return encoded
 }

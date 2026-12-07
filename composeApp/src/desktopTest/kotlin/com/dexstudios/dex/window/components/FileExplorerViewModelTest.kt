@@ -3,6 +3,7 @@ package com.dexstudios.dex.window.components
 import com.dexstudios.dex.core.network.ClientEngine
 import com.dexstudios.dex.core.network.DiscoveryEngine
 import com.dexstudios.dex.core.network.TransferHistory
+import com.dexstudios.dex.core.network.TransferRecord
 import com.dexstudios.dex.core.network.services.ExplorerFileEntry
 import com.dexstudios.dex.core.network.services.ExplorerFolderItem
 import com.dexstudios.dex.core.network.services.FileExplorerService
@@ -15,14 +16,20 @@ import io.mockk.unmockkObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FileExplorerViewModelTest {
@@ -213,5 +220,94 @@ class FileExplorerViewModelTest {
 
         viewModel.toggleQuickLook(testItem)
         assertEquals(null, viewModel.quickLookItem.value)
+    }
+
+    @Test
+    fun `localFileThumbBase64 caches negative thumbnail results without throwing`() {
+        val tempFile = File.createTempFile("bad_thumb_", ".jpg")
+        try {
+            tempFile.writeText("not-a-valid-jpeg")
+            val lastMod = tempFile.lastModified()
+
+            assertNull(localFileThumbBase64(tempFile.absolutePath, lastMod))
+            tempFile.writeText("still-not-a-valid-jpeg")
+            tempFile.setLastModified(lastMod)
+            assertNull(localFileThumbBase64(tempFile.absolutePath, lastMod))
+            assertTrue(tempFile.delete())
+            assertNull(localFileThumbBase64(tempFile.absolutePath, lastMod))
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    @Test
+    fun `updateSearchQuery filters in memory without skeleton delay or reloading history`() = runBlocking {
+        val mainDispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(mainDispatcher)
+
+        val historyFlow = MutableStateFlow(
+            listOf(
+                TransferRecord(
+                    id = "rec_1",
+                    name = "alpha.txt",
+                    size = 100L,
+                    timestamp = 1_700_000_000_001L,
+                    direction = "sent",
+                    uri = null,
+                    status = "success",
+                ),
+                TransferRecord(
+                    id = "rec_2",
+                    name = "beta.txt",
+                    size = 200L,
+                    timestamp = 1_700_000_000_002L,
+                    direction = "received",
+                    uri = null,
+                    status = "success",
+                ),
+                TransferRecord(
+                    id = "rec_3",
+                    name = "gamma.txt",
+                    size = 300L,
+                    timestamp = 1_700_000_000_003L,
+                    direction = "sent",
+                    uri = null,
+                    status = "success",
+                ),
+            ),
+        )
+        every { TransferHistory.items } returns historyFlow
+
+        val vm = FileExplorerViewModel(
+            clientEngine = clientEngine,
+            fileExplorerService = fileExplorerService,
+            discoveryEngine = discoveryEngine,
+        )
+
+        val collectorJob = launch(Dispatchers.Default) {
+            vm.displayedFiles.collect {}
+        }
+        try {
+            val initDeadlineNs = System.nanoTime() + 2_000_000_000L
+            while (System.nanoTime() < initDeadlineNs &&
+                (vm.isHistoryLoading.value || vm.displayedFiles.value.size != 3)
+            ) {
+                kotlinx.coroutines.delay(10)
+            }
+            assertFalse(vm.isHistoryLoading.value, "Expected initial history load to finish within 2000ms")
+            assertEquals(3, vm.displayedFiles.value.size)
+
+            val t0 = System.nanoTime()
+            vm.updateSearchQuery("beta")
+            mainDispatcher.scheduler.advanceTimeBy(160)
+            mainDispatcher.scheduler.runCurrent()
+
+            assertFalse(vm.isHistoryLoading.value, "In-memory search should not re-enter history loading state")
+            assertEquals(listOf("beta.txt"), vm.displayedFiles.value.map { it.name })
+            val elapsedMs = (System.nanoTime() - t0) / 1_000_000.0
+            assertTrue(elapsedMs < 200.0, "Expected instant in-memory filtering without 450ms skeleton delay, took ${elapsedMs}ms")
+        } finally {
+            collectorJob.cancel()
+        }
     }
 }

@@ -160,4 +160,38 @@ class RelayCryptoTest {
         assertContentEquals(plain, RelayCrypto.openFrame(key, 0L, s0))
         assertContentEquals(plain, RelayCrypto.openFrame(key, 1L, s1))
     }
+
+    @Test
+    fun `thread-local cipher reuse remains safe across repeated opens and after authentication failure`() {
+        val key = RelayCrypto.deriveSessionKey("tok-reuse", "session-reuse")
+        val plain = ByteArray(4096) { i -> (i * 13 + 5).toByte() }
+        val valid = RelayCrypto.sealFrame(key, 7L, plain)
+
+        // (a) Opening the same sealed frame twice on the same thread succeeds.
+        assertContentEquals(plain, RelayCrypto.openFrame(key, 7L, valid))
+        assertContentEquals(plain, RelayCrypto.openFrame(key, 7L, valid))
+
+        // (b) Failing with RelayCryptoException on a tampered frame does not poison ThreadLocal Cipher.
+        val tampered = valid.copyOf()
+        tampered[tampered.size - 1] = (tampered[tampered.size - 1].toInt() xor 0xFF).toByte()
+        assertFailsWith<RelayCryptoException> { RelayCrypto.openFrame(key, 7L, tampered) }
+
+        // Sealing and opening new frames immediately afterwards on the same thread succeeds.
+        val nextPlain = "after-auth-failure".toByteArray()
+        val nextSealed = RelayCrypto.sealFrame(key, 8L, nextPlain)
+        assertContentEquals(nextPlain, RelayCrypto.openFrame(key, 8L, nextSealed))
+        assertContentEquals(plain, RelayCrypto.openFrame(key, 7L, valid))
+    }
+
+    @Test
+    fun `HashUtils sha256 matches standard lowercase test vectors`() {
+        assertEquals(
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            HashUtils.sha256(""),
+        )
+        assertEquals(
+            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+            HashUtils.sha256("hello"),
+        )
+    }
 }
