@@ -27,11 +27,6 @@ class SafStorageTest {
         every { mockEditor.putString(any(), any()) } returns mockEditor
     }
 
-    @org.junit.After
-    fun tearDown() {
-        SafStorage.sdkInt = android.os.Build.VERSION.SDK_INT
-    }
-
     @Test
     fun `getDownloadsDexUri returns null when preference is empty`() {
         every { mockPrefs.getString("downloads_dex_uri", null) } returns null
@@ -84,7 +79,10 @@ class SafStorageTest {
 
             every {
                 android.provider.DocumentsContract.createDocument(
-                    mockContentResolver, subDirUri, "application/octet-stream", "test.txt"
+                    mockContentResolver,
+                    subDirUri,
+                    "application/octet-stream",
+                    "test.txt",
                 )
             } returns finalDocUri
 
@@ -121,14 +119,20 @@ class SafStorageTest {
 
             every {
                 android.provider.DocumentsContract.createDocument(
-                    mockContentResolver, treeUri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR, "newfolder"
+                    mockContentResolver,
+                    treeUri,
+                    android.provider.DocumentsContract.Document.MIME_TYPE_DIR,
+                    "newfolder",
                 )
             } returns newDirUri
             every { android.provider.DocumentsContract.getDocumentId(newDirUri) } returns "new_dir_id"
 
             every {
                 android.provider.DocumentsContract.createDocument(
-                    mockContentResolver, newDirUri, "application/octet-stream", "file.pdf"
+                    mockContentResolver,
+                    newDirUri,
+                    "application/octet-stream",
+                    "file.pdf",
                 )
             } returns finalDocUri
 
@@ -195,7 +199,6 @@ class SafStorageTest {
 
     @Test
     fun `finishMediaStoreUri updates IS_PENDING to 0`() {
-        SafStorage.sdkInt = 29
         val mockUri = mockk<Uri>()
         every { mockContentResolver.update(mockUri, any(), null, null) } returns 1
 
@@ -214,15 +217,7 @@ class SafStorageTest {
     }
 
     @Test
-    fun `createMediaStoreUri returns null on Android below Q`() {
-        SafStorage.sdkInt = 28
-        val uri = SafStorage.createMediaStoreUri(mockContext, "photo.jpg", null)
-        org.junit.Assert.assertNull(uri)
-    }
-
-    @Test
-    fun `createMediaStoreUri delegates to contentResolver on Android Q and above`() {
-        SafStorage.sdkInt = 29
+    fun `createMediaStoreUri delegates to contentResolver`() {
         val mockUri = mockk<Uri>()
         every { mockContentResolver.insert(any(), any()) } returns mockUri
 
@@ -233,7 +228,6 @@ class SafStorageTest {
 
     @Test
     fun `saveUrisToSandbox calls finishMediaStoreUri to clear IS_PENDING on success`() {
-        SafStorage.sdkInt = 29
         every { mockPrefs.getString("downloads_dex_uri", null) } returns null
         val sourceUri = mockk<Uri>()
         every { sourceUri.scheme } returns "content"
@@ -253,7 +247,6 @@ class SafStorageTest {
 
     @Test
     fun `saveUrisToSandbox does not count success when openOutputStream returns null`() {
-        SafStorage.sdkInt = 29
         every { mockPrefs.getString("downloads_dex_uri", null) } returns null
         val sourceUri = mockk<Uri>()
         every { sourceUri.scheme } returns "content"
@@ -270,7 +263,6 @@ class SafStorageTest {
 
     @Test
     fun `saveUrisToSandbox continues processing subsequent URIs when one throws exception`() {
-        SafStorage.sdkInt = 29
         every { mockPrefs.getString("downloads_dex_uri", null) } returns null
 
         val failingUri = mockk<Uri>()
@@ -294,7 +286,6 @@ class SafStorageTest {
 
     @Test
     fun `saveUrisToSandbox falls back to MediaStore when SAF writeFile fails`() {
-        SafStorage.sdkInt = 29
         every { mockPrefs.getString("downloads_dex_uri", null) } returns "content://mock/tree"
 
         io.mockk.mockkStatic(Uri::class)

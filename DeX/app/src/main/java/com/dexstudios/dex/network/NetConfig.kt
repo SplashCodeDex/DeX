@@ -1,9 +1,11 @@
 package com.dexstudios.dex.network
 
+import com.dexstudios.dex.core.domain.discovery.DeviceRegistry
+import com.dexstudios.dex.core.protocol.MessageTypes
+import com.dexstudios.dex.core.protocol.ProtocolEnvelope
+
 /**
  * Canonical URL paths and route templates of the DeX wire protocol.
- * Values moved verbatim from the previous per-client literals; changing any
- * value breaks the desktop peer and must be a coordinated protocol change.
  */
 object ApiRoutes {
     // LocalSend v2 compatible routes
@@ -14,8 +16,6 @@ object ApiRoutes {
     // DeX-specific routes
     const val CLIPBOARD = "/api/dex/clipboard"
     const val DOWNLOAD = "/download"
-    const val PUNCH_ENDPOINT = "/punch/endpoint"
-    const val WEBSOCKET = "/ws"
 
     /** Full HTTPS URL builder for the LocalSend/DeX routes on a given host. */
     fun httpsUrl(ip: String, port: Int, path: String): String = "https://$ip:$port$path"
@@ -25,10 +25,21 @@ object ApiRoutes {
 }
 
 /**
- * WorkManager input-key vocabulary shared by every writer (UI dispatchers,
- * PendingShareForwarder, TcpDownloadService) and reader (workers). The string
- * values are a persisted contract between enqueue sites and workers; they must
- * never change independently.
+ * Prebuilt zero-payload WebSocket frames built from `:core:protocol` constants.
+ */
+object ProtocolMessages {
+    /** `{"type":"pair-request"}` — no data payload. */
+    const val PAIR_REQUEST_FRAME = """{"type":"${MessageTypes.PAIR_REQUEST}"}"""
+
+    /** `{"type":"unpair"}` — no data payload. */
+    const val UNPAIR_FRAME = """{"type":"${MessageTypes.UNPAIR}"}"""
+
+    /** `{"type":"device-roster","data":{}}` — empty-data roster request. */
+    val DEVICE_ROSTER_FRAME: String = ProtocolEnvelope.envelopeOf(MessageTypes.DEVICE_ROSTER)
+}
+
+/**
+ * WorkManager input-key vocabulary shared by every writer and worker.
  */
 object TransferWorkKeys {
     const val IP = "ip"
@@ -55,7 +66,7 @@ object TransferWorkKeys {
 
 /**
  * Broadcast intent actions and extras shared by NotificationHelper,
- * FileTransferReceiver, and the manifest receivers. Moved verbatim.
+ * FileTransferReceiver, and the manifest receivers.
  */
 object TransferIntents {
     const val ACTION_ACCEPT_TRANSFER = "com.dexstudios.dex.ACCEPT_TRANSFER"
@@ -67,17 +78,15 @@ object TransferIntents {
 }
 
 /**
- * Operational constants of the network stack, moved verbatim from the
- * previous per-class companions/locals. Tuning values keep their historical
- * numbers — centralizing names them, it does not change behavior.
+ * Operational constants of the network stack.
  */
 object NetConfig {
     // Discovery
     const val MULTICAST_GROUP = "224.0.0.167"
     const val NSD_SERVICE_TYPE = "_dex._udp"
     const val NSD_SERVICE_NAME = "DeX_Android"
-    const val NSD_DISCOVERY_TTL_MS = com.dexstudios.dex.core.domain.discovery.DeviceRegistry.FRESHNESS_MS
-    const val DEVICE_CAP = com.dexstudios.dex.core.domain.discovery.DeviceRegistry.MAX_DEVICES
+    const val NSD_DISCOVERY_TTL_MS = DeviceRegistry.FRESHNESS_MS
+    const val DEVICE_CAP = DeviceRegistry.MAX_DEVICES
     const val UDP_PRESENCE_CONNECTED_INTERVAL_MS = 30_000L
     const val UDP_PRESENCE_BURST_INTERVAL_MS = 3_000L
     const val UDP_PRESENCE_IDLE_INTERVAL_MS = 10_000L
@@ -95,20 +104,4 @@ object NetConfig {
     const val MAX_FILE_RETRIES = 2
     const val UI_THROTTLE_MS = 200L
     const val SKIP_TOKEN = "[SKIP]"
-
-    // Buffers
-    const val STREAM_BUFFER_BYTES = 64 * 1024
-    const val UPLOAD_BUFFER_BYTES = 81920
-    const val DIRECT_BUFFER_BYTES = 65536
-
-    // Punch session
-    const val PUNCH_WINDOW_MS = 12_000L
-    const val PUNCH_CONNECT_TIMEOUT_MS = 800
-    const val PUNCH_TRANSFER_ATTEMPTS = 3
-
-    // Protocol version and device defaults
-    const val PROTOCOL_VERSION = "2.0"
-    const val PROTOCOL_HTTPS = "https"
-    const val DEVICE_TYPE_MOBILE = "mobile"
-    const val DEVICE_TYPE_DESKTOP = "desktop"
 }

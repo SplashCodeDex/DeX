@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton as DeXSharedButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButton
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonColors
@@ -56,12 +56,13 @@ import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonSiz
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassShadowProperties
 import com.dexstudios.dex.core.designsystem.components.island.*
-import com.dexstudios.dex.network.DiscoveredDevice
+import com.dexstudios.dex.core.designsystem.icons.DeXIcons
+import com.dexstudios.dex.core.network.DiscoveredDevice
 import com.dexstudios.dex.ui.components.ExpandedSelectionDispatchContent
 import com.dexstudios.dex.ui.components.MediaThumbnailDisc
-import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.dexstudios.dex.ui.util.Formatters
 import com.kyant.backdrop.Backdrop
+import org.jetbrains.compose.resources.painterResource
 
 /**
  * Living dynamic pill button that directly inherits all expandable and non-expandable properties
@@ -270,7 +271,7 @@ fun SelectedItemsCounterPill(
                     )
                 } else {
                     Icon(
-                        imageVector = MaterialSymbols.Send,
+                        painter = painterResource(DeXIcons.Send),
                         contentDescription = "Send",
                         tint = contentTint,
                         modifier = Modifier.size(20.dp),
@@ -435,13 +436,13 @@ fun SelectedItemsCounterPill(
                     val sendButtonStyle = remember {
                         DeXButtonDefaults.icon.copy(minWidth = 32.dp, minHeight = 32.dp)
                     }
-                    DeXSharedButton(
+                    DeXButton(
                         onClick = onSend,
                         style = sendButtonStyle,
                         containerColor = contentTint.copy(alpha = 0.18f),
                     ) {
                         Icon(
-                            imageVector = MaterialSymbols.Send,
+                            painter = painterResource(DeXIcons.Send),
                             contentDescription = "Send",
                             tint = contentTint,
                             modifier = Modifier.size(16.dp),
@@ -458,7 +459,6 @@ fun SelectedItemsCounterPill(
                             containerColor = contentTint.copy(alpha = 0.14f),
                             contentColor = contentTint,
                         ),
-                        icon = MaterialSymbols.Close,
                     )
                 }
             }

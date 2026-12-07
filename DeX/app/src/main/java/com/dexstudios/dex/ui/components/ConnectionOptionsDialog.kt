@@ -8,27 +8,29 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dexstudios.dex.R
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
 import com.dexstudios.dex.core.designsystem.components.card.DeXGlareCard
-import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPanel
-import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
+import com.dexstudios.dex.core.designsystem.icons.DeXIcons
 import com.dexstudios.dex.core.designsystem.theme.spatialMenuEnter
 import com.dexstudios.dex.core.designsystem.theme.spatialMenuExit
-import com.dexstudios.dex.network.DiscoveredDevice
-import com.dexstudios.dex.ui.icons.MaterialSymbols
+import com.dexstudios.dex.core.network.DiscoveredDevice
 import com.kyant.backdrop.Backdrop
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
 
 @Composable
 fun ConnectionOptionsDialog(device: DiscoveredDevice, backdrop: Backdrop, onPinCode: () -> Unit, onQrCode: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
@@ -87,7 +89,7 @@ fun ConnectionOptionsDialog(device: DiscoveredDevice, backdrop: Backdrop, onPinC
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Icon(
-                            imageVector = MaterialSymbols.Devices,
+                            painter = painterResource(DeXIcons.Devices),
                             contentDescription = null,
                             modifier = Modifier.size(40.dp),
                             tint = MaterialTheme.colorScheme.primary,
@@ -106,7 +108,7 @@ fun ConnectionOptionsDialog(device: DiscoveredDevice, backdrop: Backdrop, onPinC
                         Spacer(modifier = Modifier.height(32.dp))
 
                         ConnectionOptionItem(
-                            icon = MaterialSymbols.Pin,
+                            icon = DeXIcons.Pin,
                             label = stringResource(R.string.connect_option_pin),
                             onClick = {
                                 onPinCode()
@@ -117,7 +119,7 @@ fun ConnectionOptionsDialog(device: DiscoveredDevice, backdrop: Backdrop, onPinC
                         Spacer(modifier = Modifier.height(12.dp))
 
                         ConnectionOptionItem(
-                            icon = MaterialSymbols.QrCodeScanner,
+                            icon = DeXIcons.QrCodeScanner,
                             label = stringResource(R.string.connect_option_qr),
                             onClick = {
                                 onQrCode()
@@ -132,15 +134,13 @@ fun ConnectionOptionsDialog(device: DiscoveredDevice, backdrop: Backdrop, onPinC
 }
 
 @Composable
-private fun ConnectionOptionItem(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun ConnectionOptionItem(icon: DrawableResource, label: String, onClick: () -> Unit) {
+    val optionStyle = remember { DeXButtonDefaults.pill.copy(shape = RoundedCornerShape(20.dp)) }
     DeXButton(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().height(64.dp),
-        shape = RoundedCornerShape(20.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
+        style = optionStyle,
+        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -154,7 +154,7 @@ private fun ConnectionOptionItem(icon: ImageVector, label: String, onClick: () -
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = icon,
+                    painter = painterResource(icon),
                     contentDescription = null,
                     modifier = Modifier.size(22.dp),
                     tint = MaterialTheme.colorScheme.onSurface,

@@ -61,14 +61,15 @@ import com.dexstudios.dex.core.designsystem.components.lottie.DeXLottie
 import com.dexstudios.dex.core.designsystem.components.lottie.DevicesMorphAnimation
 import com.dexstudios.dex.core.designsystem.components.lottie.rememberDeXLottieComposition
 import com.dexstudios.dex.core.designsystem.components.lottie.rememberDeXLottiePlayback
+import com.dexstudios.dex.core.designsystem.icons.DeXIcons
+import com.dexstudios.dex.core.network.DiscoveredDevice
 import com.dexstudios.dex.network.AuthState
-import com.dexstudios.dex.network.DiscoveredDevice
 import com.dexstudios.dex.network.DownloadState
 import com.dexstudios.dex.network.UploadState
-import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.painterResource
 import kotlin.math.abs
 
 @Composable
@@ -375,7 +376,7 @@ private fun AddDeviceCarouselCard(isFocused: Boolean, proximityScale: Float, pro
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = MaterialSymbols.QrCodeScanner,
+                    painter = painterResource(DeXIcons.QrCodeScanner),
                     contentDescription = "Add Device",
                     tint = iconTint,
                     modifier = Modifier.size(52.dp),

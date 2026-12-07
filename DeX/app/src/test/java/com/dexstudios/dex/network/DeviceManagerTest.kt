@@ -3,6 +3,7 @@ package com.dexstudios.dex.network
 import android.content.Context
 import android.content.SharedPreferences
 import com.dexstudios.dex.ShortcutHelper
+import com.dexstudios.dex.core.network.TokenCodec
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject

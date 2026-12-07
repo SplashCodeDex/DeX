@@ -2,6 +2,9 @@ package com.dexstudios.dex.network
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.dexstudios.dex.core.network.DeXPorts
+import com.dexstudios.dex.core.network.TokenCodec
+import com.dexstudios.dex.core.network.TransferState
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -57,7 +60,7 @@ class MessageHandlerTest {
 
         DeviceManager.init(mockContext)
         AuthState.incomingPairRequest.value = null
-        
+
         TransferState.pendingPrompts.clear()
     }
 
@@ -66,7 +69,7 @@ class MessageHandlerTest {
         unmockkObject(TokenCodec)
         Dispatchers.resetMain()
         AuthState.incomingPairRequest.value = null
-        
+
         TransferState.pendingPrompts.clear()
     }
 
@@ -180,6 +183,7 @@ class MessageHandlerTest {
             unmockkStatic(android.content.ClipData::class)
         }
     }
+
     @Test
     fun `set-clipboard with blank text is ignored`() = runTest(testDispatcher) {
         val mockClipboard = mockk<android.content.ClipboardManager>()
@@ -215,7 +219,7 @@ class MessageHandlerTest {
                     match { files -> files.size == 2 && files.any { it.fileId == "f1" } && files.any { it.fileId == "f2" } },
                     any(),
                     "pc_fp",
-                    "PC-1"
+                    "PC-1",
                 )
             }
         } finally {
@@ -265,7 +269,7 @@ class MessageHandlerTest {
                     totalBytes = 1048576L,
                     destDirUri = any(),
                     fingerprint = "pc_fp",
-                    sourceAlias = "Desktop PC"
+                    sourceAlias = "Desktop PC",
                 )
             }
         } finally {

@@ -2,6 +2,12 @@ package com.dexstudios.dex.network
 
 import android.content.Context
 import android.net.Uri
+import com.dexstudios.dex.core.network.PunchDoneDto
+import com.dexstudios.dex.core.network.PunchFileDto
+import com.dexstudios.dex.core.network.PunchFileHeaderDto
+import com.dexstudios.dex.core.network.PunchManifestDto
+import com.dexstudios.dex.core.network.PunchResumeInfoDto
+import com.dexstudios.dex.core.protocol.ProtocolEnvelope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -17,11 +23,8 @@ import kotlin.time.Duration.Companion.milliseconds
  * completion marker. Pure transfer mechanics — no socket acquisition, no
  * lifecycle, no receiver-side prompting.
  */
-internal class PunchTransferChannel(
-    private val context: Context,
-    private val deviceConfig: DeviceConfig,
-) {
-    private val json = DexJson
+internal class PunchTransferChannel(private val context: Context, private val deviceConfig: DeviceConfig) {
+    private val json = ProtocolEnvelope.json
 
     internal enum class TransferOutcome { SUCCESS, REJECTED, DROP }
 
@@ -33,7 +36,7 @@ internal class PunchTransferChannel(
         totalSize: Long,
         isCancelled: () -> Boolean,
         onProgress: suspend (Float, String) -> Unit,
-        targetAlias: String = "Device"
+        targetAlias: String = "Device",
     ): TransferOutcome = withContext(Dispatchers.IO) {
         val identitySecret = deviceConfig.googleSub.ifBlank { deviceConfig.identityHash }
         val channel = try {
@@ -52,7 +55,7 @@ internal class PunchTransferChannel(
             fingerprint = deviceConfig.fingerprint,
             identityHash = deviceConfig.identityHash,
             alias = getDeviceName(context),
-            files = files
+            files = files,
         )
         try {
             channel.writeJson(manifest)

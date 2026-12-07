@@ -17,8 +17,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
@@ -28,6 +28,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.dexstudios.dex.core.network.DiscoveredDevice
 import com.dexstudios.dex.network.*
 import com.dexstudios.dex.ui.share.ShareOverlayWindow
 import com.dexstudios.dex.ui.share.ShareTargetSheetContent
@@ -79,32 +80,19 @@ class ShareTargetActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         val notificationPermissionLauncher = registerForActivityResult(
-            ActivityResultContracts.RequestPermission()
+            ActivityResultContracts.RequestPermission(),
         ) { _ -> }
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        }
+        notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
 
         // Handle incoming intent
         val incomingUris = mutableListOf<Uri>()
         when (intent?.action) {
             Intent.ACTION_SEND -> {
-                val uri = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    intent.getParcelableExtra(Intent.EXTRA_STREAM)
-                }
-                uri?.let { incomingUris.add(it) }
+                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let { incomingUris.add(it) }
             }
+
             Intent.ACTION_SEND_MULTIPLE -> {
-                val uris = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
-                }
-                uris?.let { incomingUris.addAll(it) }
+                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let { incomingUris.addAll(it) }
             }
         }
         sharedUris.addAll(incomingUris)
@@ -180,14 +168,14 @@ class ShareTargetActivity : ComponentActivity() {
                         sheetState = sheetState,
                         containerColor = MaterialTheme.colorScheme.surface,
                         tonalElevation = 8.dp,
-                        shape = RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp)
+                        shape = RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp),
                     ) {
                         if (uploadState.isUploading || uploadState.isSuccess || uploadState.error != null) {
                             UploadProgressContent(
                                 uploadState = uploadState,
                                 onCancel = { clientEngine.cancelUpload(this@ShareTargetActivity) },
                                 onDone = { finish() },
-                                onRetry = { clientEngine.resetUploadState() }
+                                onRetry = { clientEngine.resetUploadState() },
                             )
                         } else {
                             ShareTargetSheetContent(
@@ -205,7 +193,7 @@ class ShareTargetActivity : ComponentActivity() {
                                         startActivity(Intent(this@ShareTargetActivity, MainActivity::class.java))
                                         finish()
                                     }
-                                }
+                                },
                             )
                         }
                     }
@@ -238,7 +226,7 @@ class ShareTargetActivity : ComponentActivity() {
                         uploadState = uploadState,
                         onCancel = { clientEngine.cancelUpload(this@ShareTargetActivity) },
                         onDone = { finish() },
-                        onRetry = { clientEngine.resetUploadState() }
+                        onRetry = { clientEngine.resetUploadState() },
                     )
                 } else {
                     ShareTargetSheetContent(
@@ -253,7 +241,7 @@ class ShareTargetActivity : ComponentActivity() {
                         },
                         onSendToDevice = { device ->
                             sendUrisToDevice(device, sharedUris)
-                        }
+                        },
                     )
                 }
             }
@@ -265,14 +253,12 @@ class ShareTargetActivity : ComponentActivity() {
         // as the floating overlay panel. The sheet stays open for the current share.
         runCatching {
             startActivity(
-                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
             )
         }.onFailure { Timber.e(it, "Cannot open overlay-permission settings") }
     }
 
-    private fun partitionDevices(
-        discovered: Map<String, DiscoveredDevice>
-    ): Pair<List<DiscoveredDevice>, List<DiscoveredDevice>> = discovered.values.partition { device ->
+    private fun partitionDevices(discovered: Map<String, DiscoveredDevice>): Pair<List<DiscoveredDevice>, List<DiscoveredDevice>> = discovered.values.partition { device ->
         AuthState.pairedFingerprints.contains(device.info.fingerprint) ||
                 (device.info.identityHash != null && device.info.identityHash == deviceConfig.identityHash)
     }
@@ -301,7 +287,7 @@ class ShareTargetActivity : ComponentActivity() {
                     this@ShareTargetActivity,
                     fingerprint,
                     DeviceManager.pairedAliases[fingerprint] ?: "PC",
-                    sharedUris.toList()
+                    sharedUris.toList(),
                 )
                 finish()
             }

@@ -1,15 +1,20 @@
 package com.dexstudios.dex.network
-import timber.log.Timber
-
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.net.Uri
-import androidx.core.net.toUri
 import android.provider.OpenableColumns
 import androidx.core.app.NotificationCompat
+import androidx.core.net.toUri
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
+import com.dexstudios.dex.R
+import com.dexstudios.dex.core.network.DeXPorts
+import com.dexstudios.dex.core.network.FileDto
+import com.dexstudios.dex.core.network.PrepareUploadRequestDto
+import com.dexstudios.dex.core.network.RegisterDto
+import com.dexstudios.dex.core.network.TransferSpeedCalculator
+import com.dexstudios.dex.core.protocol.ProtocolEnvelope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -17,12 +22,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import timber.log.Timber
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
-import com.dexstudios.dex.R
 
 /**
  * Uploads one transfer session (all shared files) to the PC. Files are sent concurrently
@@ -33,10 +38,9 @@ import com.dexstudios.dex.R
  * exponential backoff (capped) when the WHOLE session failed at transport level, so a
  * retried session never leaves duplicate files on the PC.
  */
-class UploadWorker(
-    appContext: Context,
-    workerParams: WorkerParameters
-) : CoroutineWorker(appContext, workerParams), KoinComponent {
+class UploadWorker(appContext: Context, workerParams: WorkerParameters) :
+    CoroutineWorker(appContext, workerParams),
+    KoinComponent {
 
     private val client by inject<ClientEngine>()
 
@@ -68,7 +72,7 @@ class UploadWorker(
         val deviceConfig by inject<DeviceConfig>()
 
         val uriStrings = try {
-            DexJson.decodeFromString<List<String>>(urisJson)
+            ProtocolEnvelope.json.decodeFromString<List<String>>(urisJson)
         } catch (e: Exception) {
             Timber.e(e, "Operation failed")
             return@withContext Result.failure()
@@ -88,8 +92,8 @@ class UploadWorker(
                 text = applicationContext.getString(R.string.upload_worker_preparing),
                 progress = 0,
                 notificationId = notificationId,
-                channelId = channelId
-            )
+                channelId = channelId,
+            ),
         )
 
         val fileData: Map<String, Triple<Uri, String, Long>> = if (folderTreeUri != null) {
@@ -129,12 +133,12 @@ class UploadWorker(
                 alias = getDeviceName(applicationContext), version = "2.0", deviceModel = android.os.Build.MODEL ?: "Android",
                 deviceType = "mobile", fingerprint = deviceConfig.fingerprint,
                 port = DeXPorts.HTTPS, protocol = "https", download = false,
-                identityHash = deviceConfig.identityHash
+                identityHash = deviceConfig.identityHash,
             ),
             files = fileData.mapValues { (id, d) ->
                 val partial = HashUtils.computePartialHash(applicationContext, d.first, d.third)
                 FileDto(id, d.second, d.third, applicationContext.contentResolver.getType(d.first) ?: "application/octet-stream", partialHash = partial, relativePath = relativePaths[id])
-            }
+            },
         )
 
         client.resetUploadState()
@@ -159,8 +163,8 @@ class UploadWorker(
                     fileName = displayName,
                     error = errorMsg,
                     isUploading = false,
-                    totalFiles = fileData.size
-                )
+                    totalFiles = fileData.size,
+                ),
             )
             fileData.values.forEach { (_, name, size) ->
                 TransferHistory.log(applicationContext, name, size, "sent", null, peerDevice = targetAlias, status = "failed")
@@ -243,8 +247,8 @@ class UploadWorker(
                     fileName = displayName,
                     error = "Upload cancelled",
                     isUploading = false,
-                    totalFiles = fileData.size
-                )
+                    totalFiles = fileData.size,
+                ),
             )
             if (client.activeWorkId == id) client.activeWorkId = null
             throw e
@@ -256,8 +260,8 @@ class UploadWorker(
                     fileName = displayName,
                     error = e.message ?: "Upload failed",
                     isUploading = false,
-                    totalFiles = fileData.size
-                )
+                    totalFiles = fileData.size,
+                ),
             )
             fileData.values.forEach { (_, name, size) ->
                 TransferHistory.log(applicationContext, name, size, "sent", null, peerDevice = targetAlias, status = "failed")
@@ -273,8 +277,8 @@ class UploadWorker(
                     fileName = displayName,
                     error = "Upload cancelled",
                     isUploading = false,
-                    totalFiles = fileData.size
-                )
+                    totalFiles = fileData.size,
+                ),
             )
             if (client.activeWorkId == id) client.activeWorkId = null
             return@withContext Result.failure()
@@ -308,7 +312,7 @@ class UploadWorker(
         if (failed.isNotEmpty() && failed.all { it.second.httpStatus == 403 }) {
             // Sharper than the generic all-failed message when the cause is unreadable files
             client.updateUploadState(
-                client.uploadState.value.copy(error = "Cannot read one or more files", isUploading = false)
+                client.uploadState.value.copy(error = "Cannot read one or more files", isUploading = false),
             )
         }
 
@@ -324,14 +328,7 @@ class UploadWorker(
 
     private val speedCalculator = TransferSpeedCalculator()
 
-    private fun reportProgress(
-        doneFiles: Int,
-        totalFiles: Int,
-        sentBytes: Long,
-        totalBytes: Long,
-        currentFile: String,
-        useQuic: Boolean
-    ) {
+    private fun reportProgress(doneFiles: Int, totalFiles: Int, sentBytes: Long, totalBytes: Long, currentFile: String, useQuic: Boolean) {
         val targetFingerprint = inputData.getString(TransferWorkKeys.TARGET_FINGERPRINT)
         val now = System.currentTimeMillis()
         if (sentBytes < totalBytes && now - lastUiUpdate.get() < NetConfig.UI_THROTTLE_MS) return
@@ -352,8 +349,8 @@ class UploadWorker(
                     protocol = if (useQuic) client.lastUploadProtocol() else "http/1.1",
                     speedBps = sample.speedBps,
                     etaSeconds = sample.etaSeconds,
-                    targetFingerprint = targetFingerprint
-                )
+                    targetFingerprint = targetFingerprint,
+                ),
             )
             // Only rebuild the foreground notification when the integer percentage moves
             val percent = (aggregate * 100).toInt()
@@ -361,7 +358,7 @@ class UploadWorker(
                 lastForegroundPercent = percent
                 val speedEtaText = listOfNotNull(
                     sample.formattedSpeed.takeIf { it.isNotBlank() },
-                    sample.formattedEta.takeIf { it.isNotBlank() }
+                    sample.formattedEta.takeIf { it.isNotBlank() },
                 ).joinToString(" • ")
 
                 val baseText = applicationContext.getString(R.string.upload_worker_progress, doneFiles + 1, totalFiles, currentFile)
@@ -375,8 +372,8 @@ class UploadWorker(
                             text = notifText,
                             progress = percent,
                             notificationId = notificationId,
-                            channelId = channelId
-                        )
+                            channelId = channelId,
+                        ),
                     )
                 }
             }
@@ -394,4 +391,3 @@ class UploadWorker(
         }
     }
 }
-

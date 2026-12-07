@@ -3,12 +3,10 @@ package com.dexstudios.dex.ui.components
 import android.os.SystemClock
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,59 +17,48 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
-import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dexstudios.dex.R
-import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButton
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonColors
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonSize
 import com.dexstudios.dex.core.designsystem.components.card.DeXGlareCard
-import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPanel
-import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.core.designsystem.components.overlay.DeXDialogActions
 import com.dexstudios.dex.core.designsystem.components.overlay.DeXDialogCard
-import com.dexstudios.dex.network.DeviceConfig
-import com.dexstudios.dex.network.GoogleSignInManager
-import com.dexstudios.dex.network.PermissionManager
-import com.dexstudios.dex.network.ProtocolKeys
-import com.kyant.backdrop.Backdrop
+import com.dexstudios.dex.core.designsystem.icons.DeXIcons
+import com.dexstudios.dex.core.domain.pairing.PairingEngine
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.koin.compose.koinInject
+import org.jetbrains.compose.resources.painterResource
 import kotlin.time.Duration.Companion.milliseconds
-import com.dexstudios.dex.ui.icons.MaterialSymbols as DeXIcons
+
+private val DialogTextButtonStyle = DeXButtonDefaults.text.copy(minHeight = 0.dp)
+private val PairingConfirmButtonStyle = DeXButtonDefaults.pill.copy(fillSurface = true)
 
 @Composable
 fun NetworkErrorDialog(error: String, onDismiss: () -> Unit, title: String = stringResource(R.string.error_network_title), modifier: Modifier = Modifier) {
@@ -83,7 +70,11 @@ fun NetworkErrorDialog(error: String, onDismiss: () -> Unit, title: String = str
     ) {
         Text(error, color = MaterialTheme.colorScheme.onSurface)
         DeXDialogActions {
-            DeXTextButton(onClick = onDismiss) {
+            DeXButton(
+                onClick = onDismiss,
+                style = DialogTextButtonStyle,
+                containerColor = Color.Transparent,
+            ) {
                 Text(stringResource(R.string.dismiss), color = MaterialTheme.colorScheme.primary)
             }
         }
@@ -117,7 +108,7 @@ fun PairingRequestDialog(
             // Transmit pair-response immediately so the PC verifies the PIN proof without animation latency
             onAccept(enteredPin)
             // Domino effect: 80ms per slot
-            repeat(ProtocolKeys.PIN_LENGTH) {
+            repeat(PairingEngine.PIN_LENGTH) {
                 delay(80.milliseconds)
                 greenSlotsCount++
             }
@@ -214,7 +205,6 @@ fun PairingRequestDialog(
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         ),
                         contentDescription = "Close",
-                        icon = DeXIcons.Close,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(16.dp),
@@ -225,7 +215,7 @@ fun PairingRequestDialog(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Icon(
-                            imageVector = DeXIcons.Devices,
+                            painter = painterResource(DeXIcons.Devices),
                             contentDescription = null,
                             modifier = Modifier.size(40.dp),
                             tint = MaterialTheme.colorScheme.primary,
@@ -258,7 +248,7 @@ fun PairingRequestDialog(
                         ) { success ->
                             if (success) {
                                 Icon(
-                                    imageVector = DeXIcons.CheckCircle,
+                                    painter = painterResource(DeXIcons.CheckCircle),
                                     contentDescription = "Success",
                                     modifier = Modifier.size(64.dp),
                                     tint = MaterialTheme.colorScheme.primary,
@@ -267,7 +257,7 @@ fun PairingRequestDialog(
                                 PinInputField(
                                     value = enteredPin,
                                     onValueChange = {
-                                        if (it.length <= ProtocolKeys.PIN_LENGTH) {
+                                        if (it.length <= PairingEngine.PIN_LENGTH) {
                                             if (it.length > enteredPin.length) {
                                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             }
@@ -326,7 +316,8 @@ fun PairingRequestDialog(
 
                         Spacer(modifier = Modifier.height(24.dp))
 
-                        val isComplete = enteredPin.length == ProtocolKeys.PIN_LENGTH
+                        val isComplete = enteredPin.length == PairingEngine.PIN_LENGTH
+                        val confirmEnabled = isComplete && !isSuccess
 
                         DeXButton(
                             onClick = {
@@ -341,14 +332,12 @@ fun PairingRequestDialog(
                                 }
                             },
                             modifier = Modifier.fillMaxWidth().height(52.dp),
-                            enabled = isComplete && !isSuccess,
-                            colors = if (isSuccess) {
-                                ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                            )
+                            enabled = confirmEnabled,
+                            style = PairingConfirmButtonStyle,
+                            containerColor = if (confirmEnabled) {
+                                MaterialTheme.colorScheme.primary
                             } else {
-                                ButtonDefaults.buttonColors()
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
                             },
                         ) {
                             ConfirmButtonContent(isComplete, isSuccess)
@@ -447,7 +436,7 @@ fun PinInputField(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    repeat(ProtocolKeys.PIN_LENGTH) { index ->
+                    repeat(PairingEngine.PIN_LENGTH) { index ->
                         val char = when {
                             index < value.length -> value[index].toString()
                             else -> ""

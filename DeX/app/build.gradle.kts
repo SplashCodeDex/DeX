@@ -96,14 +96,12 @@ dependencies {
 
   // Arch Components
   implementation(libs.androidx.lifecycle.runtime.compose)
-  implementation(libs.androidx.lifecycle.viewmodel.compose)
 
   // Compose
   implementation(libs.androidx.compose.ui)
   implementation(libs.koin.androidx.compose)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.compose.material3)
-  implementation(libs.androidx.compose.material3.windowSizeClass)
 
   // Liquid Glass Backdrop
   implementation(libs.backdrop)
@@ -114,26 +112,17 @@ dependencies {
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
 
-  // Local tests: jUnit, coroutines, Android runner
+  // Local tests: jUnit, coroutines
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.mockk)
-  testImplementation(libs.koin.test.junit4)
   testImplementation(libs.ktor.client.mock)
   testImplementation(libs.json.org)
 
-  // Instrumented tests: jUnit rules and runners
-  androidTestImplementation(libs.androidx.test.core)
-  androidTestImplementation(libs.androidx.test.ext.junit)
-  androidTestImplementation(libs.androidx.test.runner)
-  androidTestImplementation(libs.androidx.test.espresso.core)
-  androidTestImplementation(libs.mockk.android)
-
-  // Serialization, Shared Wire Protocol, Shared Data, Domain & Network (Plan 030)
+  // Serialization, Shared Wire Protocol, Shared Data & Domain (Plan 030)
   implementation(project(":core:protocol"))
   implementation(project(":core:data"))
   implementation(project(":core:domain"))
-  implementation(project(":core:network"))
   // Shared Design System — the same component library the desktop app renders. Until this line
   // existed `app/src/main/java/.../ui` carried a hand-copied fork of these composables and the
   // two copies drifted; the fork is now being deleted in favour of this dependency.
@@ -141,7 +130,7 @@ dependencies {
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.ktor.serialization.kotlinx.json)
 
-  // OkHttp (WebSocket client)
+  // OkHttp (WebSocket client & HTTP pull/relay)
   implementation(libs.okhttp)
 
   // Cronet (HTTP/3 + QUIC) — backed by Google Play Services system Chromium engine (-15MB APK size)
@@ -168,9 +157,6 @@ dependencies {
 
   // QR Scanner
   implementation(libs.play.services.code.scanner)
-
-  // Google Sign-In (verified email identity)
-  implementation(libs.play.services.auth)
 
   // Image & Video Thumbnail Loading
   implementation(libs.coil.compose)

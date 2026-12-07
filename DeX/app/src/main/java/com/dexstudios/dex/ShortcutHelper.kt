@@ -6,8 +6,8 @@ import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import com.dexstudios.dex.core.network.DiscoveredDevice
 import com.dexstudios.dex.network.DeviceManager
-import com.dexstudios.dex.network.DiscoveredDevice
 import timber.log.Timber
 
 /**
@@ -55,14 +55,14 @@ object ShortcutHelper {
                     Intent(context, ShareTargetActivity::class.java).apply {
                         action = Intent.ACTION_SEND
                         putExtra(EXTRA_TARGET_FINGERPRINT, fingerprint)
-                    }
+                    },
                 )
                 .setCategories(setOf(CATEGORY_SHARE_TARGET))
                 .setPerson(
                     Person.Builder()
                         .setName(alias)
                         .setKey(fingerprint)
-                        .build()
+                        .build(),
                 )
                 // Long-lived keeps the target in the sheet even while the process is
                 // dead or the PC is offline — the behavior that makes the target feel

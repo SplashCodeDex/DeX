@@ -3,9 +3,9 @@ package com.dexstudios.dex.network
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.IBinder
-import android.content.pm.ServiceInfo
 import androidx.core.app.ServiceCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,14 +27,17 @@ class DexService : Service() {
 
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceCompat.startForeground(
-                this, 1, notificationHelper.getForegroundServiceNotification(),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                this,
+                1,
+                notificationHelper.getForegroundServiceNotification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
             )
-        } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-            startForeground(1, notificationHelper.getForegroundServiceNotification(),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
-            startForeground(1, notificationHelper.getForegroundServiceNotification())
+            startForeground(
+                1,
+                notificationHelper.getForegroundServiceNotification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+            )
         }
 
         // Acquire Multicast lock to ensure UDP broadcasts are received
@@ -71,9 +74,7 @@ class DexService : Service() {
         }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        return START_STICKY
-    }
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onTimeout(startId: Int, fgsType: Int) {
         // Android 15+ dataSync FGS 6-hour limit: stop gracefully to avoid ForegroundServiceDidNotStopInTimeException
@@ -82,9 +83,7 @@ class DexService : Service() {
         }
     }
 
-    override fun onBind(intent: Intent?): IBinder? {
-        return null
-    }
+    override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
         private val _isRunning = MutableStateFlow(false)
@@ -94,15 +93,12 @@ class DexService : Service() {
         private var instance: DexService? = null
 
         fun notifyTileUpdate(context: Context) {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
-                try {
-                    android.service.quicksettings.TileService.requestListeningState(
-                        context,
-                        android.content.ComponentName(context, DexTileService::class.java)
-                    )
-                } catch (_: Exception) {}
-            }
+            try {
+                android.service.quicksettings.TileService.requestListeningState(
+                    context,
+                    android.content.ComponentName(context, DexTileService::class.java),
+                )
+            } catch (_: Exception) {}
         }
-
     }
 }

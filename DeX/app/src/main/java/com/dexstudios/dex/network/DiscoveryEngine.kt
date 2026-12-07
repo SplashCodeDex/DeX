@@ -1,8 +1,10 @@
 package com.dexstudios.dex.network
 
 import android.content.Context
-import com.dexstudios.dex.core.domain.discovery.DeviceRegistry
 import com.dexstudios.dex.ShortcutHelper
+import com.dexstudios.dex.core.network.DeXPorts
+import com.dexstudios.dex.core.network.DiscoveredDevice
+import com.dexstudios.dex.core.network.RegisterDto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -16,27 +18,19 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.seconds
 import org.json.JSONObject
+import timber.log.Timber
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
-import timber.log.Timber
+import kotlin.time.Duration.Companion.seconds
 
-class DiscoveryEngine(
-    private val deviceConfig: DeviceConfig,
-    private val context: Context
-) {
+class DiscoveryEngine(private val deviceConfig: DeviceConfig, private val context: Context) {
     private val scope = CoroutineScope(Dispatchers.IO)
     private var cleanupJob: Job? = null
     private var identityWatchJob: Job? = null
     private var shortcutJob: Job? = null
-
-    val registry: DeviceRegistry = DeviceRegistry(
-        scope = scope,
-        nowMillis = { System.currentTimeMillis() }
-    )
 
     private val _devices = MutableStateFlow<Map<String, DiscoveredDevice>>(emptyMap())
     val devices: StateFlow<Map<String, DiscoveredDevice>> = _devices.asStateFlow()
@@ -48,16 +42,9 @@ class DiscoveryEngine(
     private var nsdManagerHelper: NsdManagerHelper? = null
     private var udpManager: UdpMulticastManager? = null
 
-    private fun getDeviceName(): String {
-        return runCatching {
-            android.provider.Settings.Global.getString(context.contentResolver, android.provider.Settings.Global.DEVICE_NAME)
-                ?: android.provider.Settings.Secure.getString(context.contentResolver, "bluetooth_name")
-        }.getOrNull() ?: android.os.Build.MODEL ?: "Android Device"
-    }
-
     private val localInfo: RegisterDto
         get() = RegisterDto(
-            alias = deviceConfig.alias.ifBlank { getDeviceName() },
+            alias = deviceConfig.alias.ifBlank { getDeviceName(context) },
             version = "2.0",
             deviceModel = android.os.Build.MODEL ?: "Android",
             deviceType = "mobile",
@@ -67,12 +54,11 @@ class DiscoveryEngine(
             // This device no longer hosts a LocalSend receiver; pushes arrive via the PC's WebSocket
             download = false,
             identityHash = deviceConfig.identityHash,
-            googleSub = deviceConfig.googleSub.ifBlank { null }
+            googleSub = deviceConfig.googleSub.ifBlank { null },
         )
 
     fun startDiscovery() {
         Timber.i("Starting DiscoveryEngine (NSD + UDP Multicast)...")
-        registry.start()
         nsdManagerHelper = NsdManagerHelper(context, localInfo) { device -> addDevice(device) }.apply { start() }
         udpManager = UdpMulticastManager(context, localInfo) { device -> addDevice(device) }.apply { start() }
 
@@ -117,7 +103,7 @@ class DiscoveryEngine(
             devices.collectLatest { deviceMap ->
                 val trustedOnline = deviceMap.values.filter {
                     AuthState.pairedFingerprints.contains(it.info.fingerprint) ||
-                    (it.info.identityHash != null && it.info.identityHash == deviceConfig.identityHash)
+                        (it.info.identityHash != null && it.info.identityHash == deviceConfig.identityHash)
                 }
                 ShortcutHelper.syncShareShortcuts(context, trustedOnline)
             }
@@ -140,7 +126,6 @@ class DiscoveryEngine(
         val existing = seenDevices[device.info.fingerprint]
         // Always bump the timestamp in the side-map so the TTL cleanup stays accurate
         seenDevices[device.info.fingerprint] = device
-        registry.addDevice(device.toObservedDevice())
 
         // Skip StateFlow emission when the payload is identical — periodic rebroadcasts
         // from the same device were causing a full-screen recomposition storm.
@@ -169,8 +154,6 @@ class DiscoveryEngine(
         Timber.i("Stopping DiscoveryEngine...")
         nsdManagerHelper?.stop()
         udpManager?.stop()
-        registry.stop()
-        registry.clear()
         cleanupJob?.cancel()
         identityWatchJob?.cancel()
         shortcutJob?.cancel()
@@ -236,7 +219,7 @@ class DiscoveryEngine(
                             protocol = json.optString("protocol", "https"),
                             download = false,
                             identityHash = json.optString("identityHash").ifBlank { null },
-                            googleSub = json.optString("googleSub").ifBlank { null }
+                            googleSub = json.optString("googleSub").ifBlank { null },
                         )
                         addDevice(DiscoveredDevice(ip = ip, info = dto))
                     }

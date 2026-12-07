@@ -47,8 +47,6 @@ include(":core:data")
 project(":core:data").projectDir = file("../core/data")
 include(":core:domain")
 project(":core:domain").projectDir = file("../core/domain")
-include(":core:network")
-project(":core:network").projectDir = file("../core/network")
 include(":core:designsystem")
 project(":core:designsystem").projectDir = file("../core/designsystem")
 

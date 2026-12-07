@@ -47,6 +47,7 @@
 -keep class com.kyant.backdrop.**
 
 # -- App-specific: keep data classes and DTOs that are JSON-serialized --
+-keep class com.dexstudios.dex.core.network.**Dto { *; }
 -keep class com.dexstudios.dex.network.**Dto { *; }
 -keep class com.dexstudios.dex.network.*State { *; }
 -keep class com.dexstudios.dex.network.*Outcome { *; }

@@ -2,16 +2,17 @@ package com.dexstudios.dex.network.pairing
 
 import android.content.Context
 import android.os.SystemClock
+import com.dexstudios.dex.core.network.HashUtils
+import com.dexstudios.dex.core.network.PairRequestDto
+import com.dexstudios.dex.core.network.PairRequestInfo
+import com.dexstudios.dex.core.protocol.FieldNames
+import com.dexstudios.dex.core.protocol.MessageTypes
+import com.dexstudios.dex.core.protocol.ProtocolEnvelope
 import com.dexstudios.dex.network.AuthState
 import com.dexstudios.dex.network.DeviceConfig
 import com.dexstudios.dex.network.DeviceManager
-import com.dexstudios.dex.network.DexJson
-import com.dexstudios.dex.network.HashUtils
 import com.dexstudios.dex.network.NetConfig
 import com.dexstudios.dex.network.NotificationHelper
-import com.dexstudios.dex.network.PairRequestDto
-import com.dexstudios.dex.network.PairRequestInfo
-import com.dexstudios.dex.network.ProtocolKeys
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,13 +31,8 @@ import kotlin.time.Duration.Companion.milliseconds
  * Coordinates pairing handshakes, race-condition resolution, PIN challenge lifecycle,
  * and zero-knowledge identity challenge proofs (Plan 024 Phase 3).
  */
-class PairingCoordinator(
-    private val deviceConfig: DeviceConfig,
-    private val context: Context,
-    private val notificationHelper: NotificationHelper,
-    private val sendMessage: (String) -> Unit
-) {
-    private val json = DexJson
+class PairingCoordinator(private val deviceConfig: DeviceConfig, private val context: Context, private val notificationHelper: NotificationHelper, private val sendMessage: (String) -> Unit) {
+    private val json = ProtocolEnvelope.json
 
     fun handlePairPrompt(dataElement: JsonElement) {
         val pairReq = json.decodeFromJsonElement<PairRequestDto>(dataElement)
@@ -44,8 +40,8 @@ class PairingCoordinator(
         // Re-Pairing After Partial Forget (Auto-Accept)
         if (AuthState.pairedFingerprints.contains(pairReq.fingerprint)) {
             Timber.i("Device ${pairReq.fingerprint} is already paired locally. Auto-accepting pair prompt.")
-            val responseMsg = ProtocolKeys.envelopeOf(ProtocolKeys.PAIR_RESPONSE) {
-                put(ProtocolKeys.ACCEPTED, true)
+            val responseMsg = ProtocolEnvelope.envelopeOf(MessageTypes.PAIR_RESPONSE) {
+                put(FieldNames.ACCEPTED, true)
             }
             sendMessage(responseMsg)
             return
@@ -69,7 +65,7 @@ class PairingCoordinator(
             fingerprint = pairReq.fingerprint,
             pin = pairReq.pin,
             deferred = CompletableDeferred(),
-            deadlineElapsedMs = SystemClock.elapsedRealtime() + NetConfig.PAIR_PROMPT_TIMEOUT_MS
+            deadlineElapsedMs = SystemClock.elapsedRealtime() + NetConfig.PAIR_PROMPT_TIMEOUT_MS,
         )
         AuthState.incomingPairRequest.value = info
         notificationHelper.showPairingRequestNotification(pairReq.alias)
@@ -128,9 +124,9 @@ class PairingCoordinator(
         runCatching {
             val mac = HashUtils.hmacSha256Base64(sub, android.util.Base64.decode(nonce, android.util.Base64.NO_WRAP))
             sendMessage(
-                ProtocolKeys.envelopeOf(ProtocolKeys.IDENTITY_PROOF) {
-                    put(ProtocolKeys.MAC, mac)
-                }
+                ProtocolEnvelope.envelopeOf(MessageTypes.IDENTITY_PROOF) {
+                    put(FieldNames.MAC, mac)
+                },
             )
         }.onFailure { Timber.e(it, "Failed to answer identity challenge") }
     }
@@ -139,10 +135,10 @@ class PairingCoordinator(
      * Replies to the PC's pair-prompt.
      */
     fun sendPairResponse(accepted: Boolean, enteredPin: String? = null) {
-        val payload = ProtocolKeys.envelopeOf(ProtocolKeys.PAIR_RESPONSE) {
-            put(ProtocolKeys.ACCEPTED, accepted)
+        val payload = ProtocolEnvelope.envelopeOf(MessageTypes.PAIR_RESPONSE) {
+            put(FieldNames.ACCEPTED, accepted)
             if (!enteredPin.isNullOrEmpty()) {
-                put(ProtocolKeys.PIN, enteredPin)
+                put(FieldNames.PIN, enteredPin)
             }
         }
         sendMessage(payload)
@@ -150,8 +146,8 @@ class PairingCoordinator(
 
     /** Emits live keystroke telemetry so the desktop pairing UI can highlight matching digits in real time. */
     fun sendPinDigitEntered(digitCount: Int) {
-        val payload = ProtocolKeys.envelopeOf(ProtocolKeys.PIN_DIGIT_ENTERED) {
-            put(ProtocolKeys.DIGIT_COUNT, digitCount)
+        val payload = ProtocolEnvelope.envelopeOf(MessageTypes.PIN_DIGIT_ENTERED) {
+            put(FieldNames.DIGIT_COUNT, digitCount)
         }
         sendMessage(payload)
     }

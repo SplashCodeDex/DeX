@@ -1,6 +1,8 @@
 package com.dexstudios.dex.network
 
 import android.content.Context
+import com.dexstudios.dex.core.network.EndpointInfoDto
+import com.dexstudios.dex.core.protocol.ProtocolEnvelope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -71,7 +73,7 @@ internal class PunchSocketConnector(
             ssl.getOutputStream().write(request.toByteArray())
             ssl.getOutputStream().flush()
             val body = String(ssl.getInputStream().readBytes()).substringAfter("\r\n\r\n")
-            val reflected = DexJson.decodeFromString<EndpointInfoDto>(body)
+            val reflected = ProtocolEnvelope.json.decodeFromString<EndpointInfoDto>(body)
             ssl.close()
             Timber.i("Punch endpoint registered: ${reflected.ip}:${reflected.port}")
         } catch (e: Exception) {
@@ -124,5 +126,7 @@ internal class PunchSocketConnector(
 }
 
 internal fun closeQuietly(socket: Socket) {
-    try { socket.close() } catch (_: Exception) {}
+    try {
+        socket.close()
+    } catch (_: Exception) {}
 }

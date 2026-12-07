@@ -1,8 +1,6 @@
 package com.dexstudios.dex.ui.share
 
-import android.content.Context
 import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -39,15 +37,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dexstudios.dex.R
 import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
-import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
-import com.dexstudios.dex.network.DiscoveredDevice
-import com.dexstudios.dex.network.UploadState
-import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton as DeXSharedButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
-import com.dexstudios.dex.ui.components.DeXButton
-import com.dexstudios.dex.ui.components.DeXTextButton
-import com.dexstudios.dex.ui.icons.MaterialSymbols
+import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
+import com.dexstudios.dex.core.designsystem.icons.DeXIcons
+import com.dexstudios.dex.core.network.DiscoveredDevice
+import com.dexstudios.dex.network.UploadState
 import com.dexstudios.dex.ui.util.Formatters
+import org.jetbrains.compose.resources.painterResource
 
 /**
  * Device picker body for the share flow. Host-agnostic by design: it renders
@@ -66,7 +63,7 @@ fun ShareTargetSheetContent(
     onSendToDevice: (DiscoveredDevice) -> Unit,
 ) {
     val context = LocalContext.current
-    val totalSize = remember(sharedUris, context) { sharedUris.sumOf { resolveFileSize(context, it) } }
+    val totalSize = remember(sharedUris, context) { sharedUris.sumOf { Formatters.resolveFileSize(context, it) } }
     val sizeStr = remember(totalSize) { Formatters.formatBytes(totalSize) }
 
     Column(
@@ -130,11 +127,20 @@ fun ShareTargetSheetContent(
         DeXButton(
             onClick = onSaveToSandbox,
             modifier = Modifier.fillMaxWidth().height(56.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer),
+            style = DeXButtonDefaults.pill,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
         ) {
-            Icon(MaterialSymbols.Folder, contentDescription = null)
+            Icon(
+                painter = painterResource(DeXIcons.Folder),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
             Spacer(Modifier.width(12.dp))
-            Text("Save to Local DeX Sandbox", fontWeight = FontWeight.Bold)
+            Text(
+                "Save to Local DeX Sandbox",
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
         }
     }
 }
@@ -153,13 +159,13 @@ private fun OverlayOptInRow(onClick: () -> Unit) {
             contentGap = 12.dp,
         )
     }
-    DeXSharedButton(
+    DeXButton(
         onClick = onClick,
         style = rowStyle,
         containerColor = MaterialTheme.colorScheme.surfaceVariant,
     ) {
         Icon(
-            MaterialSymbols.IosShare,
+            painter = painterResource(DeXIcons.IosShare),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
@@ -196,7 +202,7 @@ private fun CompactDeviceCard(device: DiscoveredDevice, onClick: () -> Unit) {
                 .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
         ) {
             Icon(
-                imageVector = if (device.info.deviceType == "desktop") MaterialSymbols.Computer else MaterialSymbols.Smartphone,
+                painter = painterResource(if (device.info.deviceType == "desktop") DeXIcons.Computer else DeXIcons.Smartphone),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.size(32.dp),
@@ -222,6 +228,7 @@ private fun CompactDeviceCard(device: DiscoveredDevice, onClick: () -> Unit) {
  */
 @Composable
 fun UploadProgressContent(uploadState: UploadState, onCancel: () -> Unit, onDone: () -> Unit, onRetry: () -> Unit) {
+    val textButtonStyle = remember { DeXButtonDefaults.text.copy(minHeight = 0.dp) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -239,7 +246,11 @@ fun UploadProgressContent(uploadState: UploadState, onCancel: () -> Unit, onDone
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                DeXTextButton(onClick = onCancel) {
+                DeXButton(
+                    onClick = onCancel,
+                    style = textButtonStyle,
+                    containerColor = Color.Transparent,
+                ) {
                     Text(stringResource(R.string.cancel), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                 }
             }
@@ -261,27 +272,35 @@ fun UploadProgressContent(uploadState: UploadState, onCancel: () -> Unit, onDone
             )
         } else if (uploadState.isSuccess) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                Icon(MaterialSymbols.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(64.dp))
+                Icon(painter = painterResource(DeXIcons.CheckCircle), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(64.dp))
                 Spacer(modifier = Modifier.height(16.dp))
                 Text("Transfer Complete", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(modifier = Modifier.height(24.dp))
-                DeXButton(onClick = onDone, modifier = Modifier.fillMaxWidth()) {
-                    Text("Done")
+                DeXButton(
+                    onClick = onDone,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = DeXButtonDefaults.pill,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                ) {
+                    Text("Done", color = MaterialTheme.colorScheme.onPrimary)
                 }
             }
         } else if (uploadState.error != null) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                Icon(MaterialSymbols.Close, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(64.dp))
+                Icon(painter = painterResource(DeXIcons.Close), contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(64.dp))
                 Spacer(modifier = Modifier.height(16.dp))
                 Text("Upload Failed", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Text(uploadState.error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), textAlign = TextAlign.Center)
                 Spacer(modifier = Modifier.height(24.dp))
-                DeXButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
-                    Text("Try Again")
+                DeXButton(
+                    onClick = onRetry,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = DeXButtonDefaults.pill,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                ) {
+                    Text("Try Again", color = MaterialTheme.colorScheme.onPrimary)
                 }
             }
         }
     }
 }
-
-internal fun resolveFileSize(context: Context, uri: Uri): Long = Formatters.resolveFileSize(context, uri)

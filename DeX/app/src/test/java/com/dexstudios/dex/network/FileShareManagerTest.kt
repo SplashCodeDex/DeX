@@ -1,7 +1,9 @@
 package com.dexstudios.dex.network
 
 import android.content.Context
-import com.dexstudios.dex.network.PullFileDto2
+import com.dexstudios.dex.core.network.PullFileDto2
+import com.dexstudios.dex.core.protocol.FieldNames
+import com.dexstudios.dex.core.protocol.MessageTypes
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
@@ -88,9 +90,9 @@ class FileShareManagerTest {
     @Test
     fun `handleRequest with pull-cancel records cancellation`() {
         val cancelData = buildJsonObject {
-            put(ProtocolKeys.REQUEST_ID, "req-cancel-123")
+            put(FieldNames.REQUEST_ID, "req-cancel-123")
         }
-        manager.handleRequest(ProtocolKeys.PULL_CANCEL, cancelData)
+        manager.handleRequest(MessageTypes.PULL_CANCEL, cancelData)
         assertTrue(manager.isCancelled("req-cancel-123"))
     }
 }

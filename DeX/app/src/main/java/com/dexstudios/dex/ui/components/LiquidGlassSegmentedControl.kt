@@ -33,7 +33,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -53,10 +52,8 @@ import com.dexstudios.dex.core.designsystem.components.LocalLiquidTabsScale
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidPebble
 import com.dexstudios.dex.core.designsystem.components.glass.rememberLiquidPebblePhysics
 import com.dexstudios.dex.core.designsystem.components.spotlight.rememberInteractiveHighlight
-import com.dexstudios.dex.core.designsystem.theme.DeXTheme
 import com.dexstudios.dex.core.designsystem.theme.LiquidTabsTokens
 import com.dexstudios.dex.core.designsystem.theme.isDeXDarkTheme
-import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.emptyBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -67,10 +64,12 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
 import kotlin.math.abs
 import kotlin.math.sign
 
-data class SegmentedControlItem(val title: String, val icon: ImageVector? = null, val isSelected: Boolean, val onClick: () -> Unit)
+data class SegmentedControlItem(val title: String, val icon: DrawableResource? = null, val isSelected: Boolean, val onClick: () -> Unit)
 
 /**
  * LiquidGlassSegmentedControl: the bottom tab bar.
@@ -298,7 +297,7 @@ private fun RowScope.SegmentedTabItem(item: SegmentedControlItem, contentColor: 
     ) {
         if (item.icon != null) {
             Icon(
-                imageVector = item.icon,
+                painter = painterResource(item.icon),
                 contentDescription = null,
                 tint = contentColor,
                 modifier = Modifier.size(21.dp),
@@ -312,24 +311,5 @@ private fun RowScope.SegmentedTabItem(item: SegmentedControlItem, contentColor: 
             fontWeight = FontWeight.Medium,
             maxLines = 1,
         )
-    }
-}
-
-@Composable
-fun LiquidGlassSegmentedControlPreview() {
-    var selected by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    val items = listOf(
-        SegmentedControlItem("Photos", MaterialSymbols.Photo, selected == 0) { selected = 0 },
-        SegmentedControlItem("Audio", MaterialSymbols.MusicNote, selected == 1) { selected = 1 },
-        SegmentedControlItem("Files", MaterialSymbols.Folder, selected == 2) { selected = 2 },
-        SegmentedControlItem("History", MaterialSymbols.History, selected == 3) { selected = 3 },
-    )
-    DeXTheme {
-        Box(
-            modifier = Modifier.fillMaxWidth().padding(24.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            LiquidGlassSegmentedControl(items = items, backdrop = null, onTabSelected = { selected = it })
-        }
     }
 }

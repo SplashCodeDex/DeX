@@ -47,7 +47,11 @@ object DeXIcons {
     val GridView: DrawableResource = Res.drawable.ic_fluent_grid_view
     val History: DrawableResource = Res.drawable.ic_fluent_history
     val Inventory: DrawableResource = Res.drawable.ic_fluent_inventory
+    val MusicNote: DrawableResource = Res.drawable.ic_fluent_music_note
+    val Pause: DrawableResource = Res.drawable.ic_fluent_pause
     val Photo: DrawableResource = Res.drawable.ic_fluent_photo
+    val PhotoCamera: DrawableResource = Res.drawable.ic_fluent_photo_camera
+    val PlayArrow: DrawableResource = Res.drawable.ic_fluent_play_arrow
     val VideoCamera: DrawableResource = Res.drawable.ic_fluent_video_camera
     val ViewList: DrawableResource = Res.drawable.ic_fluent_view_list
 

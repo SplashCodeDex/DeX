@@ -7,6 +7,16 @@ import android.provider.OpenableColumns
 import android.util.Base64
 import androidx.core.graphics.scale
 import androidx.core.net.toUri
+import com.dexstudios.dex.core.network.DeXPorts
+import com.dexstudios.dex.core.network.FileDto
+import com.dexstudios.dex.core.network.FolderEntryDto
+import com.dexstudios.dex.core.network.PrepareUploadRequestDto
+import com.dexstudios.dex.core.network.PullFileDto2
+import com.dexstudios.dex.core.network.RegisterDto
+import com.dexstudios.dex.core.network.SharedFolderDto
+import com.dexstudios.dex.core.protocol.FieldNames
+import com.dexstudios.dex.core.protocol.MessageTypes
+import com.dexstudios.dex.core.protocol.ProtocolEnvelope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -18,7 +28,6 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonPrimitive
@@ -34,6 +43,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The phone side of the PC File Explorer. The phone runs no HTTP server anymore, so the
@@ -55,7 +65,7 @@ class FileShareManager(
     private val discoveryEngine: DiscoveryEngine by lazy {
         discoveryEngineOverride ?: getKoin().get()
     }
-    private val json = DexJson
+    private val json = ProtocolEnvelope.json
 
     /** requestId -> true once the PC asks us to abort that pull. */
     private val cancelledRequests = ConcurrentHashMap<String, Boolean>()
@@ -65,13 +75,13 @@ class FileShareManager(
 
     /** Handles an incoming PC request; [data] is the JSON `data` object of the message. */
     fun handleRequest(type: String, data: JsonObject) {
-        val requestId = data[ProtocolKeys.REQUEST_ID]?.jsonPrimitive?.content ?: return
+        val requestId = data[FieldNames.REQUEST_ID]?.jsonPrimitive?.content ?: return
         when (type) {
-            ProtocolKeys.LIST_SHARED_FOLDERS -> scope.launch { replyList(requestId) }
-            ProtocolKeys.BROWSE_FOLDER -> scope.launch { replyBrowse(requestId, data) }
-            ProtocolKeys.PULL_FILES -> scope.launch { replyPull(requestId, data) }
-            ProtocolKeys.PULL_CANCEL -> cancelledRequests[requestId] = true
-            ProtocolKeys.GRANT_SHARED_FOLDER -> scope.launch { replyGrant(requestId) }
+            MessageTypes.LIST_SHARED_FOLDERS -> scope.launch { replyList(requestId) }
+            MessageTypes.BROWSE_FOLDER -> scope.launch { replyBrowse(requestId, data) }
+            MessageTypes.PULL_FILES -> scope.launch { replyPull(requestId, data) }
+            MessageTypes.PULL_CANCEL -> cancelledRequests[requestId] = true
+            MessageTypes.GRANT_SHARED_FOLDER -> scope.launch { replyGrant(requestId) }
             else -> Timber.w("Unknown FileShare request: $type")
         }
     }
@@ -82,19 +92,23 @@ class FileShareManager(
         val result = mutableListOf<SharedFolderDto>()
         val downloads = SafStorage.getDownloadsDexUri(context)
         if ((downloads != null && seen.add(downloads.toString()))) {
-            result.add(SharedFolderDto(
+            result.add(
+                SharedFolderDto(
                 id = "downloads",
                 name = SafStorage.sharedFolderName(context, downloads),
-                uri = downloads.toString()
-            ))
+                uri = downloads.toString(),
+            ),
+            )
         }
         for (uriString in SafStorage.listSharedFolderUris(context)) {
             if (!seen.add(uriString)) continue
-            result.add(SharedFolderDto(
+            result.add(
+                SharedFolderDto(
                 id = UUID.randomUUID().toString(),
                 name = SafStorage.sharedFolderName(context, uriString.toUri()),
-                uri = uriString
-            ))
+                uri = uriString,
+            ),
+            )
         }
         return result
     }
@@ -102,27 +116,34 @@ class FileShareManager(
     private fun replyList(requestId: String) {
         val folders = sharedFolders()
         Timber.i("Replying with ${folders.size} shared folders (request $requestId)")
-        send(ProtocolKeys.envelopeOf(ProtocolKeys.LIST_SHARED_FOLDERS_REPLY) {
-            put(ProtocolKeys.REQUEST_ID, requestId)
-            putJsonObject("folders") { folders.forEach { f ->
+        send(
+            ProtocolEnvelope.envelopeOf(MessageTypes.LIST_SHARED_FOLDERS_REPLY) {
+            put(FieldNames.REQUEST_ID, requestId)
+            putJsonObject("folders") {
+                folders.forEach { f ->
                 putJsonObject(f.id) {
                     put("name", f.name)
                     put("uri", f.uri)
                 }
-            } }
-        })
+            }
+            }
+        },
+        )
     }
 
     private fun replyBrowse(requestId: String, data: JsonObject) {
         val folderUri = data["folderUri"]?.jsonPrimitive?.content
-        val entries = if (folderUri.isNullOrBlank()) emptyList() else {
+        val entries = if (folderUri.isNullOrBlank()) {
+            emptyList()
+        } else {
             runCatching { SafStorage.listFolderEntries(context, folderUri.toUri()) }.getOrElse {
                 Timber.e(it, "Browse failed for $folderUri")
                 emptyList()
             }
         }
-        send(ProtocolKeys.envelopeOf(ProtocolKeys.BROWSE_REPLY) {
-            put(ProtocolKeys.REQUEST_ID, requestId)
+        send(
+            ProtocolEnvelope.envelopeOf(MessageTypes.BROWSE_REPLY) {
+            put(FieldNames.REQUEST_ID, requestId)
             putJsonObject("entries") {
                 var thumbCount = 0
                 entries.forEach { e ->
@@ -132,12 +153,18 @@ class FileShareManager(
                         put("size", e.size)
                         val isImage = !e.isDirectory && e.size in 1..THUMB_MAX_BYTES &&
                             e.name.substringAfterLast('.', "").lowercase() in IMAGE_EXTS
-                        val thumb = if (isImage && thumbCount < THUMB_CAP) { thumbCount++; thumbnailFor(e) } else null
+                        val thumb = if (isImage && thumbCount < THUMB_CAP) {
+                            thumbCount++
+                            thumbnailFor(e)
+                        } else {
+                            null
+                        }
                         put("thumb", thumb ?: "")
                     }
                 }
             }
-        })
+        },
+        )
     }
 
     /** Base64 JPEG thumbnail for small image files, so phone files render like local ones. */
@@ -201,14 +228,14 @@ class FileShareManager(
                 alias = getDeviceName(context), version = "2.0", deviceModel = android.os.Build.MODEL ?: "Android",
                 deviceType = "mobile", fingerprint = deviceConfig.fingerprint,
                 port = DeXPorts.HTTPS, protocol = "https", download = false,
-                identityHash = deviceConfig.identityHash
+                identityHash = deviceConfig.identityHash,
             ),
             files = fileMeta.mapValues { (key, m) ->
                 // id MUST equal the map key: ShareRoutes answers prepare-upload keyed by the
                 // request map keys. A random id here made every token lookup miss and the
                 // pull silently "succeed" without uploading anything.
                 FileDto(key, m.name, m.size, "application/octet-stream")
-            }
+            },
         )
         val response = client.prepareUpload(pcIp, port, prepareRequest, token).response
 
@@ -236,7 +263,10 @@ class FileShareManager(
                     launch(Dispatchers.IO) {
                         semaphore.acquire()
                         try {
-                            if (!scope.isActive || isStopped(requestId)) { cancelled = true; return@launch }
+                            if (!scope.isActive || isStopped(requestId)) {
+                                cancelled = true
+                                return@launch
+                            }
                             val fileId = prepareRequest.files.getValue(key).id
                             val fileToken = response.files[fileId]
 
@@ -252,9 +282,16 @@ class FileShareManager(
                             var ok = false
                             var reason = "upload failed"
                             for (i in 1..MAX_FILE_RETRIES) {
-                                if (!scope.isActive || isStopped(requestId)) { cancelled = true; reason = "cancelled"; break }
+                                if (!scope.isActive || isStopped(requestId)) {
+                                    cancelled = true
+                                    reason = "cancelled"
+                                    break
+                                }
                                 val stream = runCatching { context.contentResolver.openInputStream(m.uri.toUri()) }.getOrNull()
-                                if (stream == null) { reason = "unreadable"; break }
+                                if (stream == null) {
+                                    reason = "unreadable"
+                                    break
+                                }
                                 val outcome = stream.use { input ->
                                     if (client.quicAvailable()) {
                                         client.uploadFileQuic(pcIp, port, response.sessionId, fileId, m.name, fileToken, input, m.size) { d ->
@@ -268,7 +305,10 @@ class FileShareManager(
                                         }
                                     }
                                 }
-                                if (outcome.ok) { ok = true; break }
+                                if (outcome.ok) {
+                                    ok = true
+                                    break
+                                }
                                 reason = if (outcome.httpStatus == -1) "network error" else "http ${outcome.httpStatus}"
                             }
 
@@ -310,27 +350,22 @@ class FileShareManager(
     private fun isStopped(requestId: String): Boolean = cancelledRequests[requestId] == true
 
     /** Throttled live progress so the PC can render a progress dock. */
-    private fun reportProgress(
-        requestId: String,
-        doneFiles: Int,
-        totalFiles: Int,
-        sentBytes: Long,
-        totalBytes: Long,
-        currentFile: String
-    ) {
+    private fun reportProgress(requestId: String, doneFiles: Int, totalFiles: Int, sentBytes: Long, totalBytes: Long, currentFile: String) {
         val now = System.currentTimeMillis()
         val last = lastProgressReport.getOrPut(requestId) { AtomicLong(0L) }
         if (sentBytes < totalBytes && now - last.get() < NetConfig.UI_THROTTLE_MS) return
         last.set(now)
-        send(ProtocolKeys.envelopeOf(ProtocolKeys.PULL_PROGRESS) {
-            put(ProtocolKeys.REQUEST_ID, requestId)
+        send(
+            ProtocolEnvelope.envelopeOf(MessageTypes.PULL_PROGRESS) {
+            put(FieldNames.REQUEST_ID, requestId)
             put("doneFiles", doneFiles)
             put("totalFiles", totalFiles)
             put("sentBytes", sentBytes)
             put("totalBytes", totalBytes)
             put("currentFile", currentFile)
             put("state", "running")
-        })
+        },
+        )
     }
 
     private fun sendPullReply(requestId: String, saved: List<String>, failed: List<Pair<String, String>>, cancelled: Boolean) {
@@ -338,23 +373,30 @@ class FileShareManager(
         lastProgressReport.remove(requestId)
         PullForegroundService.stop(context)
         // Final progress frame so the PC can close the dock with the terminal state.
-        send(ProtocolKeys.envelopeOf(ProtocolKeys.PULL_PROGRESS) {
-            put(ProtocolKeys.REQUEST_ID, requestId)
-            put("state", when {
+        send(
+            ProtocolEnvelope.envelopeOf(MessageTypes.PULL_PROGRESS) {
+            put(FieldNames.REQUEST_ID, requestId)
+            put(
+                "state",
+                when {
                 cancelled -> "cancelled"
                 failed.isEmpty() -> "done"
                 else -> "failed"
-            })
+            },
+            )
             put("doneFiles", saved.size)
             put("totalFiles", saved.size + failed.size)
-        })
-        send(ProtocolKeys.envelopeOf(ProtocolKeys.PULL_REPLY) {
-            put(ProtocolKeys.REQUEST_ID, requestId)
+        },
+        )
+        send(
+            ProtocolEnvelope.envelopeOf(MessageTypes.PULL_REPLY) {
+            put(FieldNames.REQUEST_ID, requestId)
             put("success", failed.isEmpty() && !cancelled)
             put("cancelled", cancelled)
             putJsonObject("saved") { saved.forEach { put(it, true) } }
             putJsonObject("failed") { failed.forEach { put(it.first, it.second) } }
-        })
+        },
+        )
     }
 
     /** SAF display name for a file, falling back to the name the PC provided, sanitized against traversal and blanks. */
@@ -364,7 +406,9 @@ class FileShareManager(
                 if (c.moveToFirst()) {
                     val n = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                     if (n >= 0) c.getString(n) ?: f.name else f.name
-                } else f.name
+                } else {
+                    f.name
+                }
             } ?: f.name
         }.getOrNull() ?: f.name
         return sanitizeName(raw)
@@ -386,12 +430,14 @@ class FileShareManager(
         val granted = withTimeoutOrNull(NetConfig.GRANT_WAIT_MS.milliseconds) { deferred.await() }
         val name = granted?.name ?: ""
         val uri = granted?.uri ?: ""
-        send(ProtocolKeys.envelopeOf(ProtocolKeys.GRANT_REPLY) {
-            put(ProtocolKeys.REQUEST_ID, requestId)
+        send(
+            ProtocolEnvelope.envelopeOf(MessageTypes.GRANT_REPLY) {
+            put(FieldNames.REQUEST_ID, requestId)
             put("granted", granted != null)
             put("name", name)
             put("uri", uri)
-        })
+        },
+        )
     }
 
     private fun send(message: String) {

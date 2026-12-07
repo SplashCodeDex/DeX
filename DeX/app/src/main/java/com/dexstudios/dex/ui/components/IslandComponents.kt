@@ -21,7 +21,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,23 +54,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
-import com.dexstudios.dex.R
-import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
-import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton as DeXSharedButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButton
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonColors
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonSize
-import com.dexstudios.dex.network.DiscoveredDevice
+import com.dexstudios.dex.core.designsystem.icons.DeXIcons
+import com.dexstudios.dex.core.network.DiscoveredDevice
 import com.dexstudios.dex.network.DownloadState
 import com.dexstudios.dex.network.GoogleProfile
 import com.dexstudios.dex.network.UploadState
-import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.dexstudios.dex.ui.util.Formatters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.painterResource
 
 enum class IslandContentState {
     IDLE,
@@ -114,7 +112,7 @@ fun CollapsedProfileContent(profile: GoogleProfile, modifier: Modifier = Modifie
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = MaterialSymbols.AccountCircle,
+                painter = painterResource(DeXIcons.AccountCircle),
                 contentDescription = "Profile",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(32.dp),
@@ -165,7 +163,7 @@ fun ProfileNamePillContent(profile: GoogleProfile, isPro: Boolean = false, onCli
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = MaterialSymbols.AccountCircle,
+                    painter = painterResource(DeXIcons.AccountCircle),
                     contentDescription = "Profile",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(24.dp),
@@ -218,7 +216,7 @@ fun TransferIcon(isDownloading: Boolean, isUploading: Boolean, modifier: Modifie
 
         // Spinning Frame (Dotted Circle)
         Icon(
-            imageVector = MaterialSymbols.ArrowUploadCircle,
+            painter = painterResource(DeXIcons.ArrowUploadCircle),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier
@@ -250,7 +248,7 @@ fun TransferIcon(isDownloading: Boolean, isUploading: Boolean, modifier: Modifie
         }
 
         Icon(
-            imageVector = if (isUploading) MaterialSymbols.ArrowUploadArrow else MaterialSymbols.ArrowDownloadArrow,
+            painter = painterResource(if (isUploading) DeXIcons.ArrowUploadArrow else DeXIcons.ArrowDownloadArrow),
             contentDescription = if (isUploading) "Uploading" else "Downloading",
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier
@@ -361,7 +359,7 @@ fun ExpandedTransferContent(downloadState: DownloadState, uploadState: UploadSta
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = if (showDownload) MaterialSymbols.FileDownload else MaterialSymbols.FileUpload,
+                    painter = painterResource(if (showDownload) DeXIcons.FileDownload else DeXIcons.FileUpload),
                     contentDescription = null,
                     tint = Color.White.copy(alpha = 0.5f),
                     modifier = Modifier.size(32.dp),
@@ -375,7 +373,7 @@ fun ExpandedTransferContent(downloadState: DownloadState, uploadState: UploadSta
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = if (isSuccess) "Transfer Complete" else "${(progress * 100).toInt()}% • ${formatSpeed(speedBps)}",
+                text = if (isSuccess) "Transfer Complete" else "${(progress * 100).toInt()}% • ${Formatters.formatSpeed(speedBps)}",
                 style = MaterialTheme.typography.labelMedium,
                 color = if (isSuccess) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.6f),
                 fontWeight = FontWeight.Bold,
@@ -403,8 +401,8 @@ fun ExpandedTransferContent(downloadState: DownloadState, uploadState: UploadSta
                         try {
                             context.startActivity(
                                 Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            },
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                },
                             )
                         } catch (_: Exception) {
                             Toast.makeText(context, "Cannot open downloads", Toast.LENGTH_SHORT).show()
@@ -446,22 +444,21 @@ fun ExpandedProfileContent(profile: GoogleProfile, onSignIn: () -> Unit) {
                     textAlign = TextAlign.Center,
                 )
                 Spacer(modifier = Modifier.height(12.dp))
+                val signInStyle = remember { DeXButtonDefaults.pill.copy(fillSurface = true) }
                 DeXButton(
                     onClick = onSignIn,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        contentColor = Color.Black,
-                    ),
+                    style = signInStyle,
+                    containerColor = Color.White,
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Icon(
-                            imageVector = MaterialSymbols.Google,
+                            painter = painterResource(DeXIcons.Google),
                             contentDescription = null,
                             tint = Color.Unspecified,
                             modifier = Modifier.size(24.dp),
@@ -470,6 +467,7 @@ fun ExpandedProfileContent(profile: GoogleProfile, onSignIn: () -> Unit) {
                             text = "Sign in with Google",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
+                            color = Color.Black,
                         )
                     }
                 }
@@ -503,13 +501,6 @@ fun ExpandedProfileContent(profile: GoogleProfile, onSignIn: () -> Unit) {
             }
         }
     }
-}
-
-fun formatSpeed(bps: Long): String = when {
-    bps >= 1024L * 1024 * 1024 -> java.util.Locale.ROOT.let { String.format(it, "%.1f GB/s", bps / (1024f * 1024 * 1024)) }
-    bps >= 1024L * 1024 -> java.util.Locale.ROOT.let { String.format(it, "%.1f MB/s", bps / (1024f * 1024)) }
-    bps >= 1024L -> java.util.Locale.ROOT.let { String.format(it, "%.0f KB/s", bps / 1024f) }
-    else -> "$bps B/s"
 }
 
 /**
@@ -570,7 +561,7 @@ fun MediaThumbnailDisc(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = MaterialSymbols.PlayArrow,
+                            painter = painterResource(DeXIcons.PlayArrow),
                             contentDescription = "Video",
                             tint = Color.White,
                             modifier = Modifier.size((size * 0.32f).coerceAtLeast(10.dp)),
@@ -581,7 +572,7 @@ fun MediaThumbnailDisc(
 
             isAudio -> {
                 Icon(
-                    imageVector = MaterialSymbols.MusicNote,
+                    painter = painterResource(DeXIcons.MusicNote),
                     contentDescription = "Audio",
                     tint = contentTint,
                     modifier = Modifier.size((size * 0.55f).coerceAtLeast(14.dp)),
@@ -590,7 +581,7 @@ fun MediaThumbnailDisc(
 
             else -> {
                 Icon(
-                    imageVector = MaterialSymbols.Article,
+                    painter = painterResource(DeXIcons.Article),
                     contentDescription = "File",
                     tint = contentTint,
                     modifier = Modifier.size((size * 0.55f).coerceAtLeast(14.dp)),
@@ -684,7 +675,7 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = MaterialSymbols.PlayArrow,
+                            painter = painterResource(DeXIcons.PlayArrow),
                             contentDescription = "Play",
                             tint = Color.White,
                             modifier = Modifier.size(22.dp),
@@ -741,7 +732,7 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = MaterialSymbols.MusicNote,
+                            painter = painterResource(DeXIcons.MusicNote),
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(26.dp),
@@ -809,7 +800,7 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = MaterialSymbols.Article,
+                            painter = painterResource(DeXIcons.Article),
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(26.dp),
@@ -876,7 +867,6 @@ fun InIslandPreviewCard(uri: Uri, onRemove: () -> Unit, modifier: Modifier = Mod
                     containerColor = Color.Black.copy(alpha = 0.55f),
                     contentColor = Color.White,
                 ),
-                icon = MaterialSymbols.Close,
             )
         }
     }
@@ -1057,7 +1047,7 @@ fun ExpandedSelectionDispatchContent(
                     val collapseStyle = remember {
                         DeXButtonDefaults.icon.copy(minWidth = 32.dp, minHeight = 32.dp)
                     }
-                    DeXSharedButton(
+                    DeXButton(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onPreviewingIndexChange(null)
@@ -1066,7 +1056,7 @@ fun ExpandedSelectionDispatchContent(
                         containerColor = Color.White.copy(alpha = 0.14f),
                     ) {
                         Icon(
-                            imageVector = MaterialSymbols.ExpandMore,
+                            painter = painterResource(DeXIcons.ExpandMore),
                             contentDescription = "Collapse Preview",
                             tint = Color.White,
                             modifier = Modifier.size(20.dp),
@@ -1080,7 +1070,6 @@ fun ExpandedSelectionDispatchContent(
                             containerColor = Color.White.copy(alpha = 0.14f),
                             contentColor = Color.White,
                         ),
-                        icon = MaterialSymbols.Close,
                     )
                 }
             } else {
@@ -1182,7 +1171,6 @@ fun ExpandedSelectionDispatchContent(
                             containerColor = Color.White.copy(alpha = 0.14f),
                             contentColor = Color.White,
                         ),
-                        icon = MaterialSymbols.Close,
                     )
                 }
             }
@@ -1247,13 +1235,13 @@ fun ExpandedSelectionDispatchContent(
                 )
             }
             if (devices.isEmpty()) {
-                DeXSharedButton(
+                DeXButton(
                     onClick = onPairDevice,
                     style = devicePillStyle,
                     containerColor = Color.White.copy(alpha = 0.12f),
                 ) {
                     Icon(
-                        imageVector = MaterialSymbols.Devices,
+                        painter = painterResource(DeXIcons.Devices),
                         contentDescription = null,
                         tint = Color.White.copy(alpha = 0.90f),
                         modifier = Modifier.size(18.dp),
@@ -1273,15 +1261,15 @@ fun ExpandedSelectionDispatchContent(
                             device.info.deviceType.contains("desktop", ignoreCase = true) ||
                             device.info.deviceModel.contains("windows", ignoreCase = true) ||
                             device.info.deviceModel.contains("mac", ignoreCase = true)
-                    val deviceIcon = if (isPc) MaterialSymbols.Computer else MaterialSymbols.Devices
+                    val deviceIcon = if (isPc) DeXIcons.Computer else DeXIcons.Devices
 
-                    DeXSharedButton(
+                    DeXButton(
                         onClick = { onSendToDevice(device) },
                         style = devicePillStyle,
                         containerColor = MaterialTheme.colorScheme.primary,
                     ) {
                         Icon(
-                            imageVector = deviceIcon,
+                            painter = painterResource(deviceIcon),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(18.dp),

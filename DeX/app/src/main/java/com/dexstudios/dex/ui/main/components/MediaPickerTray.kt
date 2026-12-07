@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.net.Uri
-import android.os.Build
 import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,8 +37,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton as DeXSharedButton
-import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,7 +56,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -74,19 +70,21 @@ import coil3.request.crossfade
 import coil3.video.VideoFrameDecoder
 import coil3.video.videoFrameMillis
 import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
 import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
+import com.dexstudios.dex.core.designsystem.icons.DeXIcons
 import com.dexstudios.dex.core.designsystem.theme.AddFolderColor
 import com.dexstudios.dex.core.designsystem.theme.FileCategory
 import com.dexstudios.dex.core.designsystem.theme.fileCategoryColor
 import com.dexstudios.dex.core.designsystem.theme.fileTypeColor
 import com.dexstudios.dex.network.checkHasMediaPermission
 import com.dexstudios.dex.network.getMediaPermissions
-import com.dexstudios.dex.ui.components.LiquidGlassButton
-import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.dexstudios.dex.ui.util.Formatters
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.painterResource
 import timber.log.Timber
 
 data class RecentMediaItem(val uri: Uri, val name: String, val size: Long = 0L, val dateAdded: Long = 0L, val isVideo: Boolean = false)
@@ -281,7 +279,7 @@ fun MediaPickerTray(
                         .padding(horizontal = 24.dp),
                 ) {
                     Icon(
-                        imageVector = MaterialSymbols.Folder,
+                        painter = painterResource(DeXIcons.Folder),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(48.dp),
@@ -310,7 +308,7 @@ fun MediaPickerTray(
                     val grantAccessStyle = remember {
                         DeXButtonDefaults.action.copy(shape = RoundedCornerShape(20.dp))
                     }
-                    DeXSharedButton(
+                    DeXButton(
                         onClick = {
                             permissionLauncher.launch(getMediaPermissions())
                         },
@@ -378,7 +376,7 @@ fun MediaPickerTray(
                                         verticalArrangement = Arrangement.Center,
                                     ) {
                                         Icon(
-                                            imageVector = MaterialSymbols.MusicNote,
+                                            painter = painterResource(DeXIcons.MusicNote),
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                                             modifier = Modifier.size(40.dp),
@@ -445,7 +443,7 @@ fun MediaPickerTray(
                                                 .padding(vertical = 32.dp),
                                         ) {
                                             Icon(
-                                                imageVector = MaterialSymbols.Article,
+                                                painter = painterResource(DeXIcons.Article),
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                                                 modifier = Modifier.size(36.dp),
@@ -526,7 +524,7 @@ private fun CameraCaptureCard(onClick: () -> Unit, modifier: Modifier = Modifier
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = MaterialSymbols.PhotoCamera,
+                    painter = painterResource(DeXIcons.PhotoCamera),
                     contentDescription = "Camera",
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(24.dp),
@@ -573,7 +571,7 @@ private fun BrowseStorageHeaderCard(onClick: () -> Unit, modifier: Modifier = Mo
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = MaterialSymbols.Folder,
+                painter = painterResource(DeXIcons.Folder),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
@@ -646,7 +644,7 @@ private fun FileDocumentCard(item: RecentFileItem, isSelected: Boolean, onToggle
                 )
             } else {
                 Icon(
-                    imageVector = MaterialSymbols.Article,
+                    painter = painterResource(DeXIcons.Article),
                     contentDescription = null,
                     tint = badgeBgColor,
                     modifier = Modifier.size(22.dp),
@@ -704,7 +702,7 @@ private fun FileDocumentCard(item: RecentFileItem, isSelected: Boolean, onToggle
         ) {
             if (isSelected) {
                 Icon(
-                    imageVector = MaterialSymbols.Check,
+                    painter = painterResource(DeXIcons.Check),
                     contentDescription = "Selected",
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(14.dp),
@@ -761,7 +759,7 @@ private fun AudioTrackCard(item: RecentAudioItem, isSelected: Boolean, isPlaying
                 )
             } else {
                 Icon(
-                    imageVector = MaterialSymbols.MusicNote,
+                    painter = painterResource(DeXIcons.MusicNote),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(24.dp),
@@ -806,7 +804,7 @@ private fun AudioTrackCard(item: RecentAudioItem, isSelected: Boolean, isPlaying
         val playPauseStyle = remember {
             DeXButtonDefaults.icon.copy(minWidth = 32.dp, minHeight = 32.dp)
         }
-        DeXSharedButton(
+        DeXButton(
             onClick = onTogglePlay,
             style = playPauseStyle,
             containerColor = if (isPlaying) {
@@ -816,7 +814,7 @@ private fun AudioTrackCard(item: RecentAudioItem, isSelected: Boolean, isPlaying
             },
         ) {
             Icon(
-                imageVector = if (isPlaying) MaterialSymbols.Pause else MaterialSymbols.PlayArrow,
+                painter = painterResource(if (isPlaying) DeXIcons.Pause else DeXIcons.PlayArrow),
                 contentDescription = if (isPlaying) "Pause" else "Preview Play",
                 tint = if (isPlaying) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
@@ -842,7 +840,7 @@ private fun AudioTrackCard(item: RecentAudioItem, isSelected: Boolean, isPlaying
         ) {
             if (isSelected) {
                 Icon(
-                    imageVector = MaterialSymbols.Check,
+                    painter = painterResource(DeXIcons.Check),
                     contentDescription = "Selected",
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(14.dp),
@@ -927,7 +925,7 @@ private fun MediaThumbnailCard(item: RecentMediaItem, isSelected: Boolean, onTog
         ) {
             if (isSelected) {
                 Icon(
-                    imageVector = MaterialSymbols.Check,
+                    painter = painterResource(DeXIcons.Check),
                     contentDescription = "Selected",
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(14.dp),
@@ -1142,53 +1140,51 @@ private fun loadRecentFiles(context: Context): List<RecentFileItem> {
         e.printStackTrace()
     }
 
-    // Query Downloads directory as well (Android 10+)
+    // Query Downloads directory as well
     try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val downloadUri = MediaStore.Downloads.EXTERNAL_CONTENT_URI
-            val downloadProjection = arrayOf(
-                MediaStore.Downloads._ID,
-                MediaStore.Downloads.DISPLAY_NAME,
-                MediaStore.Downloads.SIZE,
-                MediaStore.Downloads.DATE_ADDED,
-                MediaStore.Downloads.MIME_TYPE,
-            )
-            context.contentResolver.query(
-                downloadUri,
-                downloadProjection,
-                null,
-                null,
-                "${MediaStore.Downloads.DATE_ADDED} DESC",
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)
-                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.DISPLAY_NAME)
-                val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.SIZE)
-                val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.DATE_ADDED)
-                val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.MIME_TYPE)
+        val downloadUri = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val downloadProjection = arrayOf(
+            MediaStore.Downloads._ID,
+            MediaStore.Downloads.DISPLAY_NAME,
+            MediaStore.Downloads.SIZE,
+            MediaStore.Downloads.DATE_ADDED,
+            MediaStore.Downloads.MIME_TYPE,
+        )
+        context.contentResolver.query(
+            downloadUri,
+            downloadProjection,
+            null,
+            null,
+            "${MediaStore.Downloads.DATE_ADDED} DESC",
+        )?.use { cursor ->
+            val idCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)
+            val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.DISPLAY_NAME)
+            val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.SIZE)
+            val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.DATE_ADDED)
+            val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.MIME_TYPE)
 
-                var count = 0
-                while (cursor.moveToNext() && count < 50) {
-                    val id = cursor.getLong(idCol)
-                    val name = cursor.getString(nameCol) ?: "File"
-                    val size = cursor.getLong(sizeCol)
-                    val dateAdded = cursor.getLong(dateCol)
-                    val mimeType = cursor.getString(mimeCol) ?: ""
-                    val extension = name.substringAfterLast('.', "").uppercase()
-                    val uri = ContentUris.withAppendedId(downloadUri, id)
+            var count = 0
+            while (cursor.moveToNext() && count < 50) {
+                val id = cursor.getLong(idCol)
+                val name = cursor.getString(nameCol) ?: "File"
+                val size = cursor.getLong(sizeCol)
+                val dateAdded = cursor.getLong(dateCol)
+                val mimeType = cursor.getString(mimeCol) ?: ""
+                val extension = name.substringAfterLast('.', "").uppercase()
+                val uri = ContentUris.withAppendedId(downloadUri, id)
 
-                    if (items.none { it.uri == uri || it.name == name }) {
-                        items.add(
-                            RecentFileItem(
-                                uri = uri,
-                                name = name,
-                                size = size,
-                                dateAdded = dateAdded,
-                                mimeType = mimeType,
-                                extension = extension,
-                            ),
-                        )
-                        count++
-                    }
+                if (items.none { it.uri == uri || it.name == name }) {
+                    items.add(
+                        RecentFileItem(
+                            uri = uri,
+                            name = name,
+                            size = size,
+                            dateAdded = dateAdded,
+                            mimeType = mimeType,
+                            extension = extension,
+                        ),
+                    )
+                    count++
                 }
             }
         }

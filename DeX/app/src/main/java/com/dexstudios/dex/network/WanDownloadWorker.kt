@@ -3,15 +3,15 @@ package com.dexstudios.dex.network
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.net.Uri
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.net.toUri
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.dexstudios.dex.R
-import com.dexstudios.dex.network.crypto.RelayCrypto
-import com.dexstudios.dex.network.crypto.RelayCryptoException
+import com.dexstudios.dex.core.network.RelayCrypto
+import com.dexstudios.dex.core.network.RelayCryptoException
+import com.dexstudios.dex.core.network.TransferSpeedCalculator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,7 +21,6 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import timber.log.Timber
 import java.io.InputStream
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -31,10 +30,9 @@ import java.util.concurrent.atomic.AtomicLong
  * Memory consumption is strictly bounded at ~256 KiB chunks (never holds full files in RAM).
  * Tampered, replayed, or truncated frames fail closed via [RelayCrypto].
  */
-class WanDownloadWorker(
-    private val context: Context,
-    params: WorkerParameters
-) : CoroutineWorker(context, params), KoinComponent {
+class WanDownloadWorker(private val context: Context, params: WorkerParameters) :
+    CoroutineWorker(context, params),
+    KoinComponent {
 
     private val notificationHelper by inject<NotificationHelper>()
 
@@ -45,21 +43,13 @@ class WanDownloadWorker(
         private const val CHUNK_SIZE = 256 * 1024
         private const val LENGTH_PREFIX_BYTES = 4
         private const val MAX_FRAME_BYTES = CHUNK_SIZE + RelayCrypto.NONCE_LENGTH_BYTES + 64
-
-        private const val CONNECT_TIMEOUT_SEC = 15L
-        private const val READ_INACTIVITY_SEC = 60L
     }
 
-    private val httpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(CONNECT_TIMEOUT_SEC, TimeUnit.SECONDS)
-            .readTimeout(READ_INACTIVITY_SEC, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .build()
-    }
+    private val httpClient: OkHttpClient by lazy { DeXHttpClients.wanRelay() }
 
     private val speedCalculator = TransferSpeedCalculator()
     private val lastUiUpdate = AtomicLong(0L)
+
     @Volatile private var lastForegroundPercent = -1
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
@@ -83,8 +73,8 @@ class WanDownloadWorker(
                 text = "Connecting to relay...",
                 progress = 0,
                 notificationId = notificationId,
-                channelId = channelId
-            )
+                channelId = channelId,
+            ),
         )
 
         // Create target document
@@ -97,7 +87,7 @@ class WanDownloadWorker(
         if (targetDocUri == null) {
             Timber.e("WanDownloadWorker: Failed to create target document for $fileName")
             TcpDownloadService.updateState(
-                DownloadState(fileName = fileName, error = "Cannot create target file in Downloads/DeX", isDownloading = false)
+                DownloadState(fileName = fileName, error = "Cannot create target file in Downloads/DeX", isDownloading = false),
             )
             return@withContext Result.failure()
         }
@@ -122,7 +112,7 @@ class WanDownloadWorker(
                     Timber.e("WanDownloadWorker: $err")
                     deleteDoc(targetDocUri)
                     TcpDownloadService.updateState(
-                        DownloadState(fileName = fileName, error = err, isDownloading = false)
+                        DownloadState(fileName = fileName, error = err, isDownloading = false),
                     )
                     return@withContext Result.failure()
                 }
@@ -190,7 +180,7 @@ class WanDownloadWorker(
                 size = received,
                 direction = "received",
                 uri = targetDocUri.toString(),
-                peerDevice = sourceAlias
+                peerDevice = sourceAlias,
             )
 
             TcpDownloadService.updateState(
@@ -202,19 +192,18 @@ class WanDownloadWorker(
                     totalFiles = 1,
                     protocol = "relay-e2ee",
                     sourceFingerprint = sourceFingerprint,
-                    peerName = sourceAlias
-                )
+                    peerName = sourceAlias,
+                ),
             )
 
             notificationHelper.showTransferCompleteNotification(fileName, targetDocUri)
             Timber.i("WanDownloadWorker: Successfully downloaded $fileName ($received bytes)")
             Result.success()
-
         } catch (e: CancellationException) {
             Timber.i("WanDownloadWorker: Transfer cancelled by user")
             deleteDoc(targetDocUri)
             TcpDownloadService.updateState(
-                DownloadState(fileName = fileName, error = "Transfer cancelled", isDownloading = false)
+                DownloadState(fileName = fileName, error = "Transfer cancelled", isDownloading = false),
             )
             throw e
         } catch (e: Exception) {
@@ -227,22 +216,16 @@ class WanDownloadWorker(
                 direction = "received",
                 uri = null,
                 peerDevice = sourceAlias,
-                status = "failed"
+                status = "failed",
             )
             TcpDownloadService.updateState(
-                DownloadState(fileName = fileName, error = e.message ?: "Transfer failed", isDownloading = false)
+                DownloadState(fileName = fileName, error = e.message ?: "Transfer failed", isDownloading = false),
             )
             Result.failure()
         }
     }
 
-    private suspend fun reportProgress(
-        received: Long,
-        totalBytes: Long,
-        fileName: String,
-        sourceAlias: String,
-        sourceFingerprint: String?
-    ) {
+    private suspend fun reportProgress(received: Long, totalBytes: Long, fileName: String, sourceAlias: String, sourceFingerprint: String?) {
         val now = System.currentTimeMillis()
         if (now - lastUiUpdate.get() > 250) {
             lastUiUpdate.set(now)
@@ -260,8 +243,8 @@ class WanDownloadWorker(
                     speedBps = sample.speedBps,
                     etaSeconds = sample.etaSeconds,
                     sourceFingerprint = sourceFingerprint,
-                    peerName = sourceAlias
-                )
+                    peerName = sourceAlias,
+                ),
             )
 
             val percent = (progress * 100).toInt()
@@ -277,8 +260,8 @@ class WanDownloadWorker(
                         text = notifText,
                         progress = percent,
                         notificationId = notificationId,
-                        channelId = channelId
-                    )
+                        channelId = channelId,
+                    ),
                 )
             }
         }
@@ -297,8 +280,7 @@ class WanDownloadWorker(
         return true
     }
 
-    private fun decodeFrameLength(prefix: ByteArray): Int =
-        ((prefix[0].toInt() and 0xFF) shl 24) or
+    private fun decodeFrameLength(prefix: ByteArray): Int = ((prefix[0].toInt() and 0xFF) shl 24) or
         ((prefix[1].toInt() and 0xFF) shl 16) or
         ((prefix[2].toInt() and 0xFF) shl 8) or
         (prefix[3].toInt() and 0xFF)
