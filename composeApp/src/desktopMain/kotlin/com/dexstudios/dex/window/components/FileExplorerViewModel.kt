@@ -156,30 +156,27 @@ class FileExplorerViewModel(private val clientEngine: ClientEngine, private val 
         SafSnapshot(folders, breadcrumb, entries)
     }
 
-    private data class HistorySnapshot(val reloadTrigger: Long, val hiddenIds: Set<String>, val historyItems: List<com.dexstudios.dex.core.network.TransferRecord>)
+    private data class HistorySnapshot(val reloadTrigger: Long, val historyItems: List<com.dexstudios.dex.core.network.TransferRecord>)
 
     private val historySnapshot: Flow<HistorySnapshot> = combine(
         _historyReloadTrigger,
-        _hiddenHistoryIds,
         transferHistoryItems,
-    ) { reload, hidden, history ->
-        HistorySnapshot(reload, hidden, history)
+    ) { reload, history ->
+        HistorySnapshot(reload, history)
     }
 
-    val displayedFiles = combine(
+    private val baseFiles: Flow<Pair<ExplorerMode, List<ExplorerFileItem>>> = combine(
         _mode,
         _currentLocalPath,
         historySnapshot,
         safSnapshot,
-        debouncedQuery,
-    ) { m, path, historySnap, saf, query ->
+    ) { m, path, historySnap, saf ->
         val listingStartedAt = if (m == ExplorerMode.History) {
             _isHistoryLoading.value = true
             System.currentTimeMillis()
         } else {
             0L
         }
-        val hiddenIds = historySnap.hiddenIds
         val history = historySnap.historyItems
         val rawItems = if (m == ExplorerMode.History) {
             if (history.isNotEmpty()) {
@@ -261,13 +258,21 @@ class FileExplorerViewModel(private val clientEngine: ClientEngine, private val 
             delay((MinSkeletonDisplayMs - elapsed).coerceAtLeast(0L))
             _isHistoryLoading.value = false
         }
+        m to rawItems
+    }.flowOn(Dispatchers.IO)
+
+    val displayedFiles = combine(
+        baseFiles,
+        _hiddenHistoryIds,
+        debouncedQuery,
+    ) { (m, rawItems), hiddenIds, query ->
         val searchedItems = if (query.isBlank()) rawItems else rawItems.filter { it.name.contains(query, ignoreCase = true) }
         if (m == ExplorerMode.History && hiddenIds.isNotEmpty()) {
             searchedItems.filterNot { it.id in hiddenIds || it.path in hiddenIds }
         } else {
             searchedItems
         }
-    }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+    }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     val isAtRoot = combine(_mode, _currentLocalPath, _safBreadcrumb) { m, path, breadcrumb ->
         if (m == ExplorerMode.History) {

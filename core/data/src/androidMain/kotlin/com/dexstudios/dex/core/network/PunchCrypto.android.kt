@@ -13,6 +13,9 @@ import javax.crypto.spec.SecretKeySpec
 
 private const val EC_CURVE = "secp256r1"
 
+private val punchThreadLocalRandom: ThreadLocal<SecureRandom> = ThreadLocal.withInitial { SecureRandom() }
+private val punchThreadLocalMac: ThreadLocal<Mac> = ThreadLocal.withInitial { Mac.getInstance("HmacSHA256") }
+
 actual fun actualPunchGenerateKeyPair(): PunchKeyPair {
     val kpg = KeyPairGenerator.getInstance("EC")
     kpg.initialize(ECGenParameterSpec(EC_CURVE))
@@ -25,7 +28,7 @@ actual fun actualPunchGenerateKeyPair(): PunchKeyPair {
 
 actual fun actualPunchGenerateSalt(): ByteArray {
     val salt = ByteArray(PunchCrypto.SALT_LENGTH_BYTES)
-    SecureRandom().nextBytes(salt)
+    punchThreadLocalRandom.get()!!.nextBytes(salt)
     return salt
 }
 
@@ -41,31 +44,29 @@ actual fun actualPunchComputeSharedSecret(privateKeyBytes: ByteArray, peerPublic
 
 actual fun actualPunchDeriveKeys(sharedSecret: ByteArray, salt: ByteArray): PunchSessionKeys {
     // HKDF-Extract: PRK = HMAC-SHA256(salt, sharedSecret)
-    val extractMac = Mac.getInstance("HmacSHA256")
-    extractMac.init(SecretKeySpec(salt, "HmacSHA256"))
-    val prk = extractMac.doFinal(sharedSecret)
+    val mac = punchThreadLocalMac.get()!!
+    mac.init(SecretKeySpec(salt, "HmacSHA256"))
+    val prk = mac.doFinal(sharedSecret)
 
     // HKDF-Expand for Session Key: T(1) = HMAC-SHA256(PRK, info || 0x01)
-    val expandSessionMac = Mac.getInstance("HmacSHA256")
-    expandSessionMac.init(SecretKeySpec(prk, "HmacSHA256"))
-    expandSessionMac.update(PunchCrypto.PUNCH_SESSION_INFO.toByteArray(Charsets.UTF_8))
-    expandSessionMac.update(1.toByte())
-    val sessionKey = expandSessionMac.doFinal()
+    mac.init(SecretKeySpec(prk, "HmacSHA256"))
+    mac.update(PunchCrypto.PUNCH_SESSION_INFO.toByteArray(Charsets.UTF_8))
+    mac.update(1.toByte())
+    val sessionKey = mac.doFinal()
     require(sessionKey.size == PunchCrypto.KEY_LENGTH_BYTES) { "HKDF produced ${sessionKey.size} bytes for session key" }
 
     // HKDF-Expand for Auth Key: T(1) = HMAC-SHA256(PRK, info || 0x01)
-    val expandAuthMac = Mac.getInstance("HmacSHA256")
-    expandAuthMac.init(SecretKeySpec(prk, "HmacSHA256"))
-    expandAuthMac.update(PunchCrypto.PUNCH_AUTH_INFO.toByteArray(Charsets.UTF_8))
-    expandAuthMac.update(1.toByte())
-    val authKey = expandAuthMac.doFinal()
+    mac.init(SecretKeySpec(prk, "HmacSHA256"))
+    mac.update(PunchCrypto.PUNCH_AUTH_INFO.toByteArray(Charsets.UTF_8))
+    mac.update(1.toByte())
+    val authKey = mac.doFinal()
     require(authKey.size == PunchCrypto.KEY_LENGTH_BYTES) { "HKDF produced ${authKey.size} bytes for auth key" }
 
     return PunchSessionKeys(sessionKey = sessionKey, authKey = authKey)
 }
 
 actual fun actualPunchComputeAuthProof(authKey: ByteArray, role: String, identitySecret: String, senderPubKey: ByteArray, receiverPubKey: ByteArray): ByteArray {
-    val mac = Mac.getInstance("HmacSHA256")
+    val mac = punchThreadLocalMac.get()!!
     mac.init(SecretKeySpec(authKey, "HmacSHA256"))
     mac.update(role.toByteArray(Charsets.UTF_8))
     mac.update(0.toByte())

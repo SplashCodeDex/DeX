@@ -30,7 +30,7 @@ class SyncEngine(
     // MANDATORY injection — same purity rule as the HLC's wallClock.
     private val wallClock: () -> Long,
 ) {
-    private val pendingDeltas = ArrayDeque<SyncRecord>()
+    private val pendingDeltas = LinkedHashMap<Pair<String, String>, SyncRecord>()
     private val pendingLock = Any()
 
     private val _state = MutableStateFlow(SyncState.IDLE)
@@ -180,10 +180,21 @@ class SyncEngine(
     }
 
     private fun requeueDrained(deltas: List<SyncRecord>) {
+        if (deltas.isEmpty()) return
         // Offline-first: re-queue everything for the next flush — WITHOUT regressing
         // any newer delta queued for the same key while the exchange was in flight
         // (the exchange window is exactly when new writes land).
-        deltas.asReversed().forEach { requeueWithoutRegressing(it) }
+        synchronized(pendingLock) {
+            for (i in deltas.lastIndex downTo 0) {
+                val record = deltas[i]
+                val key = record.collection to record.key
+                val existing = pendingDeltas[key]
+                if (existing == null || !(existing.hlc > record.hlc)) {
+                    pendingDeltas.remove(key)
+                    pendingDeltas[key] = record
+                }
+            }
+        }
     }
 
     /** Safety bound on hasMore drain loops (host bugs/hostility must not spin us). */
@@ -216,25 +227,38 @@ class SyncEngine(
      */
     suspend fun compact() {
         val cutoffWall = wallClock() - tombstoneCompactionMillis
+        var survivingHistory: MutableList<SyncRecord>? = null
         for (collection in listOf(SyncCollections.DEVICES, SyncCollections.HISTORY, SyncCollections.SETTINGS)) {
-            storage.loadAll(collection).forEach { record ->
+            val loaded = storage.loadAll(collection)
+            val keepHistory = if (collection == SyncCollections.HISTORY) {
+                ArrayList<SyncRecord>(loaded.size).also { survivingHistory = it }
+            } else {
+                null
+            }
+            for (record in loaded) {
                 if (record.isTombstone && record.deviceId == deviceId) {
                     // Only OUR tombstones: another peer's tombstone may still be in
                     // flight to a device we have not talked to since it was minted.
                     val wallAgeMs = wallClock() - record.hlc.physical
                     if (wallAgeMs > tombstoneCompactionMillis && record.hlc.physical <= cutoffWall) {
                         storage.purge(record.collection, record.key)
+                        continue
                     }
                 }
+                keepHistory?.add(record)
             }
         }
 
         // Local GC for the append-only history collection.
-        val history = storage.loadAll(SyncCollections.HISTORY)
+        val history = survivingHistory ?: return
         if (history.size > MAX_SYNCED_HISTORY) {
             // Oldest by HLC first; the freshest MAX_SYNCED_HISTORY survive.
-            val keep = history.sortedByDescending { it.hlc }.take(MAX_SYNCED_HISTORY).map { it.key }.toSet()
-            history.filter { it.key !in keep }.forEach { storage.purge(SyncCollections.HISTORY, it.key) }
+            val keep = history.sortedByDescending { it.hlc }.take(MAX_SYNCED_HISTORY).mapTo(HashSet(MAX_SYNCED_HISTORY)) { it.key }
+            for (record in history) {
+                if (record.key !in keep) {
+                    storage.purge(SyncCollections.HISTORY, record.key)
+                }
+            }
         }
     }
 
@@ -246,62 +270,42 @@ class SyncEngine(
 
     private fun enqueueDelta(record: SyncRecord) {
         synchronized(pendingLock) {
+            val key = record.collection to record.key
             // Coalesce: only the newest delta per (collection,key) needs pushing.
-            pendingDeltas.removeAll { it.collection == record.collection && it.key == record.key }
-            pendingDeltas.addLast(record)
-        }
-    }
-
-    /**
-     * Failure-path re-queue: puts [record] back ONLY when no newer delta for the same
-     * key was queued in the meantime (a mutate landing mid-exchange must not be
-     * overwritten by the stale record the failed exchange was carrying).
-     */
-    private fun requeueWithoutRegressing(record: SyncRecord) {
-        synchronized(pendingLock) {
-            val newer = pendingDeltas.any {
-                it.collection == record.collection && it.key == record.key && it.hlc > record.hlc
-            }
-            if (!newer) {
-                enqueueDelta(record)
-            }
+            pendingDeltas.remove(key)
+            pendingDeltas[key] = record
         }
     }
 
     private fun drainDeltas(): List<SyncRecord> = synchronized(pendingLock) {
-        val drained = pendingDeltas.toList()
+        val drained = pendingDeltas.values.toList()
         pendingDeltas.clear()
         drained
     }
 
     private fun validatePayload(collection: String, payload: kotlinx.serialization.json.JsonElement?) {
         if (payload == null) return
-        jsonElementIterator(payload).forEach { element ->
-            if (element is kotlinx.serialization.json.JsonObject) {
-                element.keys.forEach { field ->
+        validateElement(collection, payload)
+    }
+
+    private fun validateElement(collection: String, element: kotlinx.serialization.json.JsonElement) {
+        when (element) {
+            is kotlinx.serialization.json.JsonObject -> {
+                for ((field, child) in element) {
                     require(field !in FORBIDDEN_PAYLOAD_FIELDS) {
                         "PRIVACY LAW violation: '$field' may never appear in a synced $collection payload " +
                             "(content and credentials are never synced — plan 031)"
                     }
+                    validateElement(collection, child)
                 }
             }
-        }
-    }
-}
 
-/**
- * Walks every nested element of a JSON tree (depth-first) — the privacy validator
- * needs to inspect objects at any nesting level, not just the root.
- */
-private fun jsonElementIterator(root: kotlinx.serialization.json.JsonElement): Sequence<kotlinx.serialization.json.JsonElement> = sequence {
-    val stack = ArrayDeque<kotlinx.serialization.json.JsonElement>()
-    stack.addLast(root)
-    while (stack.isNotEmpty()) {
-        val element = stack.removeLast()
-        yield(element)
-        when (element) {
-            is kotlinx.serialization.json.JsonObject -> element.values.forEach { stack.addLast(it) }
-            is kotlinx.serialization.json.JsonArray -> element.forEach { stack.addLast(it) }
+            is kotlinx.serialization.json.JsonArray -> {
+                for (child in element) {
+                    validateElement(collection, child)
+                }
+            }
+
             else -> Unit
         }
     }
