@@ -132,9 +132,11 @@ class WanDownloadWorker(
 
                 context.contentResolver.openOutputStream(targetDocUri)?.use { output ->
                     val prefix = ByteArray(LENGTH_PREFIX_BYTES)
+                    val frameBuf = ByteArray(MAX_FRAME_BYTES)
+                    val plainBuf = ByteArray(MAX_FRAME_BYTES)
 
                     while (!isStopped) {
-                        val hasPrefix = readExactOrNull(stream, prefix)
+                        val hasPrefix = readExactOrNull(stream, prefix, LENGTH_PREFIX_BYTES)
                         if (!hasPrefix) {
                             // Clean EOF: stream successfully completed
                             break
@@ -145,15 +147,14 @@ class WanDownloadWorker(
                             throw RelayCryptoException("Hostile frame length: $frameLength")
                         }
 
-                        val frame = ByteArray(frameLength)
-                        val frameRead = readExactOrNull(stream, frame)
+                        val frameRead = readExactOrNull(stream, frameBuf, frameLength)
                         if (!frameRead) {
                             throw RelayCryptoException("Relay stream ended mid-frame")
                         }
 
-                        val plaintext = RelayCrypto.openFrame(key, expectedSeq++, frame)
-                        output.write(plaintext)
-                        received += plaintext.size
+                        val plainLen = RelayCrypto.openFrameInto(key, expectedSeq++, frameBuf, 0, frameLength, plainBuf, 0)
+                        output.write(plainBuf, 0, plainLen)
+                        received += plainLen
 
                         if (totalBytes >= 0L && received > totalBytes) {
                             throw IllegalStateException("Relay stream exceeded advertised size: received $received of $totalBytes bytes for $fileName")
@@ -283,15 +284,15 @@ class WanDownloadWorker(
         }
     }
 
-    private fun readExactOrNull(stream: InputStream, buffer: ByteArray): Boolean {
+    private fun readExactOrNull(stream: InputStream, buffer: ByteArray, count: Int): Boolean {
         var offset = 0
-        while (offset < buffer.size) {
-            val count = stream.read(buffer, offset, buffer.size - offset)
-            if (count < 0) {
+        while (offset < count) {
+            val n = stream.read(buffer, offset, count - offset)
+            if (n < 0) {
                 if (offset == 0) return false
-                throw RelayCryptoException("stream ended unexpectedly ($offset/${buffer.size} bytes read)")
+                throw RelayCryptoException("stream ended unexpectedly ($offset/$count bytes read)")
             }
-            offset += count
+            offset += n
         }
         return true
     }

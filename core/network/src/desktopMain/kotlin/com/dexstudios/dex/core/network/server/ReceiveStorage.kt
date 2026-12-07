@@ -22,8 +22,39 @@ object ReceiveStorage {
         return (custom ?: File(System.getProperty("user.home"), DOWNLOAD_DIR_NAME)).apply { mkdirs() }
     }
 
-    private val RESERVED_NAMES_REGEX = Regex("^(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$")
-    private val ILLEGAL_CHARS_REGEX = Regex("[\\\\/:*?\"<>|\\x00-\\x1F]")
+    private fun isIllegalFileChar(c: Char): Boolean = c.code <= 0x1F ||
+        c == '\\' || c == '/' || c == ':' || c == '*' ||
+        c == '?' || c == '"' || c == '<' || c == '>' || c == '|'
+
+    private fun scrubIllegalChars(s: String): String {
+        var firstIllegal = -1
+        for (i in s.indices) {
+            if (isIllegalFileChar(s[i])) {
+                firstIllegal = i
+                break
+            }
+        }
+        if (firstIllegal < 0) return s
+        val chars = s.toCharArray()
+        for (i in firstIllegal until chars.size) {
+            if (isIllegalFileChar(chars[i])) chars[i] = '_'
+        }
+        return String(chars)
+    }
+
+    private fun isWindowsReservedName(name: String): Boolean = when (name.length) {
+        3 -> name.equals("CON", ignoreCase = true) ||
+            name.equals("PRN", ignoreCase = true) ||
+            name.equals("AUX", ignoreCase = true) ||
+            name.equals("NUL", ignoreCase = true)
+
+        4 -> name[3] in '1'..'9' && (
+            name.startsWith("COM", ignoreCase = true) ||
+                name.startsWith("LPT", ignoreCase = true)
+            )
+
+        else -> false
+    }
 
     /**
      * Sanitizes a single filename or directory name for cross-platform and Windows filesystem safety:
@@ -37,23 +68,26 @@ object ReceiveStorage {
         if (trimmed.isEmpty()) return "unnamed_file"
 
         // Replace illegal filesystem characters
-        val scrubbed = trimmed.replace(ILLEGAL_CHARS_REGEX, "_")
+        val scrubbed = scrubIllegalChars(trimmed)
         val clean = scrubbed.trimEnd(' ', '.')
         if (clean.isEmpty()) return "unnamed_file"
 
         // Split into base name and extension
         val dotIndex = clean.lastIndexOf('.')
-        val (base, ext) = if (dotIndex > 0) {
-            val b = clean.substring(0, dotIndex).trimEnd(' ', '.')
-            val e = clean.substring(dotIndex + 1).trimEnd(' ', '.')
-            Pair(b, e)
+        val base: String
+        val ext: String
+        if (dotIndex > 0) {
+            base = clean.substring(0, dotIndex).trimEnd(' ', '.')
+            ext = clean.substring(dotIndex + 1).trimEnd(' ', '.')
         } else {
-            Pair(clean, "")
+            base = clean
+            ext = ""
         }
 
         val safeBase = base.ifEmpty { "unnamed_file" }
-        val primaryStem = safeBase.substringBefore('.').trimEnd(' ', '.')
-        val isReserved = RESERVED_NAMES_REGEX.matches(safeBase) || RESERVED_NAMES_REGEX.matches(primaryStem)
+        val firstDot = safeBase.indexOf('.')
+        val primaryStem = if (firstDot >= 0) safeBase.substring(0, firstDot).trimEnd(' ', '.') else safeBase
+        val isReserved = isWindowsReservedName(safeBase) || isWindowsReservedName(primaryStem)
         val prefixedBase = if (isReserved) "_$safeBase" else safeBase
 
         return if (ext.isNotEmpty()) "$prefixedBase.$ext" else prefixedBase

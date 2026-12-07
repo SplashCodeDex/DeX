@@ -84,9 +84,12 @@ object DesktopClipboardPorts {
         }
     }
 
+    private val threadLocalSha256: ThreadLocal<MessageDigest> = ThreadLocal.withInitial { MessageDigest.getInstance("SHA-256") }
+
     /** SHA-256 content hash, Base64-encoded (deterministic echo-guard keys). */
     fun sha256Base64(content: String): String = runCatching {
-        val digest = MessageDigest.getInstance("SHA-256")
+        val digest = threadLocalSha256.get()
+        digest.reset()
         Base64.getEncoder().encodeToString(digest.digest(content.toByteArray(Charsets.UTF_8)))
     }.getOrDefault(content.hashCode().toString())
 }

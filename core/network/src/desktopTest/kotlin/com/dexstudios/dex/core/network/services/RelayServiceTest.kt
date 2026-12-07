@@ -358,4 +358,49 @@ class RelayServiceTest {
     fun `relayUploadedSession fails closed when no expected count was ever recorded`() = runTest {
         assertFalse(RelayService.relayUploadedSession("ghost-session", "fp_target"))
     }
+
+    @Test
+    fun `markPulled completes only the matching push across concurrent pushes`() = runTest {
+        startKoinWithDeviceConfig()
+        stubTrustedSession("fp_a")
+        every { WebSocketConnectionManager.isTrusted("fp_b") } returns true
+        val fA = Files.createTempFile("dex_push_a", ".bin").toFile().apply { writeBytes(byteArrayOf(1)) }
+        val fB = Files.createTempFile("dex_push_b", ".bin").toFile().apply { writeBytes(byteArrayOf(2)) }
+        var doneA = false
+        var doneB = false
+        try {
+            assertTrue(
+                RelayService.hostAndPushAsync(
+                    "fp_a",
+                    listOf(fA.absolutePath to null),
+                    "PC",
+                    onCompleted = { doneA = true },
+                ),
+            )
+            assertTrue(
+                RelayService.hostAndPushAsync(
+                    "fp_b",
+                    listOf(fB.absolutePath to null),
+                    "PC",
+                    onCompleted = { doneB = true },
+                ),
+            )
+
+            val idA = RelayService.hostedFiles.entries.first { it.value == fA.absolutePath }.key
+            val idB = RelayService.hostedFiles.entries.first { it.value == fB.absolutePath }.key
+            RelayService.markPulled(idA)
+            Thread.sleep(150)
+
+            assertTrue(doneA)
+            assertFalse(doneB)
+            assertTrue(RelayService.isHosted(idB))
+
+            RelayService.markPulled(idB)
+            Thread.sleep(150)
+            assertTrue(doneB)
+        } finally {
+            fA.delete()
+            fB.delete()
+        }
+    }
 }

@@ -9,6 +9,7 @@ import com.dexstudios.dex.core.network.RegisterDto
 import com.dexstudios.dex.core.network.TransferCheckpointRegistry
 import com.dexstudios.dex.core.network.server.ReceiveStorage
 import com.dexstudios.dex.core.network.services.RelayService
+import io.ktor.client.call.body
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -609,6 +610,32 @@ class ShareRoutesTest {
             staging2.delete()
             committed1.delete()
             committed2.delete()
+        }
+    }
+
+    @Test
+    fun `pull download streams multi-megabyte hosted file byte-identically and records access`() = testApplication {
+        application { installShareRoutes() }
+        val payload = ByteArray(1024 * 1024 + 137) { i -> ((i * 37 + 1) and 0xFF).toByte() }
+        val tempFile = Files.createTempFile("dex_hosted_mb", ".bin")
+        Files.write(tempFile, payload)
+        try {
+            RelayService.hostedFiles["file-mb"] = tempFile.toString()
+            RelayService.hostedFileTokens["file-mb"] = "tok-mb"
+            RelayService.hostedFileLastAccess.clear()
+
+            val served = client.get("/api/localsend/v2/download") {
+                parameter("sessionId", "s-mb")
+                parameter("fileId", "file-mb")
+                parameter("token", "tok-mb")
+            }
+            assertEquals(HttpStatusCode.OK, served.status)
+            val received = served.body<ByteArray>()
+            assertEquals(payload.size, received.size)
+            assertTrue(payload.contentEquals(received))
+            assertTrue(RelayService.hostedFileLastAccess.containsKey("file-mb"))
+        } finally {
+            Files.deleteIfExists(tempFile)
         }
     }
 

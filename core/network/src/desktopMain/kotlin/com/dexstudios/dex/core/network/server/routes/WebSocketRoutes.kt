@@ -52,9 +52,12 @@ import kotlinx.serialization.json.putJsonObject
  */
 private fun resolveHandshakeTrust(fingerprint: String, token: String?): Pair<Boolean, String?> = com.dexstudios.dex.core.network.server.BearerTrust.resolveHandshakeTrust(fingerprint, token)
 
+private val wsThreadLocalMac: ThreadLocal<javax.crypto.Mac> = ThreadLocal.withInitial { javax.crypto.Mac.getInstance("HmacSHA256") }
+private val wsThreadLocalRandom: ThreadLocal<java.security.SecureRandom> = ThreadLocal.withInitial { java.security.SecureRandom() }
+
 /** HMAC-SHA256 over [data] keyed by [secret] — proof-of-possession without disclosure. */
 private fun hmacSha256(secret: String, data: ByteArray): ByteArray {
-    val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+    val mac = wsThreadLocalMac.get()
     mac.init(javax.crypto.spec.SecretKeySpec(secret.toByteArray(), "HmacSHA256"))
     return mac.doFinal(data)
 }
@@ -174,7 +177,7 @@ fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.
                     .get<com.dexstudios.dex.core.network.DeviceConfig>()
                     .googleSub
                 if (mySub.isNotEmpty()) {
-                    val nonce = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
+                    val nonce = ByteArray(32).also { wsThreadLocalRandom.get().nextBytes(it) }
                     identityNonce = nonce
                     WebSocketConnectionManager.sendRequest(
                         fingerprint,
@@ -193,8 +196,9 @@ fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.
                 if (frame is Frame.Text) {
                     val text = frame.readText()
                     try {
-                        val type = ProtocolEnvelope.decodeType(text)
-                        val dataObj = ProtocolEnvelope.decodeData(text)
+                        val envelope = ProtocolEnvelope.decode(text)
+                        val type = envelope?.type
+                        val dataObj = envelope?.data
 
                         when (type) {
                             MessageTypes.LIST_SHARED_FOLDERS_REPLY,

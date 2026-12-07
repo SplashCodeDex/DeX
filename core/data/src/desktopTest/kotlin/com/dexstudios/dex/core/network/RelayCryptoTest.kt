@@ -194,4 +194,59 @@ class RelayCryptoTest {
             HashUtils.sha256("hello"),
         )
     }
+
+    @Test
+    fun `sealFrameInto and openFrameInto support non-zero offsets and remain wire-compatible`() {
+        val key = RelayCrypto.deriveSessionKey("tok-into", "session-into")
+        val payload = ByteArray(1024) { i -> ((i * 19 + 3) and 0xFF).toByte() }
+        val src = ByteArray(64 + payload.size) { 0x5A.toByte() }
+        payload.copyInto(src, destinationOffset = 20)
+
+        val sealedFrame = ByteArray(128 + RelayCrypto.NONCE_LENGTH_BYTES + payload.size + RelayCrypto.TAG_LENGTH_BYTES)
+        val sealedLen = RelayCrypto.sealFrameInto(
+            key = key,
+            seq = 42L,
+            plaintext = src,
+            plaintextOffset = 20,
+            plaintextLength = payload.size,
+            out = sealedFrame,
+            outOffset = 4,
+        )
+        assertEquals(RelayCrypto.NONCE_LENGTH_BYTES + payload.size + RelayCrypto.TAG_LENGTH_BYTES, sealedLen)
+
+        // Wire compatibility with allocating openFrame.
+        val exactSealed = sealedFrame.copyOfRange(4, 4 + sealedLen)
+        assertContentEquals(payload, RelayCrypto.openFrame(key, 42L, exactSealed))
+
+        // Open directly from non-zero offset into non-zero destination offset.
+        val openedBuf = ByteArray(payload.size + 32)
+        val plainLen = RelayCrypto.openFrameInto(
+            key = key,
+            seq = 42L,
+            sealed = sealedFrame,
+            sealedOffset = 4,
+            sealedLength = sealedLen,
+            out = openedBuf,
+            outOffset = 10,
+        )
+        assertEquals(payload.size, plainLen)
+        assertContentEquals(payload, openedBuf.copyOfRange(10, 10 + plainLen))
+
+        // Seal via legacy sealFrame -> decrypt zero-copy with openFrameInto.
+        val legacySealed = RelayCrypto.sealFrame(key, 99L, payload)
+        val plainLen2 = RelayCrypto.openFrameInto(key = key, seq = 99L, sealed = legacySealed, out = openedBuf, outOffset = 0)
+        assertEquals(payload.size, plainLen2)
+        assertContentEquals(payload, openedBuf.copyOfRange(0, plainLen2))
+
+        // Wrong sequence and truncated/tampered frames fail closed with RelayCryptoException.
+        assertFailsWith<RelayCryptoException> {
+            RelayCrypto.openFrameInto(key, 41L, sealedFrame, 4, sealedLen, openedBuf, 0)
+        }
+        assertFailsWith<RelayCryptoException> {
+            RelayCrypto.openFrameInto(key, 42L, sealedFrame, 4, RelayCrypto.NONCE_LENGTH_BYTES + 1, openedBuf, 0)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            RelayCrypto.sealFrameInto(key, 0L, payload, 0, payload.size, ByteArray(10), 0)
+        }
+    }
 }

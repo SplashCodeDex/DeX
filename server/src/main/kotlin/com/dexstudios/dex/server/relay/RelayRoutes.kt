@@ -242,7 +242,9 @@ fun Route.relayRoutes(verifier: IdTokenVerifier) {
 
 /** Reads the sender's request body chunk-by-chunk into the bounded relay channel. */
 private suspend fun pumpSenderToChannel(channel: ByteReadChannel, sessionId: String, frameChannel: kotlinx.coroutines.channels.Channel<ByteArray>) {
-    val chunkSize = 256 * 1024
+    // A framed WanRelayClient chunk adds 4B length + 12B nonce + 16B GCM tag; +1 KiB keeps
+    // each 256 KiB chunk intact instead of splitting off a tiny trailing frame.
+    val chunkSize = 256 * 1024 + 1024
     while (!channel.isClosedForRead) {
         val packet = channel.readRemaining(chunkSize.toLong())
         if (packet.exhausted()) break

@@ -102,6 +102,8 @@ class WanRelayClient(private val client: HttpClient, private val baseUrlProvider
         val key = RelayCrypto.deriveSessionKey(pairedToken, session.sessionId)
         val base = baseUrlProvider().trim().trimEnd('/')
         val buffer = ByteArray(CHUNK_SIZE)
+        val fullFrameSize = LENGTH_PREFIX_BYTES + RelayCrypto.NONCE_LENGTH_BYTES + CHUNK_SIZE + RelayCrypto.TAG_LENGTH_BYTES
+        val frameBuffer = ByteArray(fullFrameSize)
         var total = 0L
         var seq = 0L
         try {
@@ -115,10 +117,23 @@ class WanRelayClient(private val client: HttpClient, private val baseUrlProvider
                     }
                 }
                 if (read == 0) break
-                val plaintext = if (read == buffer.size) buffer else buffer.copyOf(read)
-                // Frame-sequenced AEAD: a replayed/reordered frame fails on the receiver.
-                val sealed = RelayCrypto.sealFrame(key, seq, plaintext)
-                if (!relayPush(base, session, frame(sealed))) {
+                // Frame-sequenced AEAD written straight after the 4-byte length prefix.
+                val sealedLen = RelayCrypto.sealFrameInto(
+                    key = key,
+                    seq = seq,
+                    plaintext = buffer,
+                    plaintextOffset = 0,
+                    plaintextLength = read,
+                    out = frameBuffer,
+                    outOffset = LENGTH_PREFIX_BYTES,
+                )
+                frameBuffer[0] = (sealedLen ushr 24).toByte()
+                frameBuffer[1] = (sealedLen ushr 16).toByte()
+                frameBuffer[2] = (sealedLen ushr 8).toByte()
+                frameBuffer[3] = sealedLen.toByte()
+                val totalFrameLen = LENGTH_PREFIX_BYTES + sealedLen
+                val payload = if (totalFrameLen == frameBuffer.size) frameBuffer else frameBuffer.copyOf(totalFrameLen)
+                if (!relayPush(base, session, payload)) {
                     throw IllegalStateException("relay upload rejected mid-stream (quota or TTL)")
                 }
                 seq++
@@ -182,22 +197,27 @@ class WanRelayClient(private val client: HttpClient, private val baseUrlProvider
             throw IllegalStateException("relay download failed: HTTP ${response.status.value}")
         }
         val channel: ByteReadChannel = response.bodyAsChannel()
+        val prefixBuf = ByteArray(LENGTH_PREFIX_BYTES)
+        val sealedBuf = ByteArray(MAX_FRAME_BYTES)
+        val plainBuf = ByteArray(MAX_FRAME_BYTES)
         var received = 0L
         var expectedSeq = 0L
         while (true) {
-            val prefix = channel.readExactOrNull(LENGTH_PREFIX_BYTES)
-                ?: break // clean EOF between frames: the sender completed the stream
-            val frameLength = decodeFrameLength(prefix)
+            if (!channel.readExactIntoOrNull(prefixBuf, LENGTH_PREFIX_BYTES)) {
+                break // clean EOF between frames: the sender completed the stream
+            }
+            val frameLength = decodeFrameLength(prefixBuf)
             if (frameLength <= 0 || frameLength > MAX_FRAME_BYTES) {
                 throw com.dexstudios.dex.core.network.RelayCryptoException("hostile frame length: $frameLength")
             }
-            val sealed = channel.readExactOrNull(frameLength)
-                ?: throw com.dexstudios.dex.core.network.RelayCryptoException("relay stream ended mid-frame")
+            if (!channel.readExactIntoOrNull(sealedBuf, frameLength)) {
+                throw com.dexstudios.dex.core.network.RelayCryptoException("relay stream ended mid-frame")
+            }
             // Sequenced open: duplicate/reordered/gapped frames fail authentication.
-            val plaintext = RelayCrypto.openFrame(key, expectedSeq, sealed)
-            output.write(plaintext)
+            val plainLen = RelayCrypto.openFrameInto(key, expectedSeq, sealedBuf, 0, frameLength, plainBuf, 0)
+            output.write(plainBuf, 0, plainLen)
             expectedSeq++
-            received += plaintext.size
+            received += plainLen
             if (maxBytes >= 0L && received > maxBytes) {
                 throw IllegalStateException("relay stream exceeded expected size: $received > $maxBytes")
             }
@@ -205,35 +225,24 @@ class WanRelayClient(private val client: HttpClient, private val baseUrlProvider
         }
     }
 
-    /** Reads exactly [count] bytes; null on clean EOF before ANY byte (stream end). */
-    private suspend fun ByteReadChannel.readExactOrNull(count: Int): ByteArray? {
-        val out = ByteArray(count)
+    /** Reads exactly [count] bytes into [dst]; false on clean EOF before ANY byte (stream end). */
+    private suspend fun ByteReadChannel.readExactIntoOrNull(dst: ByteArray, count: Int): Boolean {
         var filled = 0
         while (filled < count) {
-            val n = readAvailable(out, filled, count - filled)
+            val n = readAvailable(dst, filled, count - filled)
             if (n == -1) {
-                if (filled == 0) return null
+                if (filled == 0) return false
                 throw com.dexstudios.dex.core.network.RelayCryptoException("relay stream ended mid-frame")
             }
             filled += n
         }
-        return out
+        return true
     }
 
     private fun decodeFrameLength(prefix: ByteArray): Int = ((prefix[0].toInt() and 0xFF) shl 24) or
         ((prefix[1].toInt() and 0xFF) shl 16) or
         ((prefix[2].toInt() and 0xFF) shl 8) or
         (prefix[3].toInt() and 0xFF)
-
-    private fun frame(sealed: ByteArray): ByteArray {
-        val out = ByteArray(LENGTH_PREFIX_BYTES + sealed.size)
-        out[0] = (sealed.size ushr 24).toByte()
-        out[1] = (sealed.size ushr 16).toByte()
-        out[2] = (sealed.size ushr 8).toByte()
-        out[3] = sealed.size.toByte()
-        sealed.copyInto(out, LENGTH_PREFIX_BYTES)
-        return out
-    }
 
     private suspend fun relayPush(base: String, session: RelaySession, frame: ByteArray): Boolean = try {
         val response = client.post("$base/relay/v1/session/${session.sessionId}/data") {

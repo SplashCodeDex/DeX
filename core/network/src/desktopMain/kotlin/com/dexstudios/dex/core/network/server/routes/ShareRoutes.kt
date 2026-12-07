@@ -60,7 +60,7 @@ object ReceivedFileIndex {
         val k = key(size, partialHash) ?: return
         if (!file.exists() || !file.isFile || file.length() != size) return
         if (byKey.size >= MAX_INDEX_ENTRIES) {
-            byKey.keys().nextElement()?.let { byKey.remove(it) }
+            byKey.keys.firstOrNull()?.let { byKey.remove(it) }
         }
         byKey[k] = file.absolutePath
     }
@@ -595,6 +595,9 @@ fun Route.hostedDownloadRoutes() {
     }
 }
 
+private const val HOSTED_STREAM_BUFFER_BYTES = 256 * 1024
+private const val HOSTED_TOUCH_INTERVAL_MS = 1_000L
+
 private suspend fun respondHostedFile(call: ApplicationCall, legacyTokenSemantics: Boolean) {
     val sessionId = call.request.queryParameters["sessionId"]
     val fileId = if (legacyTokenSemantics) call.parameters["fileId"] else call.request.queryParameters["fileId"]
@@ -627,13 +630,21 @@ private suspend fun respondHostedFile(call: ApplicationCall, legacyTokenSemantic
         val downloadJob = currentCoroutineContext().job
         if (!RelayService.registerDownload(fileId, downloadJob)) throw CancellationException("Hosted transfer revoked")
         try {
+            if (!RelayService.touchHosted(fileId)) throw CancellationException("Hosted transfer revoked")
+            var lastTouchMs = System.currentTimeMillis()
             withContext(Dispatchers.IO) {
                 file.inputStream().use { input ->
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    val bufferSize = minOf(HOSTED_STREAM_BUFFER_BYTES.toLong(), length).toInt().coerceAtLeast(1)
+                    val buffer = ByteArray(bufferSize)
                     var remaining = length
                     while (remaining > 0L) {
                         currentCoroutineContext().ensureActive()
-                        if (!RelayService.touchHosted(fileId)) throw CancellationException("Hosted transfer revoked")
+                        if (!RelayService.isHosted(fileId)) throw CancellationException("Hosted transfer revoked")
+                        val now = System.currentTimeMillis()
+                        if (now - lastTouchMs >= HOSTED_TOUCH_INTERVAL_MS) {
+                            if (!RelayService.touchHosted(fileId)) throw CancellationException("Hosted transfer revoked")
+                            lastTouchMs = now
+                        }
                         val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
                         if (count < 0) throw java.io.EOFException("Hosted file changed during download")
                         writeFully(buffer, 0, count)

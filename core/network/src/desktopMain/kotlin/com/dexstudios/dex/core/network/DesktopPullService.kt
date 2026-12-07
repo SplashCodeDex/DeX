@@ -154,7 +154,7 @@ class DesktopPullService(private val httpClient: HttpClient, private val scope: 
             val declaredLength = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
 
             part.parentFile?.mkdirs()
-            part.outputStream().use { output ->
+            part.outputStream().buffered(64 * 1024).use { output ->
                 val channel = response.bodyAsChannel()
                 val buffer = ByteArray(COPY_BUFFER)
                 var received = 0L
