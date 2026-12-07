@@ -221,8 +221,11 @@ private class SpotlightNode(var shape: Shape, var config: SpotlightConfig, var p
     override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
         if (pass != PointerEventPass.Initial) return
         when (pointerEvent.type) {
-            PointerEventType.Enter -> placePool(pointerEvent.changes.firstOrNull()?.position)
-            PointerEventType.Move -> placePool(pointerEvent.changes.firstOrNull()?.position)
+            PointerEventType.Enter,
+            PointerEventType.Move,
+            PointerEventType.Press,
+            -> placePool(pointerEvent.changes.firstOrNull()?.position)
+
             else -> Unit
         }
     }
