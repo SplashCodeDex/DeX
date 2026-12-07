@@ -3,6 +3,17 @@ package com.dexstudios.dex.network
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.dexstudios.dex.core.network.EndpointInfoDto
+import com.dexstudios.dex.core.network.PunchDoneDto
+import com.dexstudios.dex.core.network.PunchFileDto
+import com.dexstudios.dex.core.network.PunchFileHeaderDto
+import com.dexstudios.dex.core.network.PunchManifestDto
+import com.dexstudios.dex.core.network.PunchRejectDto
+import com.dexstudios.dex.core.network.PunchResumeInfoDto
+import com.dexstudios.dex.core.network.TransferState
+import com.dexstudios.dex.core.protocol.FieldNames
+import com.dexstudios.dex.core.protocol.MessageTypes
+import com.dexstudios.dex.core.protocol.ProtocolEnvelope
 import com.dexstudios.dex.network.PunchTransferChannel.TransferOutcome
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -14,7 +25,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.serialization.json.put
 import timber.log.Timber
 import java.io.InputStream
@@ -25,6 +35,7 @@ import java.net.Socket
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.util.UUID
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Direct phone-to-phone transfers over a NAT-punched TCP connection, mediated by the
@@ -35,15 +46,10 @@ import java.util.UUID
  * Same-email only: the receiver verifies the sender's identity hash before accepting.
  * If the punch fails (symmetric NAT / CGNAT) the transfer reports a clear error.
  */
-class PunchSession(
-    private val deviceConfig: DeviceConfig,
-    private val wsService: WebSocketClientService,
-    private val notificationHelper: NotificationHelper,
-    private val context: Context,
-) {
+class PunchSession(private val deviceConfig: DeviceConfig, private val wsService: WebSocketClientService, private val notificationHelper: NotificationHelper, private val context: Context) {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var serverSocket: ServerSocket? = null
-    private val json = DexJson
+    private val json = ProtocolEnvelope.json
 
     // Plan 042 seams: rendezvous/socket acquisition, and the TCP transfer data plane.
     private val connector = PunchSocketConnector(
@@ -121,10 +127,12 @@ class PunchSession(
             val handshake = PunchCryptoChannel.performReceiverHandshake(socket, identitySecret)
             val channel = when (handshake) {
                 is PunchCryptoChannel.Companion.ReceiverHandshakeResult.Success -> handshake.channel
+
                 is PunchCryptoChannel.Companion.ReceiverHandshakeResult.LegacyV1Detected -> {
                     Timber.w("Rejected punch connection from legacy v1 peer")
                     return@withContext closeQuietly(socket)
                 }
+
                 is PunchCryptoChannel.Companion.ReceiverHandshakeResult.Rejected -> {
                     Timber.w("Rejected punch connection: ${handshake.reason}")
                     return@withContext closeQuietly(socket)
@@ -171,7 +179,7 @@ class PunchSession(
             // Tell the sender how many bytes we already have per file (encrypted frame)
             val resumeInfo = PunchResumeInfoDto(
                 sessionId = sessionId,
-                files = manifest.files.associateBy({ it.id }, { resumeMap[it.id]?.received ?: 0L })
+                files = manifest.files.associateBy({ it.id }, { resumeMap[it.id]?.received ?: 0L }),
             )
             channel.writeJson(resumeInfo)
 
@@ -194,14 +202,15 @@ class PunchSession(
                 }
 
                 // Folder bundles: recreate the relative path structure under Downloads/DeX
+                val relativePath = file.relativePath
                 val docUri = existing?.docUri ?: if (dirUri != null) {
-                    if (!file.relativePath.isNullOrBlank()) {
-                        SafStorage.createDocumentWithPath(context, dirUri, file.relativePath)
+                    if (!relativePath.isNullOrBlank()) {
+                        SafStorage.createDocumentWithPath(context, dirUri, relativePath)
                     } else {
                         SafStorage.createDocumentUri(context, dirUri, file.fileName)
                     }
                 } else {
-                    SafStorage.createMediaStoreUri(context, file.fileName, file.relativePath)
+                    SafStorage.createMediaStoreUri(context, file.fileName, relativePath)
                 } ?: continue
                 val out = context.contentResolver.openOutputStream(docUri, "wa")
                     ?: continue
@@ -227,8 +236,8 @@ class PunchSession(
                             isDownloading = true,
                             doneFiles = doneFiles,
                             totalFiles = manifest.files.size,
-                            protocol = "direct-e2ee"
-                        )
+                            protocol = "direct-e2ee",
+                        ),
                     )
                 } catch (e: Exception) {
                     Timber.e(e, "Punch receive failed for ${file.fileName}")
@@ -243,7 +252,9 @@ class PunchSession(
                 withTimeoutOrNull(10_000.milliseconds) { channel.readJson<PunchDoneDto>() }
             } catch (_: Exception) {}
             PunchResumeState.complete(sessionId)
-            TcpDownloadService.updateState(DownloadState(fileName = "$doneFiles of ${manifest.files.size} files", progress = 1f, isSuccess = true, doneFiles = doneFiles, totalFiles = manifest.files.size))
+            TcpDownloadService.updateState(
+                DownloadState(fileName = "$doneFiles of ${manifest.files.size} files", progress = 1f, isSuccess = true, doneFiles = doneFiles, totalFiles = manifest.files.size),
+            )
             Timber.i("Punch transfer received: $doneFiles files from ${manifest.alias}")
         } catch (e: Exception) {
             Timber.e(e, "Punch receive session failed")
@@ -262,7 +273,7 @@ class PunchSession(
         uris: List<Uri>,
         relativePaths: List<String>? = null,
         isCancelled: () -> Boolean = { false },
-        onProgress: suspend (Float, String) -> Unit = { _, _ -> }
+        onProgress: suspend (Float, String) -> Unit = { _, _ -> },
     ): String? = withContext(Dispatchers.IO) {
         // One session across retries: a dropped connection resumes from the last received byte
         val sessionId = UUID.randomUUID().toString()
@@ -282,7 +293,7 @@ class PunchSession(
                 id = UUID.randomUUID().toString(),
                 fileName = name,
                 size = size,
-                relativePath = relativePaths?.getOrNull(index)
+                relativePath = relativePaths?.getOrNull(index),
             )
         }
         val totalSize = files.sumOf { it.size }
@@ -298,9 +309,9 @@ class PunchSession(
             val deferred = CompletableDeferred<EndpointInfoDto>()
             PunchState.pendingEndpointInfo.value = deferred
             wsService.sendMessage(
-                ProtocolKeys.envelopeOf(ProtocolKeys.RESOLVE_ENDPOINT) {
-                    put(ProtocolKeys.TARGET_FINGERPRINT, targetFingerprint)
-                }
+                ProtocolEnvelope.envelopeOf(MessageTypes.RESOLVE_ENDPOINT) {
+                    put(FieldNames.TARGET_FINGERPRINT, targetFingerprint)
+                },
             )
             val info = withTimeoutOrNull(15_000.milliseconds) { deferred.await() }
             PunchState.pendingEndpointInfo.value = null
@@ -320,7 +331,9 @@ class PunchSession(
                 val targetAlias = PunchState.devices.value.firstOrNull { it.info.fingerprint == targetFingerprint }?.info?.alias ?: "Device"
                 when (transferChannel.runTransfer(socket, sessionId, uris, files, totalSize, isCancelled, onProgress, targetAlias)) {
                     TransferOutcome.SUCCESS -> return@withContext null
+
                     TransferOutcome.REJECTED -> return@withContext "The recipient declined the transfer"
+
                     TransferOutcome.DROP -> {
                         lastError = "Connection lost — resuming transfer"
                         Timber.i("Punch connection dropped mid-transfer; retrying (attempt ${attempt + 1}/$maxTransferAttempts)")
@@ -336,4 +349,3 @@ class PunchSession(
         lastError ?: "Transfer failed"
     }
 }
-

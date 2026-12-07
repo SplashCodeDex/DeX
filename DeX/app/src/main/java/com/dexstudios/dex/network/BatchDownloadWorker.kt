@@ -5,12 +5,16 @@ package com.dexstudios.dex.network
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.net.Uri
-import androidx.core.net.toUri
 import androidx.core.app.NotificationCompat
-import com.dexstudios.dex.R
+import androidx.core.net.toUri
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
+import com.dexstudios.dex.R
+import com.dexstudios.dex.core.network.DeXPorts
+import com.dexstudios.dex.core.network.PullFileDto
+import com.dexstudios.dex.core.network.TransferSpeedCalculator
+import com.dexstudios.dex.core.protocol.ProtocolEnvelope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -32,10 +36,9 @@ import java.util.concurrent.atomic.AtomicLong
  * Cronet engine is unavailable. Aggregate progress is reported, one notification covers
  * the whole session, and a cancel stops every stream, not just the last file.
  */
-class BatchDownloadWorker(
-    private val context: Context,
-    params: WorkerParameters,
-) : CoroutineWorker(context, params), KoinComponent {
+class BatchDownloadWorker(private val context: Context, params: WorkerParameters) :
+    CoroutineWorker(context, params),
+    KoinComponent {
 
     private val client by inject<ClientEngine>()
     private val notificationHelper by inject<NotificationHelper>()
@@ -51,28 +54,11 @@ class BatchDownloadWorker(
     private val maxRetryAttempts = NetConfig.MAX_RETRY_ATTEMPTS
 
     // Plain-HTTP fallback client for the PC's dedicated pull port (no TLS on 48426)
-    private val httpClient by lazy {
-        okhttp3.OkHttpClient.Builder()
-            .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
-            .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-            .build()
-    }
+    private val httpClient by lazy { DeXHttpClients.plainPull() }
 
-    private data class DownloadResult(
-        val ok: Boolean,
-        val bytes: Long = 0L,
-        val error: String? = null,
-        val retryable: Boolean = false
-    )
+    private data class DownloadResult(val ok: Boolean, val bytes: Long = 0L, val error: String? = null, val retryable: Boolean = false)
 
-    private data class FileOutcome(
-        val fileName: String,
-        val docUri: Uri?,
-        val ok: Boolean,
-        val bytes: Long = 0L,
-        val retryable: Boolean = false,
-        val error: String? = null
-    )
+    private data class FileOutcome(val fileName: String, val docUri: Uri?, val ok: Boolean, val bytes: Long = 0L, val retryable: Boolean = false, val error: String? = null)
 
     private val lastUiUpdate = AtomicLong(0L)
     private val speedCalculator = TransferSpeedCalculator()
@@ -94,7 +80,7 @@ class BatchDownloadWorker(
         val sourceAlias = inputData.getString(TransferWorkKeys.SOURCE_ALIAS)
 
         val files = try {
-            DexJson.decodeFromString<List<PullFileDto>>(filesJson)
+            ProtocolEnvelope.json.decodeFromString<List<PullFileDto>>(filesJson)
         } catch (e: Exception) {
             Timber.e(e, "BatchDownload: failed to parse files JSON")
             return@withContext Result.failure()
@@ -120,7 +106,7 @@ class BatchDownloadWorker(
                         try {
                             val outcome = downloadOne(
                                 file, ip, resolvedHttpsPort, resolvedTcpPort, dirUri,
-                                totalReceived, doneCount, files.size, totalBytes, createdDocs
+                                totalReceived, doneCount, files.size, totalBytes, createdDocs,
                             )
                             outcomes.add(outcome)
                         } catch (e: CancellationException) {
@@ -143,8 +129,8 @@ class BatchDownloadWorker(
                     error = "Transfer cancelled",
                     isDownloading = false,
                     doneFiles = doneCount.get(),
-                    totalFiles = files.size
-                )
+                    totalFiles = files.size,
+                ),
             )
             throw e
         } catch (e: Exception) {
@@ -156,13 +142,18 @@ class BatchDownloadWorker(
                     error = e.message ?: "Transfer failed",
                     isDownloading = false,
                     doneFiles = doneCount.get(),
-                    totalFiles = files.size
-                )
+                    totalFiles = files.size,
+                ),
             )
             files.forEach { file ->
                 TransferHistory.log(
-                    applicationContext, file.fileName, file.size, "received", null,
-                    peerDevice = sourceAlias, status = "failed"
+                    applicationContext,
+                    file.fileName,
+                    file.size,
+                    "received",
+                    null,
+                    peerDevice = sourceAlias,
+                    status = "failed",
                 )
             }
             return@withContext Result.failure()
@@ -179,8 +170,8 @@ class BatchDownloadWorker(
                     progress = 1f,
                     isSuccess = true,
                     doneFiles = files.size,
-                    totalFiles = files.size
-                )
+                    totalFiles = files.size,
+                ),
             )
             val single = outcomes.firstOrNull()
             val singleDocUri = single?.docUri
@@ -199,7 +190,7 @@ class BatchDownloadWorker(
                 // A retry must start clean, otherwise SAF's collision handling creates "name (1)" duplicates
                 deleteDocs(createdDocs)
                 TcpDownloadService.updateState(
-                    DownloadState(fileName = "Download retrying...", isDownloading = true, doneFiles = doneCount.get(), totalFiles = files.size)
+                    DownloadState(fileName = "Download retrying...", isDownloading = true, doneFiles = doneCount.get(), totalFiles = files.size),
                 )
                 Result.retry()
             } else {
@@ -220,8 +211,8 @@ class BatchDownloadWorker(
                         error = firstError,
                         isDownloading = false,
                         doneFiles = doneCount.get(),
-                        totalFiles = files.size
-                    )
+                        totalFiles = files.size,
+                    ),
                 )
                 Result.failure()
             }
@@ -238,19 +229,20 @@ class BatchDownloadWorker(
         doneCount: AtomicInteger,
         totalFiles: Int,
         totalBytes: Long,
-        createdDocs: MutableList<Uri>
+        createdDocs: MutableList<Uri>,
     ): FileOutcome {
         if (isStopped) return FileOutcome(file.fileName, null, ok = false, error = "Download cancelled")
 
         // Folder bundles: recreate the relative path structure under Downloads/DeX
+        val relativePath = file.relativePath
         val docUri = if (dirUri != null) {
-            if (!file.relativePath.isNullOrBlank()) {
-                SafStorage.createDocumentWithPath(context, dirUri, file.relativePath)
+            if (!relativePath.isNullOrBlank()) {
+                SafStorage.createDocumentWithPath(context, dirUri, relativePath)
             } else {
                 SafStorage.createDocumentUri(context, dirUri, file.fileName)
             }
         } else {
-            SafStorage.createMediaStoreUri(context, file.fileName, file.relativePath)
+            SafStorage.createMediaStoreUri(context, file.fileName, relativePath)
         }
 
         if (docUri == null) {
@@ -310,19 +302,16 @@ class BatchDownloadWorker(
     }
 
     companion object {
-        internal fun sizeMatches(received: Long, expected: Long): Boolean =
-            if (expected < 0L) true else received == expected
+        internal fun sizeMatches(received: Long, expected: Long): Boolean = if (expected < 0L) true else received == expected
     }
 
-    private suspend fun quicDownload(
-        ip: String,
-        httpsPort: Int,
-        file: PullFileDto,
-        out: java.nio.channels.WritableByteChannel,
-        onBytes: (Long) -> Unit
-    ): DownloadResult {
+    private suspend fun quicDownload(ip: String, httpsPort: Int, file: PullFileDto, out: java.nio.channels.WritableByteChannel, onBytes: (Long) -> Unit): DownloadResult {
         val result = client.downloadFileQuic(
-            ip, httpsPort, file.fileId, file.token, out,
+            ip,
+            httpsPort,
+            file.fileId,
+            file.token,
+            out,
         ) { bytes ->
             onBytes(bytes)
         }
@@ -337,10 +326,13 @@ class BatchDownloadWorker(
         } else {
             DownloadResult(
                 ok = false,
-                error = if (result.httpStatus > 0) "Download failed (HTTP ${result.httpStatus})"
-                else "Download failed: no connection to PC",
+                error = if (result.httpStatus > 0) {
+                    "Download failed (HTTP ${result.httpStatus})"
+                } else {
+                    "Download failed: no connection to PC"
+                },
                 // -1 = transport failure, retryable; HTTP errors (404/500) never retry
-                retryable = result.httpStatus == -1
+                retryable = result.httpStatus == -1,
             )
         }
     }
@@ -351,13 +343,7 @@ class BatchDownloadWorker(
      * bare fileId protocol to it used to save the HTTP error page as the "received" file.
      * The response is streamed with OkHttp and length-verified by the caller.
      */
-    private suspend fun httpDownload(
-        ip: String,
-        port: Int,
-        file: PullFileDto,
-        out: java.nio.channels.WritableByteChannel,
-        onBytes: (Long) -> Unit
-    ): DownloadResult = withContext(Dispatchers.IO) {
+    private suspend fun httpDownload(ip: String, port: Int, file: PullFileDto, out: java.nio.channels.WritableByteChannel, onBytes: (Long) -> Unit): DownloadResult = withContext(Dispatchers.IO) {
         var downloaded = 0L
         try {
             val tokenPart = file.token?.let { "?token=${java.net.URLEncoder.encode(it, "UTF-8")}" } ?: ""
@@ -370,7 +356,7 @@ class BatchDownloadWorker(
                     return@withContext DownloadResult(
                         ok = false,
                         error = "Download failed (HTTP ${response.code})",
-                        retryable = false
+                        retryable = false,
                     )
                 }
 
@@ -387,7 +373,7 @@ class BatchDownloadWorker(
                         return@withContext DownloadResult(
                             ok = false,
                             error = "Stream exceeded declared file size",
-                            retryable = false
+                            retryable = false,
                         )
                     }
                     buffer.clear()
@@ -435,8 +421,8 @@ class BatchDownloadWorker(
                     protocol = transferProtocol,
                     speedBps = sample.speedBps,
                     etaSeconds = sample.etaSeconds,
-                    sourceFingerprint = sourceFingerprint
-                )
+                    sourceFingerprint = sourceFingerprint,
+                ),
             )
             // Rebuilding a foreground notification on every throttled tick churns the shade;
             // only push an update when the integer percentage actually moves.
@@ -445,7 +431,7 @@ class BatchDownloadWorker(
                 lastForegroundPercent = percent
                 val speedEtaText = listOfNotNull(
                     sample.formattedSpeed.takeIf { it.isNotBlank() },
-                    sample.formattedEta.takeIf { it.isNotBlank() }
+                    sample.formattedEta.takeIf { it.isNotBlank() },
                 ).joinToString(" • ")
 
                 val notifText = if (speedEtaText.isNotBlank()) "Downloading: $displayName ($speedEtaText)" else "Downloading: $displayName"
@@ -462,7 +448,9 @@ class BatchDownloadWorker(
         docs.forEach { uri ->
             try {
                 context.contentResolver.delete(uri, null, null)
-            } catch (e: Exception) { Timber.w(e, "BatchDownload: could not delete partial file") }
+            } catch (e: Exception) {
+                Timber.w(e, "BatchDownload: could not delete partial file")
+            }
         }
     }
 

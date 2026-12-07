@@ -1,6 +1,8 @@
 package com.dexstudios.dex.network
 
 import android.net.Uri
+import com.dexstudios.dex.core.network.DiscoveredDevice
+import com.dexstudios.dex.core.network.EndpointInfoDto
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.concurrent.ConcurrentHashMap
@@ -35,8 +37,7 @@ object PunchResumeState {
     private val sessions = ConcurrentHashMap<String, ConcurrentHashMap<String, ResumeEntry>>()
     private val acceptedSessions = ConcurrentHashMap<String, Long>()
 
-    fun mapFor(sessionId: String): ConcurrentHashMap<String, ResumeEntry> =
-        sessions.getOrPut(sessionId) { ConcurrentHashMap() }
+    fun mapFor(sessionId: String): ConcurrentHashMap<String, ResumeEntry> = sessions.getOrPut(sessionId) { ConcurrentHashMap() }
 
     fun isAccepted(sessionId: String): Boolean = acceptedSessions.containsKey(sessionId)
 

@@ -2,7 +2,6 @@ package com.dexstudios.dex.ui.share
 
 import android.content.Context
 import android.graphics.PixelFormat
-import android.os.Build
 import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
@@ -82,8 +81,6 @@ class ShareOverlayWindow(private val context: Context, private val onDismissRequ
     private var owner: OverlayLifecycleOwner? = null
     private var dimScrim: ShareDimScrim? = null
 
-    val isShowing: Boolean get() = container != null
-
     fun show(content: @Composable () -> Unit) {
         if (container != null) return
         check(canShowOverlay(context)) { "SYSTEM_ALERT_WINDOW permission is not granted" }
@@ -129,10 +126,8 @@ class ShareOverlayWindow(private val context: Context, private val onDismissRequ
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.FILL_HORIZONTAL
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
+            layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
 
         // Backdrop first so it sits below the panel in same-type window z-order
@@ -208,10 +203,8 @@ class ShareDimScrim(private val context: Context) {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.FILL
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
+            layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
 
         val scrimView = View(context).apply {

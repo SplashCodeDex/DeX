@@ -1,6 +1,5 @@
 package com.dexstudios.dex.ui.history
 
-import com.dexstudios.dex.ui.state.TopAppBarState
 import com.dexstudios.dex.ui.state.TopIslandState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -82,26 +81,5 @@ class HistoryUiStateTest {
         assertFalse(TopIslandState.isOnboardingVisible)
         TopIslandState.isOnboardingVisible = true
         assertTrue(TopIslandState.isOnboardingVisible)
-    }
-
-    @Test
-    fun topAppBarState_facade_forwardsCorrectly() {
-        TopAppBarState.isProfileExpanded = true
-        assertTrue(TopIslandState.isProfileExpanded)
-
-        TopAppBarState.searchQuery = "test query"
-        assertEquals("test query", HistoryState.searchQuery)
-
-        TopAppBarState.isSearchExpanded = true
-        assertTrue(HistoryState.isSearchExpanded)
-
-        TopAppBarState.historyDirectionFilter = HistoryDirection.RECEIVED
-        assertEquals(HistoryDirection.RECEIVED, HistoryState.directionFilter)
-
-        TopAppBarState.historyTypeFilter = HistoryType.DOCUMENTS
-        assertEquals(HistoryType.DOCUMENTS, HistoryState.typeFilter)
-
-        TopAppBarState.historySortOrder = HistorySort.NAME_ASC
-        assertEquals(HistorySort.NAME_ASC, HistoryState.sortOrder)
     }
 }

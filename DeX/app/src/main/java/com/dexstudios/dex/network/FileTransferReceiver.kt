@@ -1,13 +1,10 @@
 package com.dexstudios.dex.network
 
+import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.app.NotificationManager
-import kotlinx.coroutines.CompletableDeferred
-import java.util.concurrent.ConcurrentHashMap
-
-// Removed TransferPromptState object
+import com.dexstudios.dex.core.network.TransferState
 
 class FileTransferReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {

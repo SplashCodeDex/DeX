@@ -1,5 +1,10 @@
 package com.dexstudios.dex.network
 
+import com.dexstudios.dex.core.network.FileDto
+import com.dexstudios.dex.core.network.PrepareUploadRequestDto
+import com.dexstudios.dex.core.network.RegisterDto
+import com.dexstudios.dex.core.network.TokenCodec
+import com.dexstudios.dex.core.network.TransferState
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -54,14 +59,8 @@ class TransferEdgeCasesTestSuite {
         println("[EMPIRICAL_PROOF] ID=$id | CAT=$category | SCENARIO=$scenario | OUTCOME=$outcome | GUARD_HIT=$guard")
     }
 
-    private fun createRegisterDto(
-        alias: String = "DeviceA",
-        fingerprint: String = "fp_a",
-        identityHash: String? = "hash_a",
-        googleSub: String? = null,
-        port: Int = 53317,
-        protocol: String = "https"
-    ) = RegisterDto(
+    private fun createRegisterDto(alias: String = "DeviceA", fingerprint: String = "fp_a", identityHash: String? = "hash_a", googleSub: String? = null, port: Int = 53317, protocol: String = "https") =
+        RegisterDto(
         alias = alias,
         version = "2.0",
         deviceModel = "TestModel",
@@ -71,23 +70,16 @@ class TransferEdgeCasesTestSuite {
         protocol = protocol,
         download = true,
         identityHash = identityHash,
-        googleSub = googleSub
+        googleSub = googleSub,
     )
 
-    private fun createFileDto(
-        id: String,
-        fileName: String,
-        size: Long,
-        fileType: String = "application/octet-stream",
-        sha256: String? = null,
-        relativePath: String? = null
-    ) = FileDto(
+    private fun createFileDto(id: String, fileName: String, size: Long, fileType: String = "application/octet-stream", sha256: String? = null, relativePath: String? = null) = FileDto(
         id = id,
         fileName = fileName,
         size = size,
         fileType = fileType,
         sha256 = sha256,
-        relativePath = relativePath
+        relativePath = relativePath,
     )
 
     private fun sha256Hex(input: String): String {
@@ -105,7 +97,7 @@ class TransferEdgeCasesTestSuite {
         val clientEngine = ClientEngine(mockEngine)
         val request = PrepareUploadRequestDto(
             info = createRegisterDto(),
-            files = mapOf("f1" to createFileDto("f1", "test.txt", 100))
+            files = mapOf("f1" to createFileDto("f1", "test.txt", 100)),
         )
         val result = clientEngine.prepareUpload("127.0.0.1", 53317, request, token = null)
         assertEquals(403, result.httpStatus)
@@ -119,7 +111,7 @@ class TransferEdgeCasesTestSuite {
         val clientEngine = ClientEngine(mockEngine)
         val request = PrepareUploadRequestDto(
             info = createRegisterDto(),
-            files = mapOf("f1" to createFileDto("f1", "test.txt", 100))
+            files = mapOf("f1" to createFileDto("f1", "test.txt", 100)),
         )
         val result = clientEngine.prepareUpload("127.0.0.1", 53317, request, token = "invalid_token_123")
         assertEquals(401, result.httpStatus)
@@ -347,7 +339,7 @@ class TransferEdgeCasesTestSuite {
         val clientEngine = ClientEngine(mockEngine)
         val request = PrepareUploadRequestDto(
             info = createRegisterDto(),
-            files = emptyMap()
+            files = emptyMap(),
         )
         val result = clientEngine.prepareUpload("127.0.0.1", 53317, request, token = "tok")
         assertNotNull(result.response)
@@ -388,7 +380,7 @@ class TransferEdgeCasesTestSuite {
         val clientEngine = ClientEngine(mockEngine)
         val request = PrepareUploadRequestDto(
             info = createRegisterDto(),
-            files = emptyMap()
+            files = emptyMap(),
         )
         val result = clientEngine.prepareUpload("127.0.0.1", 53317, request, token = "tok")
         assertEquals(400, result.httpStatus)
@@ -451,7 +443,7 @@ class TransferEdgeCasesTestSuite {
     fun ec029_duplicateFileIdsInPrepareUpload() {
         val filesList = listOf(
             createFileDto(id = "f1", fileName = "doc1.pdf", size = 100),
-            createFileDto(id = "f1", fileName = "doc2.pdf", size = 200)
+            createFileDto(id = "f1", fileName = "doc2.pdf", size = 200),
         )
         val filesMap = filesList.associateBy { it.id }
         // Map will deduplicate key 'f1' to the last element
@@ -821,7 +813,7 @@ class TransferEdgeCasesTestSuite {
         }
         val dto = PrepareUploadRequestDto(
             info = createRegisterDto(alias = "BatchDevice"),
-            files = fileMap
+            files = fileMap,
         )
         assertEquals(100, dto.files.size)
         logEmpiricalResult("EC-062", "Concurrency & Stress", "Multi-File Batch Transfer (100 Files)", "DTO populated with 100 entries", "Batch Metadata Scale Guard")
@@ -1141,7 +1133,7 @@ class TransferEdgeCasesTestSuite {
     fun ec092_multiFileBatchProgressAggregateByteCount() {
         val files = listOf(
             createFileDto(id = "1", fileName = "a.png", size = 1000),
-            createFileDto(id = "2", fileName = "b.png", size = 3000)
+            createFileDto(id = "2", fileName = "b.png", size = 3000),
         )
         val totalBytes = files.sumOf { it.size }
         val transferredBytes = 2000L
@@ -1203,7 +1195,7 @@ class TransferEdgeCasesTestSuite {
             fileSize = 5000L,
             timestamp = System.currentTimeMillis(),
             isSuccess = true,
-            deviceName = "PC-Office"
+            deviceName = "PC-Office",
         )
         assertTrue(historyEntry.isSuccess)
         assertEquals("report.pdf", historyEntry.fileName)
@@ -1219,7 +1211,7 @@ class TransferEdgeCasesTestSuite {
             timestamp = System.currentTimeMillis(),
             isSuccess = false,
             errorReason = "HTTP 403 Forbidden",
-            deviceName = "PC-Office"
+            deviceName = "PC-Office",
         )
         assertFalse(historyEntry.isSuccess)
         assertEquals("HTTP 403 Forbidden", historyEntry.errorReason)
@@ -1241,7 +1233,7 @@ class TransferEdgeCasesTestSuite {
         val deviceConfig = mockk<DeviceConfig>(relaxed = true)
         every { deviceConfig.identityHash } returns "hash_system_100"
         val engine = ClientEngine(deviceConfig = deviceConfig)
-        
+
         // 1. Auth check
         val token = engine.authToken("target_100", "hash_system_100")
         assertEquals("hash_system_100", token)
@@ -1264,12 +1256,4 @@ class TransferEdgeCasesTestSuite {
 
 // Supporting lightweight DTOs for testing scope
 @kotlinx.serialization.Serializable
-private data class TransferHistoryDto(
-    val id: String,
-    val fileName: String,
-    val fileSize: Long,
-    val timestamp: Long,
-    val isSuccess: Boolean,
-    val errorReason: String? = null,
-    val deviceName: String
-)
+private data class TransferHistoryDto(val id: String, val fileName: String, val fileSize: Long, val timestamp: Long, val isSuccess: Boolean, val errorReason: String? = null, val deviceName: String)

@@ -1,7 +1,11 @@
 package com.dexstudios.dex.network
 
-import com.dexstudios.dex.network.crypto.PunchCrypto
-import com.dexstudios.dex.network.crypto.RelayCryptoException
+import com.dexstudios.dex.core.network.PunchAuthDto
+import com.dexstudios.dex.core.network.PunchCrypto
+import com.dexstudios.dex.core.network.PunchHelloDto
+import com.dexstudios.dex.core.network.PunchReadyDto
+import com.dexstudios.dex.core.network.RelayCryptoException
+import com.dexstudios.dex.core.protocol.ProtocolEnvelope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -24,11 +28,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * Each frame binds a monotonically increasing 64-bit sequence number in the GCM AAD,
  * preventing frame replay, frame reordering, dropping, or tampering.
  */
-class PunchCryptoChannel(
-    private val input: InputStream,
-    private val output: OutputStream,
-    val sessionKey: ByteArray,
-) {
+class PunchCryptoChannel(private val input: InputStream, private val output: OutputStream, val sessionKey: ByteArray) {
     companion object {
         const val CHUNK_SIZE = 64 * 1024
         const val MAX_FRAME_BYTES = CHUNK_SIZE + PunchCrypto.KEY_LENGTH_BYTES + 64
@@ -49,11 +49,7 @@ class PunchCryptoChannel(
          * private googleSub over public identityHash (defeating MITM by known contacts).
          */
         @OptIn(ExperimentalEncodingApi::class)
-        suspend fun performSenderHandshake(
-            socket: Socket,
-            sessionId: String = "",
-            identitySecret: String,
-        ): PunchCryptoChannel = withContext(Dispatchers.IO) {
+        suspend fun performSenderHandshake(socket: Socket, sessionId: String = "", identitySecret: String): PunchCryptoChannel = withContext(Dispatchers.IO) {
             val input = socket.getInputStream()
             val output = socket.getOutputStream()
 
@@ -66,7 +62,7 @@ class PunchCryptoChannel(
                 publicKey = Base64.Default.encode(keyPair.publicKeyBytes),
                 salt = Base64.Default.encode(salt),
             )
-            PunchLineProtocol.writeLine(output, DexJson.encodeToString(hello))
+            PunchLineProtocol.writeLine(output, ProtocolEnvelope.json.encodeToString(hello))
 
             // 2. Await receiver's PunchReadyDto
             val readyLine = withTimeoutOrNull(15_000.milliseconds) { PunchLineProtocol.readLine(input) }
@@ -76,7 +72,7 @@ class PunchCryptoChannel(
             }
 
             val ready = try {
-                DexJson.decodeFromString<PunchReadyDto>(readyLine)
+                ProtocolEnvelope.json.decodeFromString<PunchReadyDto>(readyLine)
             } catch (e: Exception) {
                 throw RelayCryptoException("Invalid punch-ready response from peer: ${e.message}")
             }
@@ -109,7 +105,7 @@ class PunchCryptoChannel(
                 receiverPubKey = peerPubKeyBytes,
             )
             val auth = PunchAuthDto(authProof = Base64.Default.encode(senderProof))
-            PunchLineProtocol.writeLine(output, DexJson.encodeToString(auth))
+            PunchLineProtocol.writeLine(output, ProtocolEnvelope.json.encodeToString(auth))
 
             PunchCryptoChannel(input, output, keys.sessionKey)
         }
@@ -120,10 +116,7 @@ class PunchCryptoChannel(
          * key agreement, asserts mutual identity proof, and returns the encrypted channel.
          */
         @OptIn(ExperimentalEncodingApi::class)
-        suspend fun performReceiverHandshake(
-            socket: Socket,
-            deviceIdentitySecret: String,
-        ): ReceiverHandshakeResult = withContext(Dispatchers.IO) {
+        suspend fun performReceiverHandshake(socket: Socket, deviceIdentitySecret: String): ReceiverHandshakeResult = withContext(Dispatchers.IO) {
             val input = socket.getInputStream()
             val output = socket.getOutputStream()
 
@@ -138,7 +131,7 @@ class PunchCryptoChannel(
             }
 
             val hello = try {
-                DexJson.decodeFromString<PunchHelloDto>(firstLine)
+                ProtocolEnvelope.json.decodeFromString<PunchHelloDto>(firstLine)
             } catch (e: Exception) {
                 PunchLineProtocol.writeLine(output, """{"type":"reject","reason":"invalid_hello"}""")
                 return@withContext ReceiverHandshakeResult.Rejected("invalid_hello")
@@ -168,7 +161,7 @@ class PunchCryptoChannel(
                 publicKey = Base64.Default.encode(keyPair.publicKeyBytes),
                 authProof = Base64.Default.encode(receiverProof),
             )
-            PunchLineProtocol.writeLine(output, DexJson.encodeToString(ready))
+            PunchLineProtocol.writeLine(output, ProtocolEnvelope.json.encodeToString(ready))
 
             // 3. Await sender's authentication proof
             val authLine = withTimeoutOrNull(15_000.milliseconds) { PunchLineProtocol.readLine(input) }
@@ -178,7 +171,7 @@ class PunchCryptoChannel(
             }
 
             val auth = try {
-                DexJson.decodeFromString<PunchAuthDto>(authLine)
+                ProtocolEnvelope.json.decodeFromString<PunchAuthDto>(authLine)
             } catch (e: Exception) {
                 PunchLineProtocol.writeLine(output, """{"type":"reject","reason":"invalid_auth"}""")
                 return@withContext ReceiverHandshakeResult.Rejected("invalid_auth")
@@ -240,7 +233,7 @@ class PunchCryptoChannel(
 
     /** Serializes [value] to JSON and transmits it as an encrypted frame. */
     suspend fun <T> writeMessage(serializer: KSerializer<T>, value: T) {
-        val str = DexJson.encodeToString(serializer, value)
+        val str = ProtocolEnvelope.json.encodeToString(serializer, value)
         writeFrame(str.toByteArray(Charsets.UTF_8))
     }
 
@@ -248,7 +241,7 @@ class PunchCryptoChannel(
     suspend fun <T> readMessage(serializer: KSerializer<T>): T {
         val bytes = readFrame()
         val str = bytes.toString(Charsets.UTF_8)
-        return DexJson.decodeFromString(serializer, str)
+        return ProtocolEnvelope.json.decodeFromString(serializer, str)
     }
 
     suspend inline fun <reified T> writeJson(value: T) = writeMessage(serializer<T>(), value)
@@ -256,12 +249,7 @@ class PunchCryptoChannel(
     suspend inline fun <reified T> readJson(): T = readMessage(serializer<T>())
 
     /** Streams up to [length] plaintext bytes from [fileStream] as encrypted frames. */
-    suspend fun streamFile(
-        fileStream: InputStream,
-        length: Long,
-        isCancelled: () -> Boolean = { false },
-        onDelta: suspend (Long) -> Unit = {},
-    ): Boolean = withContext(Dispatchers.IO) {
+    suspend fun streamFile(fileStream: InputStream, length: Long, isCancelled: () -> Boolean = { false }, onDelta: suspend (Long) -> Unit = {}): Boolean = withContext(Dispatchers.IO) {
         val buffer = ByteArray(CHUNK_SIZE)
         var sent = 0L
         while (sent < length) {
@@ -286,11 +274,7 @@ class PunchCryptoChannel(
     }
 
     /** Receives and decrypts encrypted frames, writing up to [expectedLength] plaintext bytes to [outStream]. */
-    suspend fun receiveFile(
-        outStream: OutputStream,
-        expectedLength: Long,
-        onDelta: suspend (Long) -> Unit = {},
-    ): Long = withContext(Dispatchers.IO) {
+    suspend fun receiveFile(outStream: OutputStream, expectedLength: Long, onDelta: suspend (Long) -> Unit = {}): Long = withContext(Dispatchers.IO) {
         var received = 0L
         while (received < expectedLength) {
             val plaintext = readFrame()
@@ -314,8 +298,7 @@ class PunchCryptoChannel(
         return true
     }
 
-    private fun decodeFrameLength(prefix: ByteArray): Int =
-        ((prefix[0].toInt() and 0xFF) shl 24) or
+    private fun decodeFrameLength(prefix: ByteArray): Int = ((prefix[0].toInt() and 0xFF) shl 24) or
         ((prefix[1].toInt() and 0xFF) shl 16) or
         ((prefix[2].toInt() and 0xFF) shl 8) or
         (prefix[3].toInt() and 0xFF)

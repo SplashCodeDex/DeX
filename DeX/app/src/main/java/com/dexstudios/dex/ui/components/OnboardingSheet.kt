@@ -14,18 +14,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dexstudios.dex.R
 import com.dexstudios.dex.core.designsystem.assets.LottiePaths
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
 import com.dexstudios.dex.core.designsystem.components.lottie.DeXLottie
 import com.dexstudios.dex.core.designsystem.components.lottie.DeXLottieForever
+import com.dexstudios.dex.core.designsystem.icons.DeXIcons
 import com.dexstudios.dex.network.DeviceConfig
 import com.dexstudios.dex.network.GoogleSignInManager
 import com.dexstudios.dex.network.PermissionManager
@@ -33,9 +34,13 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.DrawableResource
 import org.koin.compose.koinInject
 import kotlin.time.Duration.Companion.milliseconds
-import com.dexstudios.dex.ui.icons.MaterialSymbols as DeXIcons
+import org.jetbrains.compose.resources.painterResource as iconPainter
+
+private val OnboardingButtonStyle = DeXButtonDefaults.pill.copy(fillSurface = true)
+private val OnboardingTextButtonStyle = DeXButtonDefaults.text.copy(minHeight = 0.dp)
 
 /**
  * Sheet-based onboarding flow hosted inside the 3-tier [NavBottomSheet] engine.
@@ -77,21 +82,11 @@ fun OnboardingSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
 
             // Re-check permissions on resume/launch
             val nearbyGranted = remember(refreshTrigger) {
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                    androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.NEARBY_WIFI_DEVICES) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                    androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                } else {
-                    true
-                }
+                androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.NEARBY_WIFI_DEVICES) == android.content.pm.PackageManager.PERMISSION_GRANTED
             }
 
             val notificationsGranted = remember(refreshTrigger) {
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                    androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                } else {
-                    true
-                }
+                androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
             }
 
             LaunchedEffect(nearbyGranted) {
@@ -250,16 +245,6 @@ internal fun OnboardingProgressDots(count: Int, selectedIndex: Int) {
     }
 }
 
-@Preview(showBackground = true)
-@Composable
-private fun OnboardingWelcomePreview() {
-    MaterialTheme {
-        Box(Modifier.padding(24.dp)) {
-            OnboardingWelcome(onNext = {})
-        }
-    }
-}
-
 @Composable
 internal fun OnboardingWelcome(onNext: () -> Unit) {
     // Scrollable so the full welcome content (incl. the CTA) is reachable at the 50% tier on any screen
@@ -297,8 +282,17 @@ internal fun OnboardingWelcome(onNext: () -> Unit) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(32.dp))
-        DeXButton(onClick = onNext, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-            Text(stringResource(R.string.onboarding_get_started), fontWeight = FontWeight.Bold)
+        DeXButton(
+            onClick = onNext,
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            style = OnboardingButtonStyle,
+            containerColor = MaterialTheme.colorScheme.primary,
+        ) {
+            Text(
+                stringResource(R.string.onboarding_get_started),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimary,
+            )
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -355,6 +349,8 @@ internal fun OnboardingEssentials(nearbyGranted: Boolean, notificationsGranted: 
                 }
             },
             modifier = Modifier.fillMaxWidth().height(56.dp),
+            style = OnboardingButtonStyle,
+            containerColor = MaterialTheme.colorScheme.primary,
         ) {
             Text(
                 when {
@@ -363,6 +359,7 @@ internal fun OnboardingEssentials(nearbyGranted: Boolean, notificationsGranted: 
                     else -> stringResource(R.string.onboarding_grant)
                 },
                 fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimary,
             )
         }
     }
@@ -415,6 +412,8 @@ internal fun OnboardingMedia(isGranted: Boolean, isPermanentlyDenied: Boolean, o
                 }
             },
             modifier = Modifier.fillMaxWidth().height(56.dp),
+            style = OnboardingButtonStyle,
+            containerColor = MaterialTheme.colorScheme.primary,
         ) {
             Text(
                 when {
@@ -423,6 +422,7 @@ internal fun OnboardingMedia(isGranted: Boolean, isPermanentlyDenied: Boolean, o
                     else -> stringResource(R.string.onboarding_grant)
                 },
                 fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimary,
             )
         }
     }
@@ -474,24 +474,44 @@ internal fun OnboardingIdentity(email: String, onNext: () -> Unit) {
                     }
                 },
                 modifier = Modifier.fillMaxWidth().height(56.dp),
+                style = OnboardingButtonStyle,
+                containerColor = MaterialTheme.colorScheme.primary,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(
-                        imageVector = DeXIcons.Google,
+                        painter = iconPainter(DeXIcons.Google),
                         contentDescription = null,
                         tint = Color.Unspecified,
                         modifier = Modifier.size(24.dp),
                     )
-                    Text(stringResource(R.string.google_sign_in), fontWeight = FontWeight.Bold)
+                    Text(
+                        stringResource(R.string.google_sign_in),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
                 }
             }
             Spacer(Modifier.height(12.dp))
-            DeXTextButton(onClick = onNext, modifier = Modifier.fillMaxWidth()) {
+            DeXButton(
+                onClick = onNext,
+                modifier = Modifier.fillMaxWidth(),
+                style = OnboardingTextButtonStyle,
+                containerColor = Color.Transparent,
+            ) {
                 Text(stringResource(R.string.onboarding_skip), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
             }
         } else {
-            DeXButton(onClick = onNext, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                Text(stringResource(R.string.onboarding_next), fontWeight = FontWeight.Bold)
+            DeXButton(
+                onClick = onNext,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                style = OnboardingButtonStyle,
+                containerColor = MaterialTheme.colorScheme.primary,
+            ) {
+                Text(
+                    stringResource(R.string.onboarding_next),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
             }
         }
     }
@@ -522,14 +542,23 @@ internal fun OnboardingCompletion(onFinish: () -> Unit) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(32.dp))
-        DeXButton(onClick = onFinish, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-            Text(stringResource(R.string.onboarding_done), fontWeight = FontWeight.Bold)
+        DeXButton(
+            onClick = onFinish,
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            style = OnboardingButtonStyle,
+            containerColor = MaterialTheme.colorScheme.primary,
+        ) {
+            Text(
+                stringResource(R.string.onboarding_done),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimary,
+            )
         }
     }
 }
 
 @Composable
-internal fun OnboardingStepIcon(icon: ImageVector, isGranted: Boolean) {
+internal fun OnboardingStepIcon(icon: DrawableResource, isGranted: Boolean) {
     Box(contentAlignment = Alignment.Center) {
         Surface(
             shape = CircleShape,
@@ -537,7 +566,7 @@ internal fun OnboardingStepIcon(icon: ImageVector, isGranted: Boolean) {
             modifier = Modifier.size(96.dp),
         ) {
             Icon(
-                imageVector = icon,
+                painter = iconPainter(icon),
                 contentDescription = null,
                 modifier = Modifier.padding(24.dp),
                 tint = if (isGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
@@ -547,14 +576,14 @@ internal fun OnboardingStepIcon(icon: ImageVector, isGranted: Boolean) {
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(32.dp).align(Alignment.BottomEnd).offset(x = (-8).dp, y = (-8).dp),
-                    ) {
-                        Icon(
-                            imageVector = DeXIcons.Check,
-                            contentDescription = null,
-                            modifier = Modifier.padding(6.dp),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                        )
+                modifier = Modifier.size(32.dp).align(Alignment.BottomEnd).offset(x = (-8).dp, y = (-8).dp),
+            ) {
+                Icon(
+                    painter = iconPainter(DeXIcons.Check),
+                    contentDescription = null,
+                    modifier = Modifier.padding(6.dp),
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                )
             }
         }
     }

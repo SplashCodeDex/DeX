@@ -2,9 +2,9 @@ package com.dexstudios.dex.ui.main
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.dexstudios.dex.core.network.DiscoveredDevice
 import com.dexstudios.dex.network.ClientEngine
 import com.dexstudios.dex.network.DiscoveryEngine
-import com.dexstudios.dex.network.DiscoveredDevice
 import com.dexstudios.dex.network.WebSocketClientService
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -13,17 +13,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class MainScreenViewModel(
-    val discoveryEngine: DiscoveryEngine,
-    val clientEngine: ClientEngine,
-    private val webSocketClientService: WebSocketClientService
-) : ViewModel() {
+class MainScreenViewModel(val discoveryEngine: DiscoveryEngine, val clientEngine: ClientEngine, private val webSocketClientService: WebSocketClientService) : ViewModel() {
   val uiState: StateFlow<MainScreenUiState> =
     discoveryEngine.devices
       .map<Map<String, DiscoveredDevice>, MainScreenUiState> { devicesMap -> MainScreenUiState.Success(devicesMap.values.toList()) }
       .catch { emit(MainScreenUiState.Error(it)) }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MainScreenUiState.Loading)
-      
+
   fun requestPairing(device: DiscoveredDevice, onResult: (Boolean) -> Unit = {}) {
       // Phone-initiated pairing: ask the PC to push a PIN prompt back to this phone.
       // Trust is established via the PIN exchange; this alone never marks the device as paired.

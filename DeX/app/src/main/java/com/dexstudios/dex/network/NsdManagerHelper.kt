@@ -4,15 +4,14 @@ import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
+import com.dexstudios.dex.core.network.DeXPorts
+import com.dexstudios.dex.core.network.DiscoveredDevice
+import com.dexstudios.dex.core.network.RegisterDto
 import timber.log.Timber
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
-class NsdManagerHelper(
-    context: Context,
-    private val localInfo: RegisterDto,
-    private val onDeviceDiscovered: ((DiscoveredDevice) -> Unit)? = null
-) {
+class NsdManagerHelper(context: Context, private val localInfo: RegisterDto, private val onDeviceDiscovered: ((DiscoveredDevice) -> Unit)? = null) {
     private val nsdManager = context.getSystemService(Context.NSD_SERVICE) as NsdManager
     private var registrationListener: NsdManager.RegistrationListener? = null
     private var discoveryListener: NsdManager.DiscoveryListener? = null
@@ -87,7 +86,7 @@ class NsdManagerHelper(
                 quicPort = quicPort,
                 tcpFallbackPort = tcpFallbackPort,
                 identityHash = identityHash,
-                googleSub = googleSub
+                googleSub = googleSub,
             )
 
             // host is deprecated in API 34+ in favor of hostAddresses; use the
@@ -103,7 +102,7 @@ class NsdManagerHelper(
                     ip = ip,
                     info = dto,
                     viaWan = false,
-                    viaRoster = false
+                    viaRoster = false,
                 )
                 onDeviceDiscovered?.invoke(device)
             }

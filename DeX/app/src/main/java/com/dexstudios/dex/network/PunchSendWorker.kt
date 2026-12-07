@@ -3,33 +3,39 @@ package com.dexstudios.dex.network
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.net.Uri
-import androidx.core.net.toUri
 import androidx.core.app.NotificationCompat
-import com.dexstudios.dex.R
+import androidx.core.net.toUri
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
-import kotlinx.coroutines.Dispatchers
+import com.dexstudios.dex.R
+import com.dexstudios.dex.core.network.DeXPorts
+import com.dexstudios.dex.core.network.FileDto
+import com.dexstudios.dex.core.network.PrepareUploadRequestDto
+import com.dexstudios.dex.core.network.RegisterDto
+import com.dexstudios.dex.core.protocol.FieldNames
+import com.dexstudios.dex.core.protocol.MessageTypes
+import com.dexstudios.dex.core.protocol.ProtocolEnvelope
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.put
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import timber.log.Timber
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Sends files to another same-email device over a NAT-punched direct connection.
  * Progress reuses the upload state flow so the transfer overlay shows it unchanged.
  */
-class PunchSendWorker(
-    appContext: Context,
-    params: WorkerParameters
-) : CoroutineWorker(appContext, params), KoinComponent {
+class PunchSendWorker(appContext: Context, params: WorkerParameters) :
+    CoroutineWorker(appContext, params),
+    KoinComponent {
 
     private val punchSession: PunchSession by inject()
     private val client: ClientEngine by inject()
@@ -49,7 +55,7 @@ class PunchSendWorker(
         } ?: return@withContext Result.failure()
 
         val uris = try {
-            DexJson.decodeFromString<List<String>>(urisJson).map { it.toUri() }
+            ProtocolEnvelope.json.decodeFromString<List<String>>(urisJson).map { it.toUri() }
         } catch (e: Exception) {
             return@withContext Result.failure()
         }
@@ -77,7 +83,7 @@ class PunchSendWorker(
                 uris = sendUris,
                 relativePaths = relativePaths,
                 isCancelled = { isStopped },
-                onProgress = { progress, fileName -> reportProgress(progress, fileName, "direct", sendUris.size) }
+                onProgress = { progress, fileName -> reportProgress(progress, fileName, "direct", sendUris.size) },
             )
 
             // 2. Punch failed (symmetric NAT / CGNAT): stream through the PC instead
@@ -90,8 +96,8 @@ class PunchSendWorker(
                         fileName = displayName,
                         error = "Transfer cancelled",
                         isUploading = false,
-                        totalFiles = sendUris.size
-                    )
+                        totalFiles = sendUris.size,
+                    ),
                 )
                 if (client.activeWorkId == id) client.activeWorkId = null
                 return@withContext Result.failure()
@@ -117,8 +123,8 @@ class PunchSendWorker(
                     fileName = displayName,
                     error = "Transfer cancelled",
                     isUploading = false,
-                    totalFiles = sendUris.size
-                )
+                    totalFiles = sendUris.size,
+                ),
             )
             if (client.activeWorkId == id) client.activeWorkId = null
             throw e
@@ -130,8 +136,8 @@ class PunchSendWorker(
                     fileName = displayName,
                     error = e.message ?: "Transfer failed",
                     isUploading = false,
-                    totalFiles = sendUris.size
-                )
+                    totalFiles = sendUris.size,
+                ),
             )
             if (client.activeWorkId == id) client.activeWorkId = null
             return@withContext Result.failure()
@@ -167,7 +173,7 @@ class PunchSendWorker(
                 alias = getDeviceName(applicationContext), version = "2.0",
                 deviceModel = android.os.Build.MODEL ?: "Android", deviceType = "mobile",
                 fingerprint = deviceConfig.fingerprint, port = DeXPorts.HTTPS, protocol = "https",
-                download = false, identityHash = identityHash
+                download = false, identityHash = identityHash,
             ),
             files = metaById.mapValues { (key, d) ->
                 FileDto(
@@ -175,9 +181,9 @@ class PunchSendWorker(
                     fileName = d.second,
                     size = d.third,
                     fileType = applicationContext.contentResolver.getType(d.first) ?: "application/octet-stream",
-                    relativePath = relativePaths?.getOrNull(key.toInt())
+                    relativePath = relativePaths?.getOrNull(key.toInt()),
                 )
-            }
+            },
         )
 
         val prepared = client.prepareUpload(pcIp, wsService.connectedPort, prepareRequest, token = googleSub.ifBlank { identityHash })
@@ -251,10 +257,10 @@ class PunchSendWorker(
         val relayDeferred = CompletableDeferred<Boolean>()
         PunchState.pendingRelay.value = relayDeferred
         wsService.sendMessage(
-            ProtocolKeys.envelopeOf(ProtocolKeys.RELAY_TRANSFER) {
-                put(ProtocolKeys.TARGET_FINGERPRINT, targetFingerprint)
-                put(ProtocolKeys.SESSION_ID, response.sessionId)
-            }
+            ProtocolEnvelope.envelopeOf(MessageTypes.RELAY_TRANSFER) {
+                put(FieldNames.TARGET_FINGERPRINT, targetFingerprint)
+                put(FieldNames.SESSION_ID, response.sessionId)
+            },
         )
         val pushed = withTimeoutOrNull(10_000.milliseconds) { relayDeferred.await() } == true
         PunchState.pendingRelay.value = null
@@ -273,8 +279,8 @@ class PunchSendWorker(
                     isUploading = true,
                     totalFiles = totalFiles,
                     protocol = protocol,
-                    targetFingerprint = targetFingerprint
-                )
+                    targetFingerprint = targetFingerprint,
+                ),
             )
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO).launch {
                 setForeground(createForegroundInfo((progress * 100).toInt(), "Sending: $fileName"))

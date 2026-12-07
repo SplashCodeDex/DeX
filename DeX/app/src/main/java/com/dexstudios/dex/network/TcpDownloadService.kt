@@ -8,6 +8,7 @@ import androidx.work.Data
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import com.dexstudios.dex.core.network.PullFileDto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,7 +35,7 @@ data class DownloadState(
     val etaSeconds: Long? = null,
     val sourceFingerprint: String? = null,
     val peerName: String? = null,
-    val peerPicture: String? = null
+    val peerPicture: String? = null,
 )
 
 object TcpDownloadService {
@@ -79,16 +80,7 @@ object TcpDownloadService {
      * @param fingerprint the fingerprint of the source device (for UI sorting/tracking)
      * @param sourceAlias the display name of the source device
      */
-    fun downloadBatch(
-        context: Context,
-        ip: String,
-        httpsPort: Int,
-        tcpPort: Int,
-        files: List<PullFileDto>,
-        destDirUri: Uri?,
-        fingerprint: String? = null,
-        sourceAlias: String? = null
-    ) {
+    fun downloadBatch(context: Context, ip: String, httpsPort: Int, tcpPort: Int, files: List<PullFileDto>, destDirUri: Uri?, fingerprint: String? = null, sourceAlias: String? = null) {
         lastContext = context.applicationContext
         val totalBytes = files.sumOf { it.size }
         _downloadState.value = DownloadState(
@@ -96,7 +88,7 @@ object TcpDownloadService {
             isDownloading = true,
             doneFiles = 0,
             totalFiles = files.size,
-            sourceFingerprint = fingerprint
+            sourceFingerprint = fingerprint,
         )
 
         val inputData = Data.Builder()
@@ -137,7 +129,7 @@ object TcpDownloadService {
         totalBytes: Long,
         destDirUri: Uri?,
         fingerprint: String? = null,
-        sourceAlias: String? = null
+        sourceAlias: String? = null,
     ) {
         lastContext = context.applicationContext
         _downloadState.value = DownloadState(
@@ -147,7 +139,7 @@ object TcpDownloadService {
             totalFiles = 1,
             sourceFingerprint = fingerprint,
             peerName = sourceAlias,
-            protocol = "relay-e2ee"
+            protocol = "relay-e2ee",
         )
 
         val inputData = Data.Builder()

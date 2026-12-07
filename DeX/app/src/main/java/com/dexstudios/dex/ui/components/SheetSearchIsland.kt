@@ -40,10 +40,11 @@ import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonSiz
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.core.designsystem.components.island.DynamicDimensions
 import com.dexstudios.dex.core.designsystem.components.island.DynamicPillButton
+import com.dexstudios.dex.core.designsystem.icons.DeXIcons
 import com.dexstudios.dex.ui.history.HistoryState
-import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.painterResource
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -95,7 +96,7 @@ fun SheetSearchIsland(modifier: Modifier = Modifier, backdrop: Backdrop? = null)
             backdrop = backdrop,
             collapsedContent = {
                 Icon(
-                    imageVector = MaterialSymbols.Search,
+                    painter = painterResource(DeXIcons.Search),
                     contentDescription = "Search history",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(32.dp),
@@ -116,7 +117,7 @@ fun SheetSearchIsland(modifier: Modifier = Modifier, backdrop: Backdrop? = null)
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = MaterialSymbols.Search,
+                            painter = painterResource(DeXIcons.Search),
                             contentDescription = "Collapse search",
                             tint = contentColor,
                             modifier = Modifier.size(24.dp),
@@ -162,7 +163,6 @@ fun SheetSearchIsland(modifier: Modifier = Modifier, backdrop: Backdrop? = null)
                                     contentColor = contentColor.copy(alpha = 0.60f),
                                 ),
                                 contentDescription = "Clear search",
-                                icon = MaterialSymbols.Close,
                             )
                         }
                     }

@@ -1,11 +1,11 @@
 package com.dexstudios.dex.ui.main
 
+import com.dexstudios.dex.core.network.DeXPorts
+import com.dexstudios.dex.core.network.DiscoveredDevice
+import com.dexstudios.dex.core.network.RegisterDto
 import com.dexstudios.dex.network.AuthState
 import com.dexstudios.dex.network.ClientEngine
-import com.dexstudios.dex.network.DeXPorts
-import com.dexstudios.dex.network.DiscoveredDevice
 import com.dexstudios.dex.network.DiscoveryEngine
-import com.dexstudios.dex.network.RegisterDto
 import com.dexstudios.dex.network.WebSocketClientService
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -44,8 +44,8 @@ class MainScreenViewModelTest {
             fingerprint = "fp_untrusted_99",
             port = DeXPorts.HTTPS,
             protocol = "https",
-            download = true
-        )
+            download = true,
+        ),
     )
 
     @Before

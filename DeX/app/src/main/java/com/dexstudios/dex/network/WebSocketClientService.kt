@@ -2,16 +2,19 @@ package com.dexstudios.dex.network
 
 import android.content.Context
 import android.net.wifi.WifiManager
+import com.dexstudios.dex.core.network.DeXPorts
+import com.dexstudios.dex.core.network.DiscoveredDevice
+import com.dexstudios.dex.core.network.RegisterDto
+import com.dexstudios.dex.core.protocol.FieldNames
+import com.dexstudios.dex.core.protocol.MessageTypes
+import com.dexstudios.dex.core.protocol.ProtocolEnvelope
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.put
 import okhttp3.*
 import timber.log.Timber
-import java.security.SecureRandom
-import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLContext
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 // android.net.wifi.WifiInfo.RSSI_INVALID is a hidden API; mirror its value (-127)
 private const val RSSI_INVALID = -127
@@ -22,37 +25,19 @@ private const val RSSI_INVALID = -127
  */
 internal fun buildTelemetryPayload(battery: Int, ssid: String?, rssi: Int): String? {
     if ((battery < 0 && ssid == null && rssi == RSSI_INVALID)) return null
-    return ProtocolKeys.envelopeOf(ProtocolKeys.TELEMETRY) {
-        if (battery >= 0) put(ProtocolKeys.BATTERY, battery)
-        if (ssid != null) put(ProtocolKeys.WIFI_SSID, ssid)
-        if (rssi != RSSI_INVALID) put(ProtocolKeys.WIFI_RSSI, rssi)
+    return ProtocolEnvelope.envelopeOf(MessageTypes.TELEMETRY) {
+        if (battery >= 0) put(FieldNames.BATTERY, battery)
+        if (ssid != null) put(FieldNames.WIFI_SSID, ssid)
+        if (rssi != RSSI_INVALID) put(FieldNames.WIFI_RSSI, rssi)
     }
 }
 
-class WebSocketClientService(
-    private val deviceConfig: DeviceConfig,
-    private val discoveryEngine: DiscoveryEngine,
-    private val messageHandler: MessageHandler,
-    private val context: Context,
-) {
+class WebSocketClientService(private val deviceConfig: DeviceConfig, private val discoveryEngine: DiscoveryEngine, private val messageHandler: MessageHandler, private val context: Context) {
     // The PC serves wss:// with an ephemeral self-signed certificate. We pin it
     // trust-on-first-use instead of trusting every cert, so a changed cert (MITM)
     // is rejected. The hostname check stays off because the cert is keyed by host/IP.
     private val pinnedTrustManager = PinnedTrustManager(context)
-
-    private val sslContext: SSLContext by lazy {
-        val context = SSLContext.getInstance("TLS")
-        context.init(null, arrayOf(pinnedTrustManager), SecureRandom())
-        context
-    }
-
-    private val client = OkHttpClient.Builder()
-        .pingInterval(30, TimeUnit.SECONDS)
-        .sslSocketFactory(sslContext.socketFactory, pinnedTrustManager)
-        // Capture the host for pinning; the self-signed cert won't match the host, so
-        // we delegate the trust decision to the TOFU pin check rather than CN matching.
-        .hostnameVerifier { host, session -> pinnedTrustManager.verifyHostname(host, session) }
-        .build()
+    private val client = DeXHttpClients.pinnedWebSocket(pinnedTrustManager)
 
     private var activeSocket: WebSocket? = null
     private var _connectedFingerprint: String? = null
@@ -99,7 +84,8 @@ class WebSocketClientService(
                 if (pcDevice != null && activeSocket == null) {
                     connectToPC(pcDevice)
                 } else if (pcDevice != null && connectedViaWan && !pcDevice.viaWan &&
-                    pcDevice.info.fingerprint == _connectedFingerprint) {
+                    pcDevice.info.fingerprint == _connectedFingerprint
+                ) {
                     // The PC we reached over WAN just appeared on the LAN: switch to the fast path
                     Timber.i("PC appeared on LAN; switching from WAN to LAN")
                     activeSocket?.close(1000, "Switching to LAN")
@@ -132,6 +118,7 @@ class WebSocketClientService(
     /** Current WiFi network: (SSID, RSSI dBm). SSID is null and RSSI -127 when not connected. */
     private fun wifiInfo(): Pair<String?, Int> {
         val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return null to RSSI_INVALID
+
         @Suppress("DEPRECATION")
         val info = wifiManager.connectionInfo ?: return null to RSSI_INVALID
         val ssid = info.ssid?.trim()?.trim('"')?.takeIf { it.isNotBlank() && it != "<unknown ssid>" }
@@ -194,9 +181,9 @@ class WebSocketClientService(
                 protocol = "https",
                 // The advertised PC hosts the LocalSend v2 receiver
                 download = true,
-                identityHash = null
+                identityHash = null,
             ),
-            viaWan = true
+            viaWan = true,
         )
     }
 
@@ -245,7 +232,9 @@ class WebSocketClientService(
         connectedIp = pcDevice.ip
         connectedPort = pcDevice.info.port
 
-        activeSocket = client.newWebSocket(request, object : WebSocketListener() {
+        activeSocket = client.newWebSocket(
+            request,
+            object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 _connectedFingerprint = pcFingerprint
                 // Same-email trust is permanent, not session-scoped: remember the device so
@@ -259,9 +248,9 @@ class WebSocketClientService(
 
                 // Send trust-check to verify we are still trusted by the PC
                 val isTrusted = AuthState.pairedFingerprints.contains(pcFingerprint) || token == googleSub || (token == identityHash && identityHash.isNotEmpty())
-                val trustCheck = ProtocolKeys.envelopeOf(ProtocolKeys.TRUST_CHECK) {
-                    put(ProtocolKeys.IS_TRUSTED, isTrusted)
-                    put(ProtocolKeys.FINGERPRINT, fingerprint)
+                val trustCheck = ProtocolEnvelope.envelopeOf(MessageTypes.TRUST_CHECK) {
+                    put(FieldNames.IS_TRUSTED, isTrusted)
+                    put(FieldNames.FINGERPRINT, fingerprint)
                 }
                 sendMessage(trustCheck)
 
@@ -303,7 +292,8 @@ class WebSocketClientService(
                     scheduleReconnect()
                 }
             }
-        })
+        },
+        )
     }
 
     private fun scheduleReconnect() {
@@ -318,11 +308,6 @@ class WebSocketClientService(
 
     fun sendMessage(jsonMessage: String) {
         activeSocket?.send(jsonMessage) ?: Timber.w("Cannot send message, socket is null")
-    }
-
-    /** Sends a binary frame (used for screen-mirror JPEG frames). */
-    fun sendBinary(bytes: ByteArray) {
-        activeSocket?.send(okio.ByteString.of(*bytes)) ?: Timber.w("Cannot send binary, socket is null")
     }
 
     /** Asks the PC we are connected to (if it is [targetFingerprint]) to start a PIN pairing. */

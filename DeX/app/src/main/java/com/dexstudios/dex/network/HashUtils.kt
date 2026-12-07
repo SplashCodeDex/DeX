@@ -1,8 +1,7 @@
 package com.dexstudios.dex.network
-import timber.log.Timber
-
 import android.content.Context
 import android.net.Uri
+import timber.log.Timber
 import java.security.MessageDigest
 import kotlin.math.min
 
@@ -31,25 +30,6 @@ object HashUtils {
         return totalRead
     }
 
-    private fun skipFully(stream: java.io.InputStream, bytesToSkip: Long): Long {
-        var totalSkipped = 0L
-        var discard: ByteArray? = null
-        while (totalSkipped < bytesToSkip) {
-            val remaining = bytesToSkip - totalSkipped
-            val skipped = stream.skip(remaining)
-            if (skipped > 0) {
-                totalSkipped += skipped
-            } else {
-                val buf = discard ?: ByteArray(8192).also { discard = it }
-                val toRead = min(remaining, buf.size.toLong()).toInt()
-                val read = stream.read(buf, 0, toRead)
-                if (read <= 0) break
-                totalSkipped += read
-            }
-        }
-        return totalSkipped
-    }
-
     fun computePartialHash(stream: java.io.InputStream, fileSize: Long): String? {
         if (fileSize <= 0L) return null
         return try {
@@ -66,8 +46,7 @@ object HashUtils {
             // If file is large enough, skip to the last 32KB and hash it
             if (fileSize > PARTIAL_SIZE * 2) {
                 val bytesToSkip = fileSize - bytesReadHead - PARTIAL_SIZE
-                val skipped = skipFully(stream, bytesToSkip)
-                if (skipped == bytesToSkip) {
+                if (runCatching { ClientEngine.skipFully(stream, bytesToSkip) }.isSuccess) {
                     val bytesReadTail = readFully(stream, buffer, 0, PARTIAL_SIZE)
                     if (bytesReadTail > 0) {
                         md.update(buffer, 0, bytesReadTail)
@@ -99,7 +78,4 @@ object HashUtils {
             null
         }
     }
-
-    fun hmacSha256Base64(secret: String, data: ByteArray): String =
-        com.dexstudios.dex.core.network.HashUtils.hmacSha256Base64(secret, data)
 }

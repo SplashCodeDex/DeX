@@ -2,7 +2,6 @@ package com.dexstudios.dex
 
 import android.net.Uri
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -15,13 +14,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton as DeXSharedButton
-import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
-import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonShadow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,13 +46,16 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.dexstudios.dex.core.designsystem.components.glass.*
 import com.dexstudios.dex.core.designsystem.components.island.*
+import com.dexstudios.dex.core.designsystem.icons.DeXIcons
+import com.dexstudios.dex.core.network.DeXPorts
+import com.dexstudios.dex.core.network.DiscoveredDevice
+import com.dexstudios.dex.core.network.RegisterDto
 import com.dexstudios.dex.network.*
 import com.dexstudios.dex.ui.components.*
 import com.dexstudios.dex.ui.components.SheetSearchIsland
 import com.dexstudios.dex.ui.components.island.*
 import com.dexstudios.dex.ui.history.HistoryScreen
 import com.dexstudios.dex.ui.history.HistoryState
-import com.dexstudios.dex.ui.icons.MaterialSymbols
 import com.dexstudios.dex.ui.main.MainScreen
 import com.dexstudios.dex.ui.main.MainScreenUiState
 import com.dexstudios.dex.ui.main.MainScreenViewModel
@@ -77,6 +75,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import org.jetbrains.compose.resources.painterResource
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import timber.log.Timber
@@ -102,7 +101,7 @@ fun BottomRightButtonMode.prev(): BottomRightButtonMode = when (this) {
 }
 
 @Composable
-fun MainNavigation(windowSizeClass: WindowSizeClass, onDismiss: () -> Unit = {}) {
+fun MainNavigation(onDismiss: () -> Unit = {}) {
     val messageHandler: MessageHandler = koinInject()
     val viewModel: MainScreenViewModel = koinViewModel()
     val deviceConfig: DeviceConfig = koinInject()
@@ -118,7 +117,6 @@ fun MainNavigation(windowSizeClass: WindowSizeClass, onDismiss: () -> Unit = {})
     var activeExpandedMode by remember { mutableStateOf(SheetExpandedMode.Photos) }
     var lastMediaMode by remember { mutableStateOf(SheetExpandedMode.Photos) }
     var bottomRightMode by remember { mutableStateOf(BottomRightButtonMode.Profile) }
-    var showPlayground by remember { mutableStateOf(false) }
 
     LaunchedEffect(activeExpandedMode) {
         if (activeExpandedMode != SheetExpandedMode.History) {
@@ -132,7 +130,6 @@ fun MainNavigation(windowSizeClass: WindowSizeClass, onDismiss: () -> Unit = {})
     var hasMagneticHapticTriggered by remember { mutableStateOf(false) }
 
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val mainListState = rememberLazyListState()
     val historyListState = rememberLazyListState()
 
     val context = LocalContext.current
@@ -727,7 +724,6 @@ fun MainNavigation(windowSizeClass: WindowSizeClass, onDismiss: () -> Unit = {})
                                         }
                                     },
                                     totalAvailableWidthDp = availableWidth,
-                                    halfHeightDp = halfHeightDp,
                                     backdrop = sheetContentBackdrop,
                                     modifier = Modifier.zIndex(if (isTabsExpanded) 22f else 5f),
                                 )
@@ -1125,8 +1121,6 @@ fun MainNavigation(windowSizeClass: WindowSizeClass, onDismiss: () -> Unit = {})
                             scaleY = scale
                             alpha = 1f - (expansionFraction * 0.3f)
                         },
-                        listState = mainListState,
-                        windowSizeClass = windowSizeClass,
                     )
                 }
             },
@@ -1200,57 +1194,6 @@ fun MainNavigation(windowSizeClass: WindowSizeClass, onDismiss: () -> Unit = {})
                 },
             )
         }
-
-        // Dynamic Experimenting Lab Launcher Button
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .statusBarsPadding()
-                .padding(start = 16.dp, top = 12.dp)
-                .zIndex(150f),
-        ) {
-            val labLauncherStyle = remember {
-                DeXButtonDefaults.dense.copy(
-                    shape = CircleShape,
-                    minHeight = 38.dp,
-                    horizontalPadding = 14.dp,
-                    verticalPadding = 6.dp,
-                    shadow = DeXButtonShadow.Raised,
-                )
-            }
-            DeXSharedButton(
-                onClick = { showPlayground = true },
-                style = labLauncherStyle,
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            ) {
-                Icon(
-                    imageVector = MaterialSymbols.Tune,
-                    contentDescription = "Dynamic Experimenting Lab",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = "Lab",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                )
-            }
-        }
-
-        // Dynamic Experimenting Lab Overlay
-        if (showPlayground) {
-            BackHandler(enabled = true) {
-                showPlayground = false
-            }
-            DynamicIslandPlayground(
-                onDismiss = { showPlayground = false },
-                backdrop = contentBackdrop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(500f),
-            )
-        }
     }
 }
 
@@ -1277,7 +1220,6 @@ private fun MorphingSheetNavPill(
     actionText: String,
     onActionClick: () -> Unit,
     totalAvailableWidthDp: Dp,
-    halfHeightDp: Dp,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
 ) {
@@ -1327,14 +1269,11 @@ private fun MorphingSheetNavPill(
         surfaceTintAlpha = 0.95f,
     )
 
-    val samplingHeight = (halfHeightDp * 0.55f).coerceAtLeast(220.dp)
-    val lensHeight = samplingHeight * 1.12f
-
     val tabItems = remember(selectedMode, onSelectMode, onSetStage) {
         listOf(
             SegmentedControlItem(
                 title = "Photos",
-                icon = MaterialSymbols.Photo,
+                icon = DeXIcons.Photo,
                 isSelected = selectedMode == SheetExpandedMode.Photos,
                 onClick = {
                     if (selectedMode == SheetExpandedMode.Photos) {
@@ -1347,7 +1286,7 @@ private fun MorphingSheetNavPill(
             ),
             SegmentedControlItem(
                 title = "Audio",
-                icon = MaterialSymbols.MusicNote,
+                icon = DeXIcons.MusicNote,
                 isSelected = selectedMode == SheetExpandedMode.Audio,
                 onClick = {
                     if (selectedMode == SheetExpandedMode.Audio) {
@@ -1360,7 +1299,7 @@ private fun MorphingSheetNavPill(
             ),
             SegmentedControlItem(
                 title = "Files",
-                icon = MaterialSymbols.Folder,
+                icon = DeXIcons.Folder,
                 isSelected = selectedMode == SheetExpandedMode.Files,
                 onClick = {
                     if (selectedMode == SheetExpandedMode.Files) {
@@ -1414,9 +1353,9 @@ private fun MorphingSheetNavPill(
             }
         } else {
             val activeIcon = when (selectedMode) {
-                SheetExpandedMode.Audio -> MaterialSymbols.MusicNote
-                SheetExpandedMode.Files -> MaterialSymbols.Folder
-                else -> MaterialSymbols.Photo
+                SheetExpandedMode.Audio -> DeXIcons.MusicNote
+                SheetExpandedMode.Files -> DeXIcons.Folder
+                else -> DeXIcons.Photo
             }
             val activeTitle = when (selectedMode) {
                 SheetExpandedMode.Audio -> "Audio"
@@ -1448,7 +1387,7 @@ private fun MorphingSheetNavPill(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = activeIcon,
+                                painter = painterResource(activeIcon),
                                 contentDescription = activeTitle,
                                 tint = contentTint,
                                 modifier = Modifier.size(24.dp),
@@ -1476,7 +1415,7 @@ private fun MorphingSheetNavPill(
                             horizontalArrangement = Arrangement.Center,
                         ) {
                             Icon(
-                                imageVector = activeIcon,
+                                painter = painterResource(activeIcon),
                                 contentDescription = activeTitle,
                                 tint = contentTint,
                                 modifier = Modifier.size(24.dp),
@@ -1602,7 +1541,7 @@ private fun RollerButtonItem(
                                 .padding(horizontal = 12.dp),
                         ) {
                             Icon(
-                                imageVector = MaterialSymbols.Devices,
+                                painter = painterResource(DeXIcons.Devices),
                                 contentDescription = "Toggle Preview Connected Devices",
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(20.dp),
@@ -1619,7 +1558,7 @@ private fun RollerButtonItem(
                         }
                     } else {
                         Icon(
-                            imageVector = MaterialSymbols.Devices,
+                            painter = painterResource(DeXIcons.Devices),
                             contentDescription = "Toggle Preview Connected Devices",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(24.dp),
@@ -1644,7 +1583,7 @@ private fun RollerButtonItem(
                                 .padding(horizontal = 12.dp),
                         ) {
                             Icon(
-                                imageVector = MaterialSymbols.History,
+                                painter = painterResource(DeXIcons.History),
                                 contentDescription = "Transfer History",
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(20.dp),
@@ -1661,7 +1600,7 @@ private fun RollerButtonItem(
                         }
                     } else {
                         Icon(
-                            imageVector = MaterialSymbols.History,
+                            painter = painterResource(DeXIcons.History),
                             contentDescription = "Transfer History",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(24.dp),

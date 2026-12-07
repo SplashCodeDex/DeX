@@ -8,20 +8,11 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 object PermissionManager {
-    private val _requestNearby = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val requestNearby = _requestNearby.asSharedFlow()
-
-    private val _requestNotifications = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val requestNotifications = _requestNotifications.asSharedFlow()
-
     private val _requestEssentials = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val requestEssentials = _requestEssentials.asSharedFlow()
 
     private val _requestMedia = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val requestMedia = _requestMedia.asSharedFlow()
-
-    private val _requestFolder = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val requestFolder = _requestFolder.asSharedFlow()
 
     private val _nearbyPermanentlyDenied = MutableStateFlow(false)
     val nearbyPermanentlyDenied = _nearbyPermanentlyDenied.asStateFlow()
@@ -48,11 +39,12 @@ object PermissionManager {
         _mediaPermanentlyDenied.value = prefs.getBoolean(KEY_MEDIA_DENIED, false)
     }
 
-    fun triggerNearby() { _requestNearby.tryEmit(Unit) }
-    fun triggerNotifications() { _requestNotifications.tryEmit(Unit) }
-    fun triggerEssentials() { _requestEssentials.tryEmit(Unit) }
-    fun triggerMedia() { _requestMedia.tryEmit(Unit) }
-    fun triggerFolder() { _requestFolder.tryEmit(Unit) }
+    fun triggerEssentials() {
+        _requestEssentials.tryEmit(Unit)
+    }
+    fun triggerMedia() {
+        _requestMedia.tryEmit(Unit)
+    }
 
     fun setNearbyPermanentlyDenied(denied: Boolean) {
         _nearbyPermanentlyDenied.value = denied

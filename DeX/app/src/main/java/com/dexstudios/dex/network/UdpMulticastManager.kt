@@ -2,13 +2,16 @@ package com.dexstudios.dex.network
 
 import android.content.Context
 import android.net.wifi.WifiManager
-import timber.log.Timber
+import com.dexstudios.dex.core.network.DeXPorts
+import com.dexstudios.dex.core.network.DiscoveredDevice
+import com.dexstudios.dex.core.network.RegisterDto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import timber.log.Timber
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -16,11 +19,7 @@ import java.net.InetSocketAddress
 import java.net.MulticastSocket
 import java.net.NetworkInterface
 
-class UdpMulticastManager(
-    private val context: Context,
-    private val localInfo: RegisterDto,
-    private val onDeviceDiscovered: (DiscoveredDevice) -> Unit
-) {
+class UdpMulticastManager(private val context: Context, private val localInfo: RegisterDto, private val onDeviceDiscovered: (DiscoveredDevice) -> Unit) {
     private val scope = CoroutineScope(Dispatchers.IO)
     private var udpJob: Job? = null
     private var udpSocket: MulticastSocket? = null
@@ -128,9 +127,9 @@ class UdpMulticastManager(
                         protocol = json.optString("protocol", "https"),
                         download = json.optBoolean("download", true),
                         identityHash = if (json.has("identityHash")) json.optString("identityHash") else null,
-                        googleSub = if (json.has("googleSub")) json.optString("googleSub") else null
-                    )
-                )
+                        googleSub = if (json.has("googleSub")) json.optString("googleSub") else null,
+                    ),
+                ),
             )
             sendReply(packet)
         }

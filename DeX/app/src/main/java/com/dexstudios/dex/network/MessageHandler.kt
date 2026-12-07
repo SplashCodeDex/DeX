@@ -3,6 +3,18 @@ package com.dexstudios.dex.network
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import com.dexstudios.dex.core.network.DiscoveredDevice
+import com.dexstudios.dex.core.network.EndpointInfoDto
+import com.dexstudios.dex.core.network.PeerEndpointDto
+import com.dexstudios.dex.core.network.PrepareUploadRequestDto
+import com.dexstudios.dex.core.network.PublicAddressDto
+import com.dexstudios.dex.core.network.PullFileDto
+import com.dexstudios.dex.core.network.RegisterDto
+import com.dexstudios.dex.core.network.RosterDto
+import com.dexstudios.dex.core.network.WallpaperState
+import com.dexstudios.dex.core.protocol.FieldNames
+import com.dexstudios.dex.core.protocol.MessageTypes
+import com.dexstudios.dex.core.protocol.ProtocolEnvelope
 import com.dexstudios.dex.network.pairing.PairingCoordinator
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -11,13 +23,8 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonPrimitive
 import timber.log.Timber
 
-class MessageHandler(
-    private val deviceConfig: DeviceConfig,
-    private val context: Context,
-    private val notificationHelper: NotificationHelper,
-    private val fileShareManager: FileShareManager
-) {
-    private val json = DexJson
+class MessageHandler(private val deviceConfig: DeviceConfig, private val context: Context, private val notificationHelper: NotificationHelper, private val fileShareManager: FileShareManager) {
+    private val json = ProtocolEnvelope.json
 
     var onSendMessage: ((String) -> Unit)? = null
         set(value) {
@@ -31,35 +38,52 @@ class MessageHandler(
         deviceConfig = deviceConfig,
         context = context,
         notificationHelper = notificationHelper,
-        sendMessage = { onSendMessage?.invoke(it) }
+        sendMessage = { onSendMessage?.invoke(it) },
     )
 
     fun handleMessage(text: String, senderIp: String, senderPort: Int) {
         try {
             Timber.d("Received message from $senderIp:$senderPort")
             val jsonObject = json.decodeFromString<JsonObject>(text)
-            val type = jsonObject[ProtocolKeys.TYPE]?.jsonPrimitive?.content ?: return
-            val dataElement = jsonObject[ProtocolKeys.DATA] ?: return
+            val type = jsonObject[FieldNames.TYPE]?.jsonPrimitive?.content ?: return
+            val dataElement = jsonObject[FieldNames.DATA] ?: return
 
             when (type) {
-                ProtocolKeys.PAIR_PROMPT -> pairingCoordinator.handlePairPrompt(dataElement)
-                ProtocolKeys.PAIR_CANCELLED -> pairingCoordinator.handlePairCancelled()
-                ProtocolKeys.PAIR_ACCEPTED -> pairingCoordinator.handlePairAccepted(dataElement)
-                ProtocolKeys.IDENTITY_CHALLENGE -> pairingCoordinator.handleIdentityChallenge(dataElement)
-                ProtocolKeys.PREPARE_UPLOAD -> handlePrepareUpload(dataElement, senderIp)
-                ProtocolKeys.PUBLIC_ADDRESS -> handlePublicAddress(dataElement)
-                ProtocolKeys.ENDPOINT_INFO -> handleEndpointInfo(dataElement)
-                ProtocolKeys.PEER_ENDPOINT -> handlePeerEndpoint(dataElement)
-                ProtocolKeys.DEVICE_ROSTER -> handleDeviceRoster(dataElement)
-                ProtocolKeys.TRUST_CHECK -> handleTrustCheck(dataElement)
-                ProtocolKeys.UNPAIR -> handleUnpair(dataElement)
-                ProtocolKeys.RELAY_STARTED -> handleRelayReply(true)
-                ProtocolKeys.RELAY_ERROR -> handleRelayReply(false)
-                ProtocolKeys.RELAY_OFFER -> handleRelayOffer(dataElement)
-                ProtocolKeys.SET_CLIPBOARD -> handleSetClipboard(dataElement)
-                ProtocolKeys.WALLPAPER_UPDATED -> WallpaperState.notifyUpdated()
-                ProtocolKeys.LIST_SHARED_FOLDERS, ProtocolKeys.BROWSE_FOLDER, ProtocolKeys.PULL_FILES, ProtocolKeys.PULL_CANCEL, ProtocolKeys.GRANT_SHARED_FOLDER ->
+                MessageTypes.PAIR_PROMPT -> pairingCoordinator.handlePairPrompt(dataElement)
+
+                MessageTypes.PAIR_CANCELLED -> pairingCoordinator.handlePairCancelled()
+
+                MessageTypes.PAIR_ACCEPTED -> pairingCoordinator.handlePairAccepted(dataElement)
+
+                MessageTypes.IDENTITY_CHALLENGE -> pairingCoordinator.handleIdentityChallenge(dataElement)
+
+                MessageTypes.PREPARE_UPLOAD -> handlePrepareUpload(dataElement, senderIp)
+
+                MessageTypes.PUBLIC_ADDRESS -> handlePublicAddress(dataElement)
+
+                MessageTypes.ENDPOINT_INFO -> handleEndpointInfo(dataElement)
+
+                MessageTypes.PEER_ENDPOINT -> handlePeerEndpoint(dataElement)
+
+                MessageTypes.DEVICE_ROSTER -> handleDeviceRoster(dataElement)
+
+                MessageTypes.TRUST_CHECK -> handleTrustCheck(dataElement)
+
+                MessageTypes.UNPAIR -> handleUnpair(dataElement)
+
+                MessageTypes.RELAY_STARTED -> handleRelayReply(true)
+
+                MessageTypes.RELAY_ERROR -> handleRelayReply(false)
+
+                MessageTypes.RELAY_OFFER -> handleRelayOffer(dataElement)
+
+                MessageTypes.SET_CLIPBOARD -> handleSetClipboard(dataElement)
+
+                MessageTypes.WALLPAPER_UPDATED -> WallpaperState.notifyUpdated()
+
+                MessageTypes.LIST_SHARED_FOLDERS, MessageTypes.BROWSE_FOLDER, MessageTypes.PULL_FILES, MessageTypes.PULL_CANCEL, MessageTypes.GRANT_SHARED_FOLDER ->
                     fileShareManager.handleRequest(type, dataElement as? JsonObject ?: JsonObject(emptyMap()))
+
                 else -> {
                     Timber.w("Unknown message type received: $type")
                 }
@@ -133,9 +157,9 @@ class MessageHandler(
                     port = 0,
                     protocol = "punch",
                     download = false,
-                    identityHash = null
+                    identityHash = null,
                 ),
-                viaRoster = true
+                viaRoster = true,
             )
         }
         Timber.i("Roster updated: ${roster.devices.size} same-email devices")
@@ -216,7 +240,7 @@ class MessageHandler(
             totalBytes = size,
             destDirUri = dirUri,
             fingerprint = fingerprint,
-            sourceAlias = alias
+            sourceAlias = alias,
         )
     }
 

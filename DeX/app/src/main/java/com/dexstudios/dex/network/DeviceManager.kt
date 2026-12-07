@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.dexstudios.dex.ShortcutHelper
+import com.dexstudios.dex.core.network.TokenCodec
 import timber.log.Timber
 
 object DeviceManager {
@@ -55,7 +56,9 @@ object DeviceManager {
             val map = TokenCodec.decode(saved)
             AuthState.pairedTokens.clear()
             AuthState.pairedTokens.putAll(map)
-        } catch (e: Exception) { Timber.w(e, "DeviceManager: failed to restore paired tokens") }
+        } catch (e: Exception) {
+            Timber.w(e, "DeviceManager: failed to restore paired tokens")
+        }
     }
 
     private fun loadPairedTimes() {
@@ -67,7 +70,9 @@ object DeviceManager {
             json.keys().forEach { key ->
                 AuthState.pairedTimes[key] = json.getLong(key)
             }
-        } catch (e: Exception) { Timber.w(e, "DeviceManager: failed to restore paired times") }
+        } catch (e: Exception) {
+            Timber.w(e, "DeviceManager: failed to restore paired times")
+        }
     }
 
     private fun loadPairedAliases() {
@@ -104,8 +109,8 @@ object DeviceManager {
         }
         val timesJson = org.json.JSONObject()
         AuthState.pairedTimes.forEach { (k, v) -> timesJson.put(k, v) }
-        
-        requirePrefs()?.edit { 
+
+        requirePrefs()?.edit {
             putStringSet(KEY_PAIRED_FINGERPRINTS, AuthState.pairedFingerprints.toSet())
             putString(KEY_PAIRED_TIMES, timesJson.toString())
         }

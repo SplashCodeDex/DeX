@@ -35,7 +35,7 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.coroutines)
             api(project(":core:protocol"))
-            implementation(project(":core:data"))
+            api(project(":core:data"))
             implementation(project(":core:domain"))
             implementation(project(":core:sync"))
         }

@@ -7,6 +7,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.dexstudios.dex.core.network.DiscoveredDevice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,12 +38,7 @@ object PendingShareForwarder : KoinComponent {
 
     private const val PENDING_SHARE_TIMEOUT_MS = NetConfig.PENDING_SHARE_TIMEOUT_MS
 
-    private data class PendingShare(
-        val fingerprint: String,
-        val alias: String,
-        val uris: List<Uri>,
-        val enqueuedAtMs: Long
-    )
+    private data class PendingShare(val fingerprint: String, val alias: String, val uris: List<Uri>, val enqueuedAtMs: Long)
 
     private val pending = ConcurrentHashMap<String, PendingShare>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

@@ -3,9 +3,10 @@ package com.dexstudios.dex.network
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.core.net.toUri
-import androidx.core.content.edit
 import android.provider.DocumentsContract
+import androidx.core.content.edit
+import androidx.core.net.toUri
+import com.dexstudios.dex.core.network.FolderEntryDto
 import timber.log.Timber
 import java.io.InputStream
 import java.io.OutputStream
@@ -17,23 +18,22 @@ object SafStorage {
 
     // --- Downloads/DeX folder grant (incoming transfers) ---
 
-    @androidx.annotation.VisibleForTesting
-    var sdkInt: Int = android.os.Build.VERSION.SDK_INT
-
     internal fun buildRelativePath(relativePath: String? = null): String {
         val base = "Download/DeX"
         val subPath = if (!relativePath.isNullOrBlank()) {
             val parts = relativePath.trim('/').split('/').filter { it.isNotBlank() && it != ".." }
             if (parts.size > 1) {
                 "/" + parts.dropLast(1).joinToString("/")
-            } else ""
-        } else ""
+            } else {
+                ""
+            }
+        } else {
+            ""
+        }
         return (base + subPath).trimEnd('/') + "/"
     }
 
     fun createMediaStoreUri(context: Context, fileName: String, relativePath: String? = null): Uri? {
-        if (sdkInt < android.os.Build.VERSION_CODES.Q) return null
-
         val resolver = context.contentResolver
         val contentValues = android.content.ContentValues().apply {
             put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, fileName)
@@ -54,7 +54,7 @@ object SafStorage {
      * publishing the completed file to media scanners and external applications.
      */
     fun finishMediaStoreUri(context: Context, uri: Uri?) {
-        if (uri == null || sdkInt < android.os.Build.VERSION_CODES.Q) return
+        if (uri == null) return
         val contentValues = android.content.ContentValues().apply {
             put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
         }
@@ -68,7 +68,11 @@ object SafStorage {
     fun getDownloadsDexUri(context: Context): Uri? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val s = prefs.getString(KEY_DOWNLOADS_DEX_URI, null) ?: return null
-        return try { s.toUri() } catch (_: Exception) { null }
+        return try {
+            s.toUri()
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun setDownloadsDexUri(context: Context, uri: Uri) {
@@ -77,18 +81,9 @@ object SafStorage {
         try {
             context.contentResolver.takePersistableUriPermission(
                 uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
             )
         } catch (_: Exception) {}
-    }
-
-    fun promptForDownloadsDexGrant(context: Context) {
-        val intent = Intent(context, com.dexstudios.dex.MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            putExtra("REQUEST_DOWNLOADS_DEX_GRANT", true)
-        }
-        runCatching { context.startActivity(intent) }
-            .onFailure { Timber.e(it, "SafStorage: cannot launch grant activity") }
     }
 
     // --- Shared folders (PC File Explorer: browse + pull) ---
@@ -98,7 +93,11 @@ object SafStorage {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return prefs.getString(KEY_SHARED_FOLDERS, null)
             ?.let { raw ->
-                try { kotlinx.serialization.json.Json.decodeFromString<List<String>>(raw) } catch (_: Exception) { emptyList() }
+                try {
+                    kotlinx.serialization.json.Json.decodeFromString<List<String>>(raw)
+                } catch (_: Exception) {
+                    emptyList()
+                }
             } ?: emptyList()
     }
 
@@ -108,7 +107,7 @@ object SafStorage {
         try {
             context.contentResolver.takePersistableUriPermission(
                 uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
             )
         } catch (_: Exception) {}
         val current = listSharedFolderUris(context)
@@ -163,8 +162,7 @@ object SafStorage {
     }
 
     /** Human-readable display name for a shared-folder tree URI, falling back to "Folder". */
-    fun sharedFolderName(context: Context, treeUri: Uri): String {
-        return try {
+    fun sharedFolderName(context: Context, treeUri: Uri): String = try {
             val docId = DocumentsContract.getTreeDocumentId(treeUri)
             val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
             var name: String? = null
@@ -178,7 +176,6 @@ object SafStorage {
         } catch (_: Exception) {
             "Folder"
         }
-    }
 
     fun deleteUri(context: Context, uri: Uri?) {
         if (uri == null) return
@@ -199,7 +196,10 @@ object SafStorage {
         val safeName = sanitizeFileName(fileName)
         val doc = try {
             DocumentsContract.createDocument(
-                context.contentResolver, dirUri, "application/octet-stream", safeName
+                context.contentResolver,
+                dirUri,
+                "application/octet-stream",
+                safeName,
             )
         } catch (e: Exception) {
             Timber.w(e, "SafStorage: Cannot create document in $dirUri for $safeName")
@@ -222,15 +222,16 @@ object SafStorage {
         }
     }
 
-    fun createDocumentUri(context: Context, dirUri: Uri, fileName: String): Uri? {
-        return try {
+    fun createDocumentUri(context: Context, dirUri: Uri, fileName: String): Uri? = try {
             DocumentsContract.createDocument(
-                context.contentResolver, dirUri, "application/octet-stream", fileName
+                context.contentResolver,
+                dirUri,
+                "application/octet-stream",
+                fileName,
             )
         } catch (_: Exception) {
             null
         }
-    }
 
     // --- Folder bundles: relative paths with intermediate directory creation ---
 
@@ -297,15 +298,16 @@ object SafStorage {
         }
     }
 
-    private fun createDirectory(context: Context, parent: Uri, name: String): Uri? {
-        return try {
+    private fun createDirectory(context: Context, parent: Uri, name: String): Uri? = try {
             DocumentsContract.createDocument(
-                context.contentResolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, name
+                context.contentResolver,
+                parent,
+                DocumentsContract.Document.MIME_TYPE_DIR,
+                name,
             )
         } catch (_: Exception) {
             null
         }
-    }
 
     /** Recursively lists every file under [treeUri] as (documentUri, relativePath, size). */
     fun listTreeFiles(context: Context, treeUri: Uri): List<Triple<Uri, String, Long>> {

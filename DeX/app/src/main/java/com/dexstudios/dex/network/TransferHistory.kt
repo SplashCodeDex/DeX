@@ -6,8 +6,6 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -22,7 +20,7 @@ data class TransferRecord(
     val direction: String,
     val uri: String? = null,
     val peerDevice: String? = null,
-    val status: String = "success"
+    val status: String = "success",
 )
 
 object TransferHistory {
@@ -31,7 +29,7 @@ object TransferHistory {
     private const val MAX_ENTRIES = 200
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private val writeMutex = Mutex()
+
     @Volatile
     private var isLoaded = false
     private val _items = MutableStateFlow<List<TransferRecord>>(emptyList())
@@ -75,16 +73,7 @@ object TransferHistory {
         write(context, emptyList())
     }
 
-    fun log(
-        context: Context,
-        name: String,
-        size: Long,
-        direction: String,
-        uri: String? = null,
-        peerDevice: String? = null,
-        status: String = "success",
-        timestamp: Long = System.currentTimeMillis()
-    ) {
+    fun log(context: Context, name: String, size: Long, direction: String, uri: String? = null, peerDevice: String? = null, status: String = "success", timestamp: Long = System.currentTimeMillis()) {
         ensureLoaded(context)
         val record = TransferRecord(
             id = UUID.randomUUID().toString(),
@@ -94,7 +83,7 @@ object TransferHistory {
             direction = direction,
             uri = uri,
             peerDevice = peerDevice,
-            status = status
+            status = status,
         )
         val current = _items.value
         val updated = (listOf(record) + current).take(MAX_ENTRIES)

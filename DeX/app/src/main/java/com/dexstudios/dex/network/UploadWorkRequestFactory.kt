@@ -7,6 +7,7 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
+import com.dexstudios.dex.core.network.DiscoveredDevice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
@@ -29,7 +30,7 @@ object UploadWorkRequestFactory : KoinComponent {
         targetIdentityHash: String? = null,
         targetGoogleSub: String? = null,
         expedited: Boolean = true,
-        manifestStore: UploadManifestStore = defaultStore()
+        manifestStore: UploadManifestStore = defaultStore(),
     ): OneTimeWorkRequest {
         val data = Data.Builder()
             .putString(TransferWorkKeys.IP, ip)
@@ -45,23 +46,13 @@ object UploadWorkRequestFactory : KoinComponent {
     }
 
     @WorkerThread
-    fun create(
-        device: DiscoveredDevice,
-        urisJson: String,
-        expedited: Boolean = true,
-        manifestStore: UploadManifestStore = defaultStore()
-    ): OneTimeWorkRequest = create(
+    fun create(device: DiscoveredDevice, urisJson: String, expedited: Boolean = true, manifestStore: UploadManifestStore = defaultStore()): OneTimeWorkRequest = create(
         device.ip, device.info.port, urisJson, device.info.fingerprint, device.info.alias,
-        device.info.identityHash, device.info.googleSub, expedited, manifestStore
+        device.info.identityHash, device.info.googleSub, expedited, manifestStore,
     )
 
     @WorkerThread
-    fun createPunch(
-        device: DiscoveredDevice,
-        urisJson: String,
-        expedited: Boolean = true,
-        manifestStore: UploadManifestStore = defaultStore()
-    ): OneTimeWorkRequest {
+    fun createPunch(device: DiscoveredDevice, urisJson: String, expedited: Boolean = true, manifestStore: UploadManifestStore = defaultStore()): OneTimeWorkRequest {
         val data = Data.Builder()
             .putString(TransferWorkKeys.TARGET_FINGERPRINT, device.info.fingerprint)
             .putString(TransferWorkKeys.TARGET_ALIAS, device.info.alias)
@@ -73,13 +64,7 @@ object UploadWorkRequestFactory : KoinComponent {
     }
 
     /** Returns after durable enqueue; disk and WorkManager waits never run on the UI thread. */
-    suspend fun enqueue(
-        context: Context,
-        device: DiscoveredDevice,
-        urisJson: String,
-        punch: Boolean = false,
-        expedited: Boolean = true
-    ): UUID = withContext(Dispatchers.IO) {
+    suspend fun enqueue(context: Context, device: DiscoveredDevice, urisJson: String, punch: Boolean = false, expedited: Boolean = true): UUID = withContext(Dispatchers.IO) {
         val manager = WorkManager.getInstance(context)
         val store = UploadManifestStore(context.filesDir)
         runCatching { pruneFinished(context) }.onFailure { Timber.w(it, "Manifest cleanup deferred") }

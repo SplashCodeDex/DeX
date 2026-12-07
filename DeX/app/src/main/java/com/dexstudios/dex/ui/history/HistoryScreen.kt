@@ -32,19 +32,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Size
@@ -56,19 +53,15 @@ import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassIconButt
 import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.core.designsystem.components.overlay.ConfirmationDialog
+import com.dexstudios.dex.core.designsystem.icons.DeXIcons
 import com.dexstudios.dex.network.TransferHistory
 import com.dexstudios.dex.network.TransferRecord
-import com.dexstudios.dex.ui.history.HistoryDirection
-import com.dexstudios.dex.ui.history.HistorySort
-import com.dexstudios.dex.ui.history.HistoryState
-import com.dexstudios.dex.ui.history.HistoryType
-import com.dexstudios.dex.ui.history.HistoryViewMode
 import com.dexstudios.dex.ui.util.Formatters
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
 import java.util.Calendar
-import java.util.Locale
-import com.dexstudios.dex.ui.icons.MaterialSymbols as DeXIcons
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -199,7 +192,7 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                 backdrop = contentBackdrop,
                                 config = LiquidGlassPresets.IconButton,
                             ) {
-                                Icon(DeXIcons.Close, contentDescription = "Cancel")
+                                Icon(painterResource(DeXIcons.Close), contentDescription = "Cancel")
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
@@ -220,7 +213,7 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                 backdrop = contentBackdrop,
                                 config = LiquidGlassPresets.IconButton,
                             ) {
-                                Icon(if (selectedIds.size == items.size) DeXIcons.CheckCircle else DeXIcons.CheckCircleOutlined, null)
+                                Icon(painterResource(if (selectedIds.size == items.size) DeXIcons.CheckCircle else DeXIcons.CheckCircleOutlined), null)
                             }
                             LiquidGlassIconButton(
                                 onClick = { showBulkDeleteConfirm = true },
@@ -229,7 +222,7 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                 backdrop = contentBackdrop,
                                 config = LiquidGlassPresets.IconButton,
                             ) {
-                                Icon(DeXIcons.Delete, null, tint = MaterialTheme.colorScheme.error)
+                                Icon(painterResource(DeXIcons.Delete), null, tint = MaterialTheme.colorScheme.error)
                             }
                         }
                     }
@@ -256,7 +249,7 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                     hoverContainerColor = Color.Transparent,
                                 ) {
                                     Icon(
-                                        DeXIcons.FilterList,
+                                        painterResource(DeXIcons.FilterList),
                                         null,
                                         tint = if (isFilterVisible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp),
@@ -271,14 +264,14 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                     hoverContainerColor = Color.Transparent,
                                 ) {
                                     Icon(
-                                        if (viewMode ==
-                                        HistoryViewMode.LIST
-                                        ) {
-                                            DeXIcons.GridView
-                                        } else {
-                                            DeXIcons.ViewList
-                                        },
-                                            null,
+                                        painterResource(
+                                            if (viewMode == HistoryViewMode.LIST) {
+                                                DeXIcons.GridView
+                                            } else {
+                                                DeXIcons.ViewList
+                                            },
+                                        ),
+                                        null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp),
                                     )
@@ -291,7 +284,7 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                         containerColor = Color.Transparent,
                                         hoverContainerColor = Color.Transparent,
                                     ) {
-                                        Icon(DeXIcons.MoreVert, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                                        Icon(painterResource(DeXIcons.MoreVert), null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                                     }
                                     DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
                                         // Sort Submenu
@@ -299,8 +292,8 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                         DropdownMenuItem(
                                             text = { Text("Sort by...") },
                                             onClick = { showSortSubmenu = true },
-                                            leadingIcon = { Icon(DeXIcons.Sort, null, modifier = Modifier.size(18.dp)) },
-                                            trailingIcon = { Icon(DeXIcons.ExpandMore, null, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = -90f }) },
+                                            leadingIcon = { Icon(painterResource(DeXIcons.Sort), null, modifier = Modifier.size(18.dp)) },
+                                            trailingIcon = { Icon(painterResource(DeXIcons.ExpandMore), null, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = -90f }) },
                                         )
                                         if (items.isNotEmpty()) {
                                             DropdownMenuItem(
@@ -309,7 +302,7 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                                     showClearConfirm = true
                                                     showMoreMenu = false
                                                 },
-                                                leadingIcon = { Icon(DeXIcons.Delete, null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) },
+                                                leadingIcon = { Icon(painterResource(DeXIcons.Delete), null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) },
                                             )
                                         }
 
@@ -330,7 +323,7 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                                         showSortSubmenu = false
                                                         showMoreMenu = false
                                                     },
-                                                    leadingIcon = { if (sortOrder == order) Icon(DeXIcons.Check, null, modifier = Modifier.size(18.dp)) },
+                                                    leadingIcon = { if (sortOrder == order) Icon(painterResource(DeXIcons.Check), null, modifier = Modifier.size(18.dp)) },
                                                 )
                                             }
                                         }
@@ -367,7 +360,7 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
             if (items.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 32.dp)) {
-                        Icon(DeXIcons.History, null, modifier = Modifier.size(80.dp).graphicsLayer { alpha = 0.2f }, tint = MaterialTheme.colorScheme.primary)
+                        Icon(painterResource(DeXIcons.History), null, modifier = Modifier.size(80.dp).graphicsLayer { alpha = 0.2f }, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
                             text = if (search.isNotBlank()) "No matching records" else stringResource(R.string.history_empty),
@@ -453,7 +446,19 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                                 modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(color).padding(horizontal = 24.dp),
                                                 contentAlignment = alignment,
                                             ) {
-                                                icon?.let { Icon(it, null, tint = if (alignment == Alignment.CenterStart) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
+                                                icon?.let {
+                                                    Icon(
+                                                        painterResource(it),
+                                                        null,
+                                                        tint = if (alignment ==
+                                                    Alignment.CenterStart
+                                                        ) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.error
+                                                    },
+                                                    )
+                                                }
                                             }
                                         },
                                         modifier = Modifier.animateItem(),
@@ -483,7 +488,7 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                             DropdownMenuItem(text = { Text("Delete") }, onClick = {
                                                 TransferHistory.delete(context, record.id)
                                                 showItemMenu = false
-                                            }, leadingIcon = { Icon(DeXIcons.Close, null, modifier = Modifier.size(18.dp)) })
+                                            }, leadingIcon = { Icon(painterResource(DeXIcons.Close), null, modifier = Modifier.size(18.dp)) })
                                             DropdownMenuItem(text = { Text("Share") }, onClick = {
                                                 val uri = record.uri?.toUri()
                                                 if (uri != null) {
@@ -504,11 +509,11 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                                     }
                                                 }
                                                 showItemMenu = false
-                                            }, leadingIcon = { Icon(DeXIcons.IosShare, null, modifier = Modifier.size(18.dp)) })
+                                            }, leadingIcon = { Icon(painterResource(DeXIcons.IosShare), null, modifier = Modifier.size(18.dp)) })
                                             DropdownMenuItem(text = { Text("Open Folder") }, onClick = {
                                                 record.uri?.toUri()?.let { openFolderOf(context, it) }
                                                 showItemMenu = false
-                                            }, leadingIcon = { Icon(DeXIcons.Folder, null, modifier = Modifier.size(18.dp)) })
+                                            }, leadingIcon = { Icon(painterResource(DeXIcons.Folder), null, modifier = Modifier.size(18.dp)) })
                                         }
                                     }
                                 }
@@ -653,7 +658,7 @@ private fun HistoryRow(record: TransferRecord, isSelected: Boolean = false, isSe
     ) {
         if (isSelectionMode) {
             Icon(
-                imageVector = if (isSelected) DeXIcons.CheckCircle else DeXIcons.CheckCircleOutlined,
+                painter = painterResource(if (isSelected) DeXIcons.CheckCircle else DeXIcons.CheckCircleOutlined),
                 contentDescription = null,
                 tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                 modifier = Modifier.padding(end = 12.dp).size(20.dp),
@@ -677,7 +682,7 @@ private fun HistoryRow(record: TransferRecord, isSelected: Boolean = false, isSe
         ) {
             if (hasThumbnail) {
                 val context = LocalContext.current
-                val errorPainter = androidx.compose.ui.graphics.vector.rememberVectorPainter(image = fileIcon)
+                val errorPainter = painterResource(fileIcon)
                 val imageRequest = remember(record.uri, context) {
                     ImageRequest.Builder(context)
                         .data(record.uri)
@@ -697,7 +702,7 @@ private fun HistoryRow(record: TransferRecord, isSelected: Boolean = false, isSe
                 }
             } else {
                 Icon(
-                    imageVector = fileIcon,
+                    painter = painterResource(fileIcon),
                     contentDescription = null,
                     tint = if (isFailed) {
                         MaterialTheme.colorScheme.error
@@ -710,7 +715,7 @@ private fun HistoryRow(record: TransferRecord, isSelected: Boolean = false, isSe
                 )
             }
             Icon(
-                imageVector = if (isSent) DeXIcons.FileUpload else DeXIcons.FileDownload,
+                painter = painterResource(if (isSent) DeXIcons.FileUpload else DeXIcons.FileDownload),
                 contentDescription = null,
                 tint = (if (isSent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary).copy(alpha = 0.5f),
                 modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp).size(10.dp),
@@ -799,7 +804,7 @@ private fun HistoryGridItem(record: TransferRecord, isSelected: Boolean = false,
         ) {
             if (hasThumbnail) {
                 val context = LocalContext.current
-                val errorPainter = androidx.compose.ui.graphics.vector.rememberVectorPainter(image = fileIcon)
+                val errorPainter = painterResource(fileIcon)
                 val imageRequest = remember(record.uri, context) {
                     ImageRequest.Builder(context)
                         .data(record.uri)
@@ -816,7 +821,7 @@ private fun HistoryGridItem(record: TransferRecord, isSelected: Boolean = false,
                 )
             } else {
                 Icon(
-                    imageVector = fileIcon,
+                    painter = painterResource(fileIcon),
                     contentDescription = null,
                     tint = if (isFailed) {
                         MaterialTheme.colorScheme.error
@@ -841,13 +846,13 @@ private fun HistoryGridItem(record: TransferRecord, isSelected: Boolean = false,
                     contentAlignment = Alignment.Center,
                 ) {
                     if (isSelected) {
-                        Icon(DeXIcons.Check, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                        Icon(painterResource(DeXIcons.Check), null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
 
             Icon(
-                imageVector = if (isSent) DeXIcons.FileUpload else DeXIcons.FileDownload,
+                painter = painterResource(if (isSent) DeXIcons.FileUpload else DeXIcons.FileDownload),
                 contentDescription = null,
                 tint = (if (isSent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary).copy(alpha = 0.5f),
                 modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(12.dp),
@@ -941,7 +946,7 @@ private fun getHistoryType(fileName: String): HistoryType {
     }
 }
 
-private fun getFileIcon(fileName: String): ImageVector {
+private fun getFileIcon(fileName: String): DrawableResource {
     val type = getHistoryType(fileName)
     return when (type) {
         HistoryType.IMAGES -> DeXIcons.Photo
@@ -949,34 +954,5 @@ private fun getFileIcon(fileName: String): ImageVector {
         HistoryType.DOCUMENTS -> DeXIcons.Article
         HistoryType.APPS -> DeXIcons.Inventory
         else -> DeXIcons.Article
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-fun HistoryGridPreview() {
-    MaterialTheme {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 120.dp),
-            contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            items(5) { i ->
-                HistoryGridItem(
-                    record = TransferRecord(
-                        id = "$i",
-                        name = "File $i.jpg",
-                        size = 1250000L,
-                        timestamp = System.currentTimeMillis(),
-                        direction = if (i % 2 == 0) "received" else "sent",
-                        peerDevice = "Device $i",
-                    ),
-                    onClick = {},
-                    onLongClick = {},
-                )
-            }
-        }
     }
 }

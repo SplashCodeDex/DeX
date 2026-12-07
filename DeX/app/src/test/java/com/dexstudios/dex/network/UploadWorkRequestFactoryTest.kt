@@ -2,6 +2,8 @@ package com.dexstudios.dex.network
 
 import android.content.Context
 import androidx.work.Data
+import com.dexstudios.dex.core.network.DiscoveredDevice
+import com.dexstudios.dex.core.network.RegisterDto
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert.*
@@ -18,9 +20,14 @@ class UploadWorkRequestFactoryTest {
     fun createWithRawFieldsPreservesRoutingAndPersistsUris() {
         val payload = "[\"content://media/1\"]"
         val request = UploadWorkRequestFactory.create(
-            ip = "192.168.1.50", port = 48424, urisJson = payload,
-            targetFingerprint = "fp_test", targetAlias = "Test PC",
-            targetIdentityHash = "hash_123", targetGoogleSub = "sub_456", manifestStore = store()
+            ip = "192.168.1.50",
+            port = 48424,
+            urisJson = payload,
+            targetFingerprint = "fp_test",
+            targetAlias = "Test PC",
+            targetIdentityHash = "hash_123",
+            targetGoogleSub = "sub_456",
+            manifestStore = store(),
         )
         val input = request.workSpec.input
         assertEquals("192.168.1.50", input.getString(TransferWorkKeys.IP))
@@ -36,9 +43,11 @@ class UploadWorkRequestFactoryTest {
 
     private fun device() = DiscoveredDevice(
         ip = "10.0.0.5",
-        info = RegisterDto(alias = "Laptop", version = "2.0", deviceModel = "Windows PC",
+        info = RegisterDto(
+            alias = "Laptop", version = "2.0", deviceModel = "Windows PC",
             deviceType = "desktop", fingerprint = "fp_laptop", port = 8443,
-            protocol = "https", download = false, identityHash = "id_hash")
+            protocol = "https", download = false, identityHash = "id_hash",
+        ),
     )
 
     @Test

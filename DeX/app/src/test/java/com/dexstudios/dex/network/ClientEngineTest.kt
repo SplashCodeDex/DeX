@@ -1,5 +1,6 @@
 package com.dexstudios.dex.network
 
+import com.dexstudios.dex.core.network.DeXPorts
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -51,7 +52,7 @@ class ClientEngineTest {
             respond(
                 content = "",
                 status = HttpStatusCode.OK,
-                headers = headersOf(HttpHeaders.ContentType, "application/json")
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
             )
         }
         val clientEngine = ClientEngine(mockEngine)
@@ -70,7 +71,7 @@ class ClientEngineTest {
             respond(
                 content = "Internal Server Error",
                 status = HttpStatusCode.InternalServerError,
-                headers = headersOf(HttpHeaders.ContentType, "text/plain")
+                headers = headersOf(HttpHeaders.ContentType, "text/plain"),
             )
         }
         val clientEngine = ClientEngine(mockEngine)

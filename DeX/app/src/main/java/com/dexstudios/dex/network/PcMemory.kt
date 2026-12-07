@@ -2,6 +2,7 @@ package com.dexstudios.dex.network
 
 import android.content.Context
 import androidx.core.content.edit
+import com.dexstudios.dex.core.network.DeXPorts
 
 object PcMemory {
     private const val PREFS = "dex_pc_prefs"
@@ -19,23 +20,15 @@ object PcMemory {
         }
     }
 
-    fun fingerprint(context: Context): String? {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun fingerprint(context: Context): String? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_FINGERPRINT, null)
-    }
 
-    fun ip(context: Context): String? {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun ip(context: Context): String? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_IP, null)
-    }
 
-    fun port(context: Context): Int {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun port(context: Context): Int = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getInt(KEY_PORT, DeXPorts.HTTPS)
-    }
 
-    fun quicPort(context: Context): Int {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun quicPort(context: Context): Int = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getInt(KEY_QUIC_PORT, DeXPorts.QUIC)
-    }
 }
