@@ -11,7 +11,7 @@
 Internet ── 80/443 (Caddy: auto-HTTPS, HTTP/3) ── dex-server:8443 (Ktor/Netty, Docker)
 ```
 
-- `server/Dockerfile` — slim `eclipse-temurin:21-jre-alpine`, non-root `dex` user,
+- `server/Dockerfile` — slim `eclipse-temurin:25-jre-noble`, non-root `dex` user,
   `dex-server-all.jar` (Shadow fat JAR), unauthenticated `/healthz` probe.
 - `server/docker-compose.yml` — two services on `dex-net`: `dex-server` (memory cap
   1536M) + `caddy:2-alpine` (80/443/443-udp), Caddy waits for server health.

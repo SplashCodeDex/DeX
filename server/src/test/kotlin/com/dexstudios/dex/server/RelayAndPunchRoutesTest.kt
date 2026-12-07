@@ -381,4 +381,98 @@ class RelayAndPunchRoutesTest {
         assertEquals(0, RelaySessionRegistry.activeSessionsFor("tenant-unblock"))
         assertTrue(channel.isClosedForSend, "frame channel must be closed for send to unblock sender")
     }
+
+    @Test
+    fun `PunchTable enforces read-time TTL expiration even between sweeps`() {
+        var now = 1_000L
+        val table = com.dexstudios.dex.server.routes.PunchTable(
+            maxEntriesPerTenant = 3,
+            maxTableTotal = 10,
+            ttlMs = 5_000L,
+            sweepIntervalMs = 60_000L,
+            clock = { now },
+        )
+
+        assertEquals(
+            com.dexstudios.dex.server.routes.PunchRegisterOutcome.OK,
+            table.register("sub-a", "fp-1", "10.0.0.1", 1001),
+        )
+        assertEquals(1, table.size())
+        assertEquals(1, table.tenantCount("sub-a"))
+        assertNotNull(table.resolve("sub-a", "fp-1"))
+
+        now += 5_001L
+        assertEquals(null, table.resolve("sub-a", "fp-1"))
+        assertEquals(0, table.size())
+        assertEquals(0, table.tenantCount("sub-a"))
+    }
+
+    @Test
+    fun `PunchTable per-tenant cap rejects 4th entry, allows refresh, and reclaims expired entries before 429`() {
+        var now = 1_000L
+        val table = com.dexstudios.dex.server.routes.PunchTable(
+            maxEntriesPerTenant = 3,
+            maxTableTotal = 10,
+            ttlMs = 5_000L,
+            sweepIntervalMs = 60_000L,
+            clock = { now },
+        )
+
+        repeat(3) { i ->
+            assertEquals(
+                com.dexstudios.dex.server.routes.PunchRegisterOutcome.OK,
+                table.register("sub-a", "fp-$i", "10.0.0.$i", 2000 + i),
+            )
+        }
+        assertEquals(
+            com.dexstudios.dex.server.routes.PunchRegisterOutcome.TENANT_CAP_REACHED,
+            table.register("sub-a", "fp-3", "10.0.0.3", 2003),
+        )
+        assertEquals(
+            com.dexstudios.dex.server.routes.PunchRegisterOutcome.OK,
+            table.register("sub-a", "fp-1", "10.0.0.99", 2999),
+        )
+        assertEquals("10.0.0.99", table.resolve("sub-a", "fp-1")?.ip)
+
+        // Advance past ttlMs of fp-0 and fp-2 (fp-1 was refreshed at now=1000, so all 3 expire at +5001)
+        now += 5_001L
+        assertEquals(
+            com.dexstudios.dex.server.routes.PunchRegisterOutcome.OK,
+            table.register("sub-a", "fp-3", "10.0.0.3", 2003),
+        )
+        assertEquals(1, table.tenantCount("sub-a"))
+    }
+
+    @Test
+    fun `PunchTable global cap rejects new tenants, allows existing refresh, and frees space after TTL`() {
+        var now = 1_000L
+        val table = com.dexstudios.dex.server.routes.PunchTable(
+            maxEntriesPerTenant = 3,
+            maxTableTotal = 4,
+            ttlMs = 5_000L,
+            sweepIntervalMs = 60_000L,
+            clock = { now },
+        )
+
+        assertEquals(com.dexstudios.dex.server.routes.PunchRegisterOutcome.OK, table.register("sub-a", "fp-a1", "1.1.1.1", 1))
+        assertEquals(com.dexstudios.dex.server.routes.PunchRegisterOutcome.OK, table.register("sub-a", "fp-a2", "1.1.1.2", 2))
+        assertEquals(com.dexstudios.dex.server.routes.PunchRegisterOutcome.OK, table.register("sub-b", "fp-b1", "2.2.2.1", 3))
+        assertEquals(com.dexstudios.dex.server.routes.PunchRegisterOutcome.OK, table.register("sub-b", "fp-b2", "2.2.2.2", 4))
+
+        assertEquals(
+            com.dexstudios.dex.server.routes.PunchRegisterOutcome.TABLE_FULL,
+            table.register("sub-c", "fp-c1", "3.3.3.1", 5),
+        )
+        assertEquals(
+            com.dexstudios.dex.server.routes.PunchRegisterOutcome.OK,
+            table.register("sub-a", "fp-a1", "1.1.1.9", 9),
+        )
+
+        now += 5_001L
+        assertEquals(
+            com.dexstudios.dex.server.routes.PunchRegisterOutcome.OK,
+            table.register("sub-c", "fp-c1", "3.3.3.1", 5),
+        )
+        assertEquals(1, table.size())
+    }
 }

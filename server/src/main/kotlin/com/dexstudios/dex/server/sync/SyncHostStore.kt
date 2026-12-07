@@ -4,6 +4,8 @@ import com.dexstudios.dex.core.sync.SyncCollections
 import com.dexstudios.dex.core.sync.SyncLimits
 import com.dexstudios.dex.core.sync.SyncRecord
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentSkipListMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -29,11 +31,15 @@ class SyncHostStore {
     /** Host-stamped record: the original plus the tenant's monotonic sequence. */
     internal data class Sequenced(val record: SyncRecord, val seq: Long)
 
-    private val tenants =
-        ConcurrentHashMap<String, ConcurrentHashMap<String, ConcurrentHashMap<String, Sequenced>>>()
+    private class TenantState {
+        val writeLock = Any()
+        val collections = ConcurrentHashMap<String, ConcurrentHashMap<String, Sequenced>>()
+        val bySeq = ConcurrentSkipListMap<Long, SyncRecord>()
+        val seq = AtomicLong(0L)
+        val recordCount = AtomicInteger(0)
+    }
 
-    /** Per-tenant monotonic host sequence — the delta-sync cursor source. */
-    private val tenantSeq = ConcurrentHashMap<String, AtomicLong>()
+    private val tenants = ConcurrentHashMap<String, TenantState>()
 
     /** Legal collections enforced at the door — mirrors the client's SyncCollections law. */
     private val legalCollections = setOf(SyncCollections.DEVICES, SyncCollections.HISTORY, SyncCollections.SETTINGS)
@@ -51,22 +57,54 @@ class SyncHostStore {
     /** Merges an incoming delta; returns true when the host state changed. */
     fun merge(tenant: String, incoming: SyncRecord): Boolean {
         if (incoming.collection !in legalCollections) return false
-        val tenantStore = tenants.computeIfAbsent(tenant) { ConcurrentHashMap() }
-        val collection = tenantStore.computeIfAbsent(incoming.collection) { ConcurrentHashMap() }
+        val state = tenants.computeIfAbsent(tenant) { TenantState() }
+        return synchronized(state.writeLock) {
+            mergeLocked(state, incoming)
+        }
+    }
+
+    /** Merges a batch of incoming deltas under a single tenant write lock; returns accepted count. */
+    fun mergeAll(tenant: String, deltas: List<SyncRecord>): Int {
+        if (deltas.isEmpty() || deltas.none { it.collection in legalCollections }) return 0
+        val state = tenants.computeIfAbsent(tenant) { TenantState() }
+        var accepted = 0
+        synchronized(state.writeLock) {
+            for (incoming in deltas) {
+                if (mergeLocked(state, incoming)) {
+                    accepted++
+                }
+            }
+        }
+        return accepted
+    }
+
+    private fun mergeLocked(state: TenantState, incoming: SyncRecord): Boolean {
+        if (incoming.collection !in legalCollections) return false
+        val collection = state.collections.computeIfAbsent(incoming.collection) { ConcurrentHashMap() }
         val existing = collection[incoming.key]
         return when {
             existing == null -> {
                 // New-key write at the tenant cap is rejected (existing keys still
                 // update — a cap must never wedge an account's ability to sync).
-                if (recordsFor(tenant) >= MAX_RECORDS_PER_TENANT) {
+                if (state.recordCount.get() >= MAX_RECORDS_PER_TENANT) {
                     return false
                 }
-                collection[incoming.key] = Sequenced(incoming, nextSeq(tenant))
+                val newSeq = state.seq.get() + 1L
+                collection[incoming.key] = Sequenced(incoming, newSeq)
+                state.bySeq[newSeq] = incoming
+                state.recordCount.incrementAndGet()
+                state.seq.set(newSeq)
                 true
             }
 
             incoming.supersedes(existing.record) -> {
-                collection[incoming.key] = Sequenced(incoming, nextSeq(tenant))
+                val newSeq = state.seq.get() + 1L
+                collection[incoming.key] = Sequenced(incoming, newSeq)
+                // Insert newSeq before removing existing.seq so concurrent lock-free
+                // snapshotSince iterators never miss a superseded key.
+                state.bySeq[newSeq] = incoming
+                state.bySeq.remove(existing.seq)
+                state.seq.set(newSeq)
                 true
             }
 
@@ -75,7 +113,7 @@ class SyncHostStore {
     }
 
     /** The tenant's current sequence — the cursor clients persist for delta windows. */
-    fun currentSeq(tenant: String): Long = tenantSeq[tenant]?.get() ?: 0L
+    fun currentSeq(tenant: String): Long = tenants[tenant]?.seq?.get() ?: 0L
 
     /**
      * Delta snapshot: every record with seq > [since], ordered by seq (the cursor
@@ -83,31 +121,36 @@ class SyncHostStore {
      * full snapshot (bootstrap / cursor loss).
      */
     fun snapshotSince(tenant: String, since: Long, limit: Int = SyncLimits.MAX_RECORDS_PER_RESPONSE): Pair<List<SyncRecord>, Boolean> {
-        val tenantStore = tenants[tenant] ?: return emptyList<SyncRecord>() to false
-        val all = tenantStore.values
-            .flatMap { it.values.toList() }
-            .filter { it.seq > since }
-            .sortedBy { it.seq }
-        val page = all.take(limit)
-        return page.map { it.record } to (all.size > page.size)
+        val state = tenants[tenant] ?: return emptyList<SyncRecord>() to false
+        val current = state.seq.get()
+        if (since >= current) return emptyList<SyncRecord>() to false
+        if (limit <= 0) {
+            return emptyList<SyncRecord>() to !state.bySeq.tailMap(since, false).isEmpty()
+        }
+        val est = minOf((current - since).coerceIn(0L, limit.toLong()).toInt(), state.recordCount.get().coerceAtLeast(0))
+        val result = ArrayList<SyncRecord>(est)
+        var hasMore = false
+        for (rec in state.bySeq.tailMap(since, false).values) {
+            if (result.size >= limit) {
+                hasMore = true
+                break
+            }
+            result.add(rec)
+        }
+        return result to hasMore
     }
 
     /**
      * FULL snapshot (legacy path): everything in the tenant's subtree. Retained for
      * first contacts without a cursor and diagnostics.
      */
-    fun snapshot(tenant: String): List<SyncRecord> = tenants[tenant]?.values?.flatMap { it.values.map { s -> s.record } } ?: emptyList()
+    fun snapshot(tenant: String): List<SyncRecord> = tenants[tenant]?.bySeq?.values?.toList() ?: emptyList()
 
     /** Direct read for tests/diagnostics. */
-    fun record(tenant: String, collection: String, key: String): SyncRecord? = tenants[tenant]?.get(collection)?.get(key)?.record
+    fun record(tenant: String, collection: String, key: String): SyncRecord? = tenants[tenant]?.collections?.get(collection)?.get(key)?.record
 
     /** Test seam: clears a tenant subtree. */
     fun clearTenant(tenant: String) {
         tenants.remove(tenant)
-        tenantSeq.remove(tenant)
     }
-
-    private fun recordsFor(tenant: String): Int = tenants[tenant]?.values?.sumOf { it.size } ?: 0
-
-    private fun nextSeq(tenant: String): Long = tenantSeq.computeIfAbsent(tenant) { AtomicLong() }.incrementAndGet()
 }

@@ -37,6 +37,10 @@ dependencies {
     testImplementation(kotlin("test"))
 }
 
+kotlin {
+    jvmToolchain(25)
+}
+
 application {
     mainClass.set("com.dexstudios.dex.server.MainKt")
 }
@@ -46,6 +50,19 @@ tasks.shadowJar {
     archiveFileName.set("dex-server-all.jar")
 }
 
+tasks.withType<JavaExec>().configureEach {
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+}
+
 tasks.withType<Test> {
     useJUnit()
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+}
+
+tasks.register<JavaExec>("stressWorkload") {
+    group = "verification"
+    description = "Runs a deterministic authenticated HTTP stress workload against the real DeX server for profiling."
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.dexstudios.dex.server.ServerStressWorkloadKt")
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
 }
