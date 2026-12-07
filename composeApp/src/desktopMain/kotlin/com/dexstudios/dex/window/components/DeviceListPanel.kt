@@ -390,7 +390,7 @@ private fun DeviceEmptyState(isVisible: Boolean) {
                     .fillMaxWidth()
                     .height(190.dp),
                 enabled = isVisible,
-                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface),
+                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
             )
 
             androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(4.dp))
@@ -398,7 +398,7 @@ private fun DeviceEmptyState(isVisible: Boolean) {
             Text(
                 text = "Searching for devices...",
                 fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.Medium,
             )
         }
