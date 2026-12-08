@@ -68,12 +68,80 @@ fn format_authority(ip: &str, port: u16) -> String {
     }
 }
 
-async fn connect_h3(
+struct PooledH3 {
+    conn: quinn::Connection,
+    send_req: h3::client::SendRequest<h3_quinn::OpenStreams, Bytes>,
+}
+
+fn shared_endpoint(is_ipv6: bool) -> Result<quinn::Endpoint, String> {
+    static V4: OnceLock<Mutex<Option<quinn::Endpoint>>> = OnceLock::new();
+    static V6: OnceLock<Mutex<Option<quinn::Endpoint>>> = OnceLock::new();
+    let slot = if is_ipv6 {
+        V6.get_or_init(|| Mutex::new(None))
+    } else {
+        V4.get_or_init(|| Mutex::new(None))
+    };
+
+    let mut guard = slot.lock().expect("endpoint slot poisoned");
+    if let Some(ep) = guard.as_ref() {
+        return Ok(ep.clone());
+    }
+
+    let bind_addr: SocketAddr = if is_ipv6 {
+        "[::]:0".parse().expect("valid IPv6 bind")
+    } else {
+        "0.0.0.0:0".parse().expect("valid IPv4 bind")
+    };
+    let client_cfg = make_client_config()?;
+    let mut endpoint = quinn::Endpoint::client(bind_addr)
+        .map_err(|e| format!("QUIC client socket bind failed: {e}"))?;
+    endpoint.set_default_client_config(client_cfg);
+    *guard = Some(endpoint.clone());
+    Ok(endpoint)
+}
+
+type PeerKey = (String, u16);
+type DialLock = Arc<tokio::sync::Mutex<()>>;
+
+fn h3_pool() -> &'static Mutex<HashMap<PeerKey, PooledH3>> {
+    static POOL: OnceLock<Mutex<HashMap<PeerKey, PooledH3>>> = OnceLock::new();
+    POOL.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn dial_lock_for(key: &PeerKey) -> DialLock {
+    static LOCKS: OnceLock<Mutex<HashMap<PeerKey, DialLock>>> = OnceLock::new();
+    let mut guard = LOCKS
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .expect("dial locks poisoned");
+    Arc::clone(
+        guard
+            .entry(key.clone())
+            .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(()))),
+    )
+}
+
+/// Returns the number of live (non-closed) pooled HTTP/3 connections.
+pub fn pooled_connection_count() -> usize {
+    let mut guard = h3_pool().lock().expect("h3 pool poisoned");
+    guard.retain(|_, entry| entry.conn.close_reason().is_none());
+    guard.len()
+}
+
+fn evict_pooled(key: &(String, u16), failed_conn: &quinn::Connection) {
+    let mut guard = h3_pool().lock().expect("h3 pool poisoned");
+    if let Some(entry) = guard.get(key)
+        && entry.conn.stable_id() == failed_conn.stable_id()
+    {
+        guard.remove(key);
+    }
+}
+
+async fn dial_h3_fresh(
     ip: &str,
     port: u16,
 ) -> Result<
     (
-        quinn::Endpoint,
         quinn::Connection,
         h3::client::SendRequest<h3_quinn::OpenStreams, Bytes>,
     ),
@@ -91,16 +159,7 @@ async fn connect_h3(
         }
     };
 
-    let bind_addr: SocketAddr = if addr.is_ipv6() {
-        "[::]:0".parse().expect("valid IPv6 bind")
-    } else {
-        "0.0.0.0:0".parse().expect("valid IPv4 bind")
-    };
-
-    let client_cfg = make_client_config()?;
-    let mut endpoint = quinn::Endpoint::client(bind_addr)
-        .map_err(|e| format!("QUIC client socket bind failed: {e}"))?;
-    endpoint.set_default_client_config(client_cfg);
+    let endpoint = shared_endpoint(addr.is_ipv6())?;
 
     let server_name = if ip.parse::<IpAddr>().is_ok() {
         "localhost"
@@ -121,11 +180,91 @@ async fn connect_h3(
         .await
         .map_err(|e| format!("H3 client handshake failed: {e}"))?;
 
+    let key = (ip.to_string(), port);
+    let conn_for_driver = conn.clone();
     tokio::spawn(async move {
         let _ = std::future::poll_fn(|cx| driver.poll_close(cx)).await;
+        evict_pooled(&key, &conn_for_driver);
     });
 
-    Ok((endpoint, conn, send_request))
+    Ok((conn, send_request))
+}
+
+async fn acquire_h3(
+    ip: &str,
+    port: u16,
+) -> Result<
+    (
+        quinn::Connection,
+        h3::client::SendRequest<h3_quinn::OpenStreams, Bytes>,
+        bool,
+    ),
+    String,
+> {
+    let key = (ip.to_string(), port);
+    {
+        let mut guard = h3_pool().lock().expect("h3 pool poisoned");
+        if let Some(entry) = guard.get(&key) {
+            if entry.conn.close_reason().is_none() {
+                return Ok((entry.conn.clone(), entry.send_req.clone(), true));
+            }
+            guard.remove(&key);
+        }
+    }
+
+    // Single-flight dial per (ip, port) so parallel file batches share one QUIC handshake.
+    let lock = dial_lock_for(&key);
+    let _dial_guard = lock.lock().await;
+
+    {
+        let mut guard = h3_pool().lock().expect("h3 pool poisoned");
+        if let Some(entry) = guard.get(&key) {
+            if entry.conn.close_reason().is_none() {
+                return Ok((entry.conn.clone(), entry.send_req.clone(), true));
+            }
+            guard.remove(&key);
+        }
+    }
+
+    let (conn, send_req) = dial_h3_fresh(ip, port).await?;
+    {
+        let mut guard = h3_pool().lock().expect("h3 pool poisoned");
+        guard.retain(|_, entry| entry.conn.close_reason().is_none());
+        guard.insert(
+            key,
+            PooledH3 {
+                conn: conn.clone(),
+                send_req: send_req.clone(),
+            },
+        );
+    }
+    Ok((conn, send_req, false))
+}
+
+async fn open_stream_with_retry(
+    ip: &str,
+    port: u16,
+    build_req: impl Fn() -> Result<Request<()>, String>,
+) -> Result<h3::client::RequestStream<h3_quinn::BidiStream<Bytes>, Bytes>, String> {
+    let key = (ip.to_string(), port);
+    let (conn, mut send_req, from_pool) = acquire_h3(ip, port).await?;
+    let req = build_req()?;
+    match send_req.send_request(req).await {
+        Ok(stream) => Ok(stream),
+        Err(first_err) if from_pool => {
+            evict_pooled(&key, &conn);
+            let (_fresh_conn, mut fresh_send_req, _) = acquire_h3(ip, port).await?;
+            let retry_req = build_req()?;
+            fresh_send_req
+                .send_request(retry_req)
+                .await
+                .map_err(|e| format!("H3 send_request failed after reconnect ({first_err}): {e}"))
+        }
+        Err(e) => {
+            evict_pooled(&key, &conn);
+            Err(format!("H3 send_request failed: {e}"))
+        }
+    }
 }
 
 /// Opens a streaming HTTP/3 POST upload. Returns handle > 0 on success, 0 on failure.
@@ -145,33 +284,23 @@ pub fn open_upload(ip: &str, port: u16, path_and_query: &str, content_length: i6
     let cancelled_task = Arc::clone(&cancelled);
 
     let task = rt.spawn(async move {
-        let conn_res = connect_h3(&ip_owned, port).await;
-        let (_endpoint, conn, mut send_req) = match conn_res {
-            Ok(v) => v,
-            Err(e) => {
-                let _ = ready_tx.send(Err(e));
-                let _ = res_tx.send(-1);
-                return;
+        let mut stream = match open_stream_with_retry(&ip_owned, port, || {
+            let mut builder = Request::builder()
+                .method(Method::POST)
+                .uri(uri.clone())
+                .header("content-type", "application/octet-stream");
+            if content_length >= 0 {
+                builder = builder.header("content-length", content_length.to_string());
             }
-        };
-
-        let mut builder = Request::builder()
-            .method(Method::POST)
-            .uri(uri)
-            .header("content-type", "application/octet-stream");
-        if content_length >= 0 {
-            builder = builder.header("content-length", content_length.to_string());
-        }
-        let Ok(req) = builder.body(()) else {
-            let _ = ready_tx.send(Err("invalid request".to_string()));
-            let _ = res_tx.send(-1);
-            return;
-        };
-
-        let mut stream = match send_req.send_request(req).await {
+            builder
+                .body(())
+                .map_err(|_| "invalid upload request".to_string())
+        })
+        .await
+        {
             Ok(s) => s,
             Err(e) => {
-                let _ = ready_tx.send(Err(format!("H3 send_request failed: {e}")));
+                let _ = ready_tx.send(Err(e));
                 let _ = res_tx.send(-1);
                 return;
             }
@@ -182,7 +311,6 @@ pub fn open_upload(ip: &str, port: u16, path_and_query: &str, content_length: i6
         while let Some(chunk) = rx.recv().await {
             if cancelled_task.load(Ordering::Acquire) {
                 stream.stop_sending(h3::error::Code::H3_REQUEST_CANCELLED);
-                conn.close(0u32.into(), b"cancelled");
                 let _ = res_tx.send(-1);
                 return;
             }
@@ -193,7 +321,7 @@ pub fn open_upload(ip: &str, port: u16, path_and_query: &str, content_length: i6
         }
 
         if cancelled_task.load(Ordering::Acquire) {
-            conn.close(0u32.into(), b"cancelled");
+            stream.stop_sending(h3::error::Code::H3_REQUEST_CANCELLED);
             let _ = res_tx.send(-1);
             return;
         }
@@ -206,13 +334,12 @@ pub fn open_upload(ip: &str, port: u16, path_and_query: &str, content_length: i6
         let status = match stream.recv_response().await {
             Ok(resp) => {
                 let code = i32::from(resp.status().as_u16());
-                // Drain any small response body before closing cleanly.
+                // Drain any small response body before completing cleanly.
                 while let Ok(Some(_)) = stream.recv_data().await {}
                 code
             }
             Err(_) => -1,
         };
-        conn.close(0u32.into(), b"done");
         let _ = res_tx.send(status);
     });
 
@@ -295,27 +422,22 @@ pub fn open_download(ip: &str, port: u16, path_and_query: &str) -> (u64, i32) {
     let cancelled_task = Arc::clone(&cancelled);
 
     let task = rt.spawn(async move {
-        let conn_res = connect_h3(&ip_owned, port).await;
-        let (_endpoint, conn, mut send_req) = match conn_res {
-            Ok(v) => v,
+        let mut stream = match open_stream_with_retry(&ip_owned, port, || {
+            Request::builder()
+                .method(Method::GET)
+                .uri(uri.clone())
+                .body(())
+                .map_err(|_| "invalid download request".to_string())
+        })
+        .await
+        {
+            Ok(s) => s,
             Err(e) => {
                 let _ = header_tx.send(Err(e));
                 return;
             }
         };
 
-        let Ok(req) = Request::builder().method(Method::GET).uri(uri).body(()) else {
-            let _ = header_tx.send(Err("invalid request".to_string()));
-            return;
-        };
-
-        let mut stream = match send_req.send_request(req).await {
-            Ok(s) => s,
-            Err(e) => {
-                let _ = header_tx.send(Err(format!("H3 GET send_request failed: {e}")));
-                return;
-            }
-        };
         if let Err(e) = stream.finish().await {
             let _ = header_tx.send(Err(format!("H3 GET finish failed: {e}")));
             return;
@@ -332,14 +454,13 @@ pub fn open_download(ip: &str, port: u16, path_and_query: &str) -> (u64, i32) {
         let _ = header_tx.send(Ok(status));
 
         if !(200..300).contains(&status) {
-            conn.close(0u32.into(), b"non-2xx");
+            stream.stop_sending(h3::error::Code::H3_REQUEST_CANCELLED);
             return;
         }
 
         loop {
             if cancelled_task.load(Ordering::Acquire) {
                 stream.stop_sending(h3::error::Code::H3_REQUEST_CANCELLED);
-                conn.close(0u32.into(), b"cancelled");
                 return;
             }
             match stream.recv_data().await {
@@ -349,17 +470,13 @@ pub fn open_download(ip: &str, port: u16, path_and_query: &str) -> (u64, i32) {
                         continue;
                     }
                     if tx.send(Ok(bytes)).await.is_err() {
-                        conn.close(0u32.into(), b"receiver-dropped");
+                        stream.stop_sending(h3::error::Code::H3_REQUEST_CANCELLED);
                         return;
                     }
                 }
-                Ok(None) => {
-                    conn.close(0u32.into(), b"done");
-                    return;
-                }
+                Ok(None) => return,
                 Err(e) => {
                     let _ = tx.send(Err(format!("H3 recv_data failed: {e}"))).await;
-                    conn.close(0u32.into(), b"error");
                     return;
                 }
             }

@@ -234,6 +234,7 @@ class MessageHandler(
             files,
             uploadReq.info.fingerprint,
             uploadReq.info.alias,
+            uploadReq.info.quicPort,
         )
     }
 

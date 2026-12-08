@@ -94,6 +94,7 @@ class ShareRoutesTest {
         RelayService.hostedFileLastAccess.clear()
         RelayService.relaySessionFiles.clear()
         RelayService.relaySessionAliases.clear()
+        onLocalShareTargetFiles = null
     }
 
     private fun Application.installShareRoutes() {
@@ -634,6 +635,38 @@ class ShareRoutesTest {
             assertEquals(payload.size, received.size)
             assertTrue(payload.contentEquals(received))
             assertTrue(RelayService.hostedFileLastAccess.containsKey("file-mb"))
+        } finally {
+            Files.deleteIfExists(tempFile)
+        }
+    }
+
+    @Test
+    fun `local share-target delivers targetless MSIX file payload to desktop handler`() = testApplication {
+        application { installShareRoutes() }
+        val tempFile = Files.createTempFile("dex_share_target", ".txt")
+        Files.writeString(tempFile, "shared from windows")
+        val received = mutableListOf<java.io.File>()
+        onLocalShareTargetFiles = { files -> received.addAll(files) }
+        try {
+            val ok = client.post("/local/share-target") {
+                contentType(ContentType.Application.Json)
+                setBody(Json.encodeToString(ShareTargetPayload(files = listOf(tempFile.toString()))))
+            }
+            assertEquals(HttpStatusCode.OK, ok.status)
+            assertEquals(listOf(tempFile.toFile()), received)
+
+            onLocalShareTargetFiles = null
+            val unprocessable = client.post("/local/share-target") {
+                contentType(ContentType.Application.Json)
+                setBody(Json.encodeToString(ShareTargetPayload(files = listOf(tempFile.toString()))))
+            }
+            assertEquals(HttpStatusCode.UnprocessableEntity, unprocessable.status)
+
+            val empty = client.post("/local/share-target") {
+                contentType(ContentType.Application.Json)
+                setBody(Json.encodeToString(ShareTargetPayload(files = emptyList())))
+            }
+            assertEquals(HttpStatusCode.BadRequest, empty.status)
         } finally {
             Files.deleteIfExists(tempFile)
         }

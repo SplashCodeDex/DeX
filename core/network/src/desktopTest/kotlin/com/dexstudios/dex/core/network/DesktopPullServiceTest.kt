@@ -14,6 +14,9 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.channels.WritableByteChannel
 import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -151,5 +154,80 @@ class DesktopPullServiceTest {
 
         assertTrue(capturedUrl.contains("item+1") || capturedUrl.contains("item%201"), "fileId must be URL encoded in $capturedUrl")
         assertTrue(capturedUrl.contains("token=secret%2Btoken%2Fvalue%3D%3D") || capturedUrl.contains("secret%2Btoken"), "Token must be URL encoded in $capturedUrl")
+    }
+
+    @Test
+    fun `pull prefers QUIC when available and falls back to HTTPS when QUIC fails`() = runBlocking {
+        val quicPayload = "Delivered over HTTP/3 QUIC"
+        var httpHits = 0
+        val httpEngine = MockEngine {
+            httpHits++
+            respond(
+                content = "HTTP fallback payload".toByteArray(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentLength, "21"),
+            )
+        }
+
+        val workingQuic = object : IQuicClient {
+            override val lastUploadProtocol: String = "h3"
+            override fun available(): Boolean = true
+            override fun uploadFile(
+                ip: String,
+                port: Int,
+                sessionId: String,
+                fileId: String,
+                fileName: String,
+                token: String,
+                stream: InputStream,
+                fileSize: Long,
+                onProgress: (Long) -> Unit,
+                onResult: (Boolean, Int) -> Unit,
+            ): Any? = null
+
+            override fun downloadFile(ip: String, port: Int, fileId: String, token: String?, output: WritableByteChannel, onProgress: (Long) -> Unit, onResult: (Boolean, Int, String) -> Unit): Any {
+                val bytes = quicPayload.toByteArray()
+                output.write(ByteBuffer.wrap(bytes))
+                onProgress(bytes.size.toLong())
+                onResult(true, 200, "h3")
+                return Any()
+            }
+        }
+
+        val quicPull = DesktopPullService(HttpClient(httpEngine), sessionTtlMillis = 0L, quicClient = workingQuic)
+        val file1 = PullFileDto(fileId = "q1", fileName = "quic.txt", size = quicPayload.length.toLong(), token = "tok")
+        quicPull.downloadBatch("127.0.0.1", 48424, 48426, listOf(file1), "fp-sender", "SenderDevice", quicPort = 48423).join()
+
+        assertEquals(0, httpHits, "HTTPS must not be hit when QUIC succeeds")
+        assertEquals(quicPayload, File(tempDir, "quic.txt").readText())
+
+        val failingQuic = object : IQuicClient {
+            override val lastUploadProtocol: String = ""
+            override fun available(): Boolean = true
+            override fun uploadFile(
+                ip: String,
+                port: Int,
+                sessionId: String,
+                fileId: String,
+                fileName: String,
+                token: String,
+                stream: InputStream,
+                fileSize: Long,
+                onProgress: (Long) -> Unit,
+                onResult: (Boolean, Int) -> Unit,
+            ): Any? = null
+
+            override fun downloadFile(ip: String, port: Int, fileId: String, token: String?, output: WritableByteChannel, onProgress: (Long) -> Unit, onResult: (Boolean, Int, String) -> Unit): Any {
+                onResult(false, -1, "")
+                return Any()
+            }
+        }
+
+        val fallbackPull = DesktopPullService(HttpClient(httpEngine), sessionTtlMillis = 0L, quicClient = failingQuic)
+        val file2 = PullFileDto(fileId = "q2", fileName = "fallback.txt", size = 21L, token = "tok")
+        fallbackPull.downloadBatch("127.0.0.1", 48424, 48426, listOf(file2), "fp-sender", "SenderDevice", quicPort = 48423).join()
+
+        assertEquals(1, httpHits, "HTTPS fallback must run when QUIC fails")
+        assertEquals("HTTP fallback payload", File(tempDir, "fallback.txt").readText())
     }
 }

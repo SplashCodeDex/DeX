@@ -137,6 +137,37 @@ class DesktopFileSendService(
         sendEntries(entries, targetFingerprint)
     }
 
+    /**
+     * Sends a mixed selection of files and folders (e.g. from Windows Share Target) in a
+     * single transfer session, preserving relative paths for any shared directories.
+     */
+    fun sendMixed(items: List<File>, targetFingerprint: String? = null) {
+        val regularFiles = items.filter { it.isFile }
+        val dirRoots = items.filter { it.isDirectory }
+        if (dirRoots.isEmpty()) {
+            sendFiles(regularFiles, targetFingerprint)
+            return
+        }
+        if (regularFiles.isEmpty()) {
+            sendFolders(dirRoots, targetFingerprint)
+            return
+        }
+        val ancestor = if (dirRoots.size == 1) {
+            dirRoots.first().parentFile ?: dirRoots.first()
+        } else {
+            commonAncestor(dirRoots) ?: dirRoots.first().parentFile
+        }
+        val entries = mutableListOf<Pair<File, String?>>()
+        regularFiles.forEach { entries.add(it to null) }
+        for (root in dirRoots) {
+            root.walkTopDown().filter { it.isFile }.forEach { file ->
+                val rel = ancestor?.let { file.relativeToOrNull(it)?.invariantSeparatorsPath } ?: file.name
+                entries.add(file to rel)
+            }
+        }
+        sendEntries(entries, targetFingerprint)
+    }
+
     /** Entry-point wrapper used by drag-drop / dialogs (no relative paths). */
     @Synchronized
     private fun sendEntries(entries: List<Pair<File, String?>>, targetFingerprint: String?) {

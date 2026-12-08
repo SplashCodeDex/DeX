@@ -49,7 +49,6 @@ pub fn is_allowed_quic_path(path: &str) -> bool {
             | "/api/localsend/v2/cancel"
             | "/api/localsend/v2/download"
             | "/api/localsend/v2/info"
-            | "/api/localsend/v2/register"
     ) || path.starts_with("/download/")
 }
 
@@ -139,8 +138,20 @@ pub fn stop_server(id: u64) {
         guard.remove(&id)
     };
     if let Some(inst) = instance {
-        inst.endpoint.close(0u32.into(), b"shutdown");
-        inst.accept_task.abort();
+        let ServerInstance {
+            endpoint,
+            accept_task,
+            ..
+        } = inst;
+        endpoint.close(0u32.into(), b"shutdown");
+        accept_task.abort();
+        shared_runtime().block_on(async move {
+            let _ = accept_task.await;
+            let _ =
+                tokio::time::timeout(std::time::Duration::from_millis(500), endpoint.wait_idle())
+                    .await;
+            drop(endpoint);
+        });
     }
 }
 
@@ -241,7 +252,14 @@ async fn handle_h3_request<T>(
     let mut h3_resp = Response::builder().status(status);
     for (name, value) in upstream_resp.headers() {
         let n = name.as_str();
-        if matches!(n, "content-type" | "content-length" | "content-disposition") {
+        if matches!(
+            n,
+            "content-type"
+                | "content-length"
+                | "content-disposition"
+                | "accept-ranges"
+                | "content-range"
+        ) {
             h3_resp = h3_resp.header(n, value.as_bytes());
         }
     }

@@ -14,7 +14,25 @@ try {
     }
     New-Item -ItemType Directory -Path $PayloadDir | Out-Null
 
-    # 1. Build Compose Multiplatform Distributable
+    # 1. Build Rust HTTP/3 QUIC native library BEFORE Gradle packaging so it embeds into
+    # core:network's JAR resources (`/native/windows-x64/dex_quic.dll`).
+    $QuicDir = Join-Path $Root "native\dex-quic"
+    $QuicDll = Join-Path $QuicDir "target\release\dex_quic.dll"
+    if (Test-Path $QuicDir) {
+        Write-Host "Building Rust HTTP/3 QUIC library (dex_quic.dll)..." -ForegroundColor Cyan
+        Set-Location $QuicDir
+        & cargo build --release
+        if ($LASTEXITCODE -ne 0) {
+            throw "cargo build for native/dex-quic failed (exit code $LASTEXITCODE)."
+        }
+        if (Test-Path $QuicDll) {
+            $NativeResDir = Join-Path $Root "core\network\src\desktopMain\resources\native\windows-x64"
+            New-Item -ItemType Directory -Force -Path $NativeResDir | Out-Null
+            Copy-Item -Path $QuicDll -Destination $NativeResDir -Force
+        }
+    }
+
+    # 2. Build Compose Multiplatform Distributable
     Write-Host "Building Compose Desktop Distributable..." -ForegroundColor Cyan
     Set-Location $Root
     .\gradlew.bat :composeApp:createDistributable
@@ -29,8 +47,12 @@ try {
 
     Write-Host "Copying Compose payload..." -ForegroundColor Cyan
     Copy-Item -Path "$ComposeOutDir\*" -Destination $PayloadDir -Recurse -Force
+    if (Test-Path $QuicDll) {
+        Copy-Item -Path $QuicDll -Destination (Join-Path $PayloadDir "app") -Force
+        Copy-Item -Path $QuicDll -Destination $PayloadDir -Force
+    }
 
-    # 2. Build Rust Share Target (zero-.NET WinRT shim)
+    # 3. Build Rust Share Target (zero-.NET WinRT shim)
     $ProjDir = Join-Path $Root "DeXShareTarget"
     Write-Host "Building Rust Share Target ($Configuration)..." -ForegroundColor Cyan
     Set-Location $ProjDir
@@ -48,22 +70,6 @@ try {
 
     Write-Host "Copying Rust Share Target executable..." -ForegroundColor Cyan
     Copy-Item -Path $ShareExe -Destination $PayloadDir -Force
-
-    # 2b. Build Rust HTTP/3 QUIC native library (dex_quic.dll)
-    $QuicDir = Join-Path $Root "native\dex-quic"
-    if (Test-Path $QuicDir) {
-        Write-Host "Building Rust HTTP/3 QUIC library (dex_quic.dll)..." -ForegroundColor Cyan
-        Set-Location $QuicDir
-        & cargo build --release
-        if ($LASTEXITCODE -ne 0) {
-            throw "cargo build for native/dex-quic failed (exit code $LASTEXITCODE)."
-        }
-        $QuicDll = Join-Path $QuicDir "target\release\dex_quic.dll"
-        if (Test-Path $QuicDll) {
-            Copy-Item -Path $QuicDll -Destination (Join-Path $PayloadDir "app") -Force
-            Copy-Item -Path $QuicDll -Destination $PayloadDir -Force
-        }
-    }
 
     # 3. Copy Assets
     Write-Host "Copying Assets for MSIX package..." -ForegroundColor Cyan
