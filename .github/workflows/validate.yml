@@ -128,3 +128,22 @@ jobs:
       - name: Build and test Android app (standalone project in DeX/)
         working-directory: DeX
         run: sh ./gradlew :app:assembleDebug :app:testDebugUnitTest --console=plain
+
+  validate-website:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: website/package-lock.json
+
+      - name: Install, type-check, and build website
+        working-directory: website
+        run: |
+          npm ci
+          npm run check
+          npm run build

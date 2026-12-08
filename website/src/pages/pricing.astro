@@ -8,9 +8,9 @@ import SiteFooter from '../components/landing/SiteFooter.astro';
 ---
 
 <LandingLayout title={`Pricing — ${site.name}`} description="Everyday transfers between your devices are free, forever. DeX Pro adds sending across the internet — $29 once, lifetime updates.">
-  <div id="main-content" class="relative flex min-h-screen flex-col overflow-x-hidden">
+  <div class="relative flex min-h-screen flex-col overflow-x-hidden">
     <PageHeader />
-    <main class="flex-1">
+    <main id="main-content" class="flex-1">
       <Pricing />
       <FinalCta />
     </main>
@@ -20,8 +20,6 @@ import SiteFooter from '../components/landing/SiteFooter.astro';
 
 <script>
   import { enhancePage } from '../scripts/pageEnhance';
-  import { initLogoMorph } from '../scripts/logoMorph';
 
   enhancePage();
-  initLogoMorph();
 </script>

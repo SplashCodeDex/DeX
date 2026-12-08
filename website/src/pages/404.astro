@@ -1,0 +1,47 @@
+---
+import { site } from '../data/site';
+import LandingLayout from '../layouts/LandingLayout.astro';
+import PageHeader from '../components/landing/PageHeader.astro';
+import SiteFooter from '../components/landing/SiteFooter.astro';
+---
+
+<LandingLayout title={`Page not found — ${site.name}`} description={`The page you were looking for could not be found on ${site.name}.`}>
+  <div class="relative flex min-h-screen flex-col overflow-x-hidden">
+    <PageHeader />
+    <main id="main-content" class="flex flex-1 items-center justify-center px-4 py-20">
+      <div class="glass-card mx-auto w-full max-w-xl rounded-3xl p-10 text-center shadow-lg sm:p-14">
+        <p class="font-brand text-2xl font-semibold text-primary-600 dark:text-primary-400">404</p>
+        <h1 class="mt-2 text-balance text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl">
+          Page not found
+        </h1>
+        <p class="mx-auto mt-4 max-w-md text-base leading-relaxed text-muted-foreground">
+          That link doesn&rsquo;t match a page here. Head back home or jump straight to downloads.
+        </p>
+        <div class="mt-8 flex flex-wrap items-center justify-center gap-4">
+          <a
+            id="notfound-home-cta"
+            href="/"
+            class="group relative inline-flex h-11 items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg px-6 text-sm font-medium text-white shadow-lg shadow-primary-500/20 transition-all duration-200 hover:shadow-primary-500/30 focus-visible:ring-2 focus-visible:ring-primary-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none active:scale-[0.98] hover:shadow-md bg-gradient-to-r from-primary-600 to-primary-500 hover:from-primary-700 hover:to-primary-600 dark:from-primary-500 dark:to-primary-400 dark:hover:from-primary-600 dark:hover:to-primary-500 cursor-pointer"
+          >
+            <span class="pointer-events-none absolute inset-0 bg-white/20 opacity-0 transition-opacity duration-200 group-hover:opacity-100"></span>
+            Back to home
+          </a>
+          <a
+            id="notfound-download-cta"
+            href={site.downloadPage}
+            class="inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-input bg-background/50 px-6 text-sm font-medium text-foreground backdrop-blur-md transition-all duration-200 hover:bg-muted hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none active:scale-[0.98] cursor-pointer"
+          >
+            Download
+          </a>
+        </div>
+      </div>
+    </main>
+    <SiteFooter />
+  </div>
+</LandingLayout>
+
+<script>
+  import { enhancePage } from '../scripts/pageEnhance';
+
+  enhancePage();
+</script>

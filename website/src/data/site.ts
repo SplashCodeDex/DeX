@@ -1,11 +1,25 @@
+import fs from 'node:fs';
+
+function readDesktopVersion(): string {
+  try {
+    const gradleFile = new URL('../../../composeApp/build.gradle.kts', import.meta.url);
+    const content = fs.readFileSync(gradleFile, 'utf8');
+    const match = content.match(/val\s+dexVersionName\s*=\s*"([^"]+)"/);
+    if (match?.[1]) return match[1];
+  } catch {
+    // Fallback when website/ is built outside the monorepo tree.
+  }
+  return '1.0.0';
+}
+
 export const site = {
   name: 'DeX',
   studio: 'Dex Studios',
   description:
-    'DeX moves files straight between your Android phone and your Windows or macOS computer over Wi-Fi. No cables, no cloud, no accounts — scan once and send.',
+    'DeX moves files straight between your devices over Wi-Fi. No cables, no accounts — scan once and send.',
   downloadPage: '/download',
   pricingPage: '/pricing',
-  latestVersion: '10.1',
+  latestVersion: readDesktopVersion(),
   receivedFolder: '~/Downloads/DeX',
   /**
    * Release targets. Buttons never show the host name in the UI; swap these
@@ -15,7 +29,7 @@ export const site = {
   desktop: [
     { id: 'windows', name: 'Windows', requirement: 'Windows 10+', available: true, icon: '/assets/platform/win.png' },
     { id: 'macos', name: 'macOS', requirement: 'macOS 12+', available: true, icon: '/assets/platform/mac.png' },
-    { id: 'linux', name: 'Linux', requirement: 'At launch', available: false, icon: '/assets/platform/linux.png' },
+    { id: 'linux', name: 'Linux', requirement: 'Coming soon', available: false, icon: '/assets/platform/linux.png' },
   ],
   mobile: [
     {
@@ -43,11 +57,11 @@ export const site = {
       price: '$0',
       period: 'forever',
       features: [
-        'Phone-to-computer transfers on the same Wi-Fi',
+        'Device-to-device transfers on the same Wi-Fi',
         'Connect by scanning a code',
-        'Copy on your phone, paste on your computer',
+        'Copy on one device, paste on another',
         'Browse folders on either device before sending',
-        'Windows, macOS, and Android',
+        'Windows and macOS (mobile apps coming soon)',
       ],
     },
     pro: {

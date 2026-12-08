@@ -3,65 +3,102 @@ import { site } from '../../data/site';
 ---
 
 <header class="relative z-40 p-6 md:py-8">
-  <div class="mx-auto flex max-w-5xl items-center justify-between">
-    <a href="/" class="group flex items-center gap-3" data-logo-trigger aria-label="DeX home">
-      <img
-        src="/assets/logos/dex-dark.png"
-        alt="DeX"
-        width="240"
-        height="240"
-        loading="eager"
-        class="h-12 w-auto transition-transform group-hover:scale-110 dark:hidden"
-      />
-      <img
-        src="/assets/logos/dex-light.png"
-        alt="DeX"
-        width="240"
-        height="240"
-        loading="eager"
-        class="hidden h-12 w-auto transition-transform group-hover:scale-110 dark:block"
-      />
-    </a>
+  <nav aria-label="Subpage navigation" class="mx-auto max-w-5xl">
+    <div class="flex items-center justify-between">
+      <a id="page-logo-link" href="/" class="group flex items-center gap-3" aria-label="DeX home">
+        <img
+          src="/assets/logos/dex-dark.png"
+          alt="DeX"
+          width="240"
+          height="240"
+          loading="eager"
+          class="h-12 w-auto transition-transform group-hover:scale-110 dark:hidden"
+        />
+        <img
+          src="/assets/logos/dex-light.png"
+          alt="DeX"
+          width="240"
+          height="240"
+          loading="eager"
+          class="hidden h-12 w-auto transition-transform group-hover:scale-110 dark:block"
+        />
+      </a>
 
-    <div class="flex items-center gap-4">
-      <a
-        href={site.pricingPage}
-        class="hidden text-sm font-medium text-muted-foreground transition-colors hover:text-primary-400 md:block"
-      >
-        Pricing
-      </a>
-      <button
-        type="button"
-        aria-label="Toggle theme"
-        data-theme-toggle
-        class="relative inline-flex h-10 w-10 cursor-pointer items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-xl text-muted-foreground transition-all duration-300 focus-visible:ring-2 focus-visible:ring-primary-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none active:scale-[0.98] [&_svg]:size-4 [&_svg]:shrink-0 hover:bg-black/5 hover:text-foreground active:bg-black/10 dark:hover:bg-white/5 dark:active:bg-white/10 shadow-none hover:shadow-none border-none bg-transparent"
-      >
-        <span class="theme-icon theme-icon-sun grid place-items-center">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="!size-5 text-amber-500 fill-amber-500/20">
-            <circle cx="12" cy="12" r="4"></circle>
-            <path d="M12 2v2"></path>
-            <path d="M12 20v2"></path>
-            <path d="m4.93 4.93 1.41 1.41"></path>
-            <path d="m17.66 17.66 1.41 1.41"></path>
-            <path d="M2 12h2"></path>
-            <path d="M20 12h2"></path>
-            <path d="m6.34 17.66-1.41 1.41"></path>
-            <path d="m19.07 4.93-1.41 1.41"></path>
+      <div class="flex items-center gap-2 sm:gap-4">
+        <a
+          href="/"
+          class="hidden text-sm font-medium text-muted-foreground transition-colors hover:text-primary-400 md:block"
+        >
+          Home
+        </a>
+        <a
+          href={site.pricingPage}
+          class="hidden text-sm font-medium text-muted-foreground transition-colors hover:text-primary-400 md:block"
+        >
+          Pricing
+        </a>
+        <button
+          id="page-theme-toggle"
+          type="button"
+          aria-label="Toggle theme"
+          data-theme-toggle
+          class="relative inline-flex h-10 w-10 cursor-pointer items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-xl text-muted-foreground transition-all duration-300 focus-visible:ring-2 focus-visible:ring-primary-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none active:scale-[0.98] [&_svg]:size-4 [&_svg]:shrink-0 hover:bg-black/5 hover:text-foreground active:bg-black/10 dark:hover:bg-white/5 dark:active:bg-white/10 shadow-none hover:shadow-none border-none bg-transparent"
+        >
+          <span class="theme-icon theme-icon-sun grid place-items-center">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="!size-5 text-amber-500 fill-amber-500/20">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2"></path>
+              <path d="M12 20v2"></path>
+              <path d="m4.93 4.93 1.41 1.41"></path>
+              <path d="m17.66 17.66 1.41 1.41"></path>
+              <path d="M2 12h2"></path>
+              <path d="M20 12h2"></path>
+              <path d="m6.34 17.66-1.41 1.41"></path>
+              <path d="m19.07 4.93-1.41 1.41"></path>
+            </svg>
+          </span>
+          <span class="theme-icon theme-icon-moon grid place-items-center">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="!size-5 text-blue-400 fill-blue-400/20">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+            </svg>
+          </span>
+        </button>
+        <a
+          id="page-nav-download"
+          href={site.downloadPage}
+          class="group relative inline-flex h-10 items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-full px-5 py-2 text-sm font-medium text-white shadow-lg shadow-primary-500/20 transition-all duration-200 hover:shadow-primary-500/25 focus-visible:ring-2 focus-visible:ring-primary-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none active:scale-[0.98] [&_svg]:size-4 [&_svg]:shrink-0 hover:shadow-md bg-gradient-to-r from-primary-600 to-primary-500 hover:from-primary-700 hover:to-primary-600 dark:from-primary-500 dark:to-primary-400 dark:hover:from-primary-600 dark:hover:to-primary-500 cursor-pointer"
+        >
+          <span class="pointer-events-none absolute inset-0 bg-white/20 opacity-0 transition-opacity duration-200 group-hover:opacity-100"></span>
+          Download
+        </a>
+        <button
+          id="page-mobile-menu-toggle"
+          type="button"
+          aria-label="Open navigation menu"
+          aria-expanded="false"
+          aria-controls="page-mobile-menu"
+          data-mobile-menu-toggle
+          class="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl text-foreground/80 transition-colors hover:bg-black/5 hover:text-foreground dark:hover:bg-white/5 md:hidden"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5">
+            <line x1="4" x2="20" y1="6" y2="6"></line>
+            <line x1="4" x2="20" y1="12" y2="12"></line>
+            <line x1="4" x2="20" y1="18" y2="18"></line>
           </svg>
-        </span>
-        <span class="theme-icon theme-icon-moon grid place-items-center">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="!size-5 text-blue-400 fill-blue-400/20">
-            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
-          </svg>
-        </span>
-      </button>
-      <a
-        href={site.downloadPage}
-        class="group relative inline-flex h-10 items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-full px-5 py-2 text-sm font-medium text-white shadow-lg shadow-primary-500/20 transition-all duration-200 hover:shadow-primary-500/25 focus-visible:ring-2 focus-visible:ring-primary-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none active:scale-[0.98] [&_svg]:size-4 [&_svg]:shrink-0 hover:shadow-md bg-gradient-to-r from-primary-600 to-primary-500 hover:from-primary-700 hover:to-primary-600 dark:from-primary-500 dark:to-primary-400 dark:hover:from-primary-600 dark:hover:to-primary-500 cursor-pointer"
-      >
-        <span class="pointer-events-none absolute inset-0 bg-white/20 opacity-0 transition-opacity duration-200 group-hover:opacity-100"></span>
-        Download
-      </a>
+        </button>
+      </div>
     </div>
-  </div>
+
+    <div
+      id="page-mobile-menu"
+      class="glass-card mt-3 hidden rounded-2xl p-3 shadow-xl md:hidden"
+    >
+      <div class="flex flex-col gap-1">
+        <a href="/" class="rounded-xl px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted">Home</a>
+        <a href="/#how" class="rounded-xl px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted">How it works</a>
+        <a href="/#features" class="rounded-xl px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted">Features</a>
+        <a href={site.pricingPage} class="rounded-xl px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted">Pricing</a>
+      </div>
+    </div>
+  </nav>
 </header>

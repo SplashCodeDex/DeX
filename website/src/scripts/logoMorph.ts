@@ -1,4 +1,4 @@
-import lottie from 'lottie-web';
+import lottie from 'lottie-web/build/player/lottie_light';
 import type { AnimationItem } from 'lottie-web';
 
 /**
@@ -73,7 +73,7 @@ export function initLogoMorph(): void {
   /** Shared cycle sign: 1 = stages run their base direction, -1 = flipped. */
   let cycleDir: 1 | -1 = 1;
   let flipTimer = 0;
-  let visibleStages = 0;
+  const visibleStages = new Set<Element>();
 
   /** Play one arrow slide toward the entry's current facing, then chain. */
   const playAccentRound = (entry: { anim: AnimationItem; stage: HTMLElement; facing: 'left' | 'right' }) => {
@@ -145,7 +145,7 @@ export function initLogoMorph(): void {
 
   const flipCycle = () => {
     if (players.length === 0) return;
-    if (document.hidden || visibleStages === 0) {
+    if (document.hidden || visibleStages.size === 0) {
       scheduleFlip();
       return;
     }
@@ -232,9 +232,12 @@ export function initLogoMorph(): void {
   const visibilityObserver = new IntersectionObserver(
     (entries) => {
       entries.forEach((entry) => {
-        visibleStages += entry.isIntersecting ? 1 : -1;
+        if (entry.isIntersecting) {
+          visibleStages.add(entry.target);
+        } else {
+          visibleStages.delete(entry.target);
+        }
       });
-      visibleStages = Math.max(0, visibleStages);
     },
     { threshold: 0.25 },
   );
@@ -243,6 +246,11 @@ export function initLogoMorph(): void {
   document.querySelectorAll<HTMLElement>('[data-logo-trigger]').forEach((trigger) => {
     trigger.addEventListener('click', (event) => {
       if (players.length === 0) return;
+      const anchor = trigger instanceof HTMLAnchorElement ? trigger : trigger.closest('a');
+      if (anchor) {
+        const targetUrl = new URL(anchor.href, window.location.href);
+        if (targetUrl.pathname !== window.location.pathname) return;
+      }
       event.preventDefault();
       window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
       window.setTimeout(flipCycle, reduced ? 0 : 350);

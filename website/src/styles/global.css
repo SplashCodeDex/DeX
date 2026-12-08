@@ -1,27 +1,27 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/manrope';
 @import '@fontsource-variable/bricolage-grotesque';
-@import '@fontsource-variable/space-grotesk';
 @import '@fontsource-variable/caveat';
 
-/* DeX logo face: bundled copy of the locally installed 'Creepy Notes'
-   (public/assets/fonts/CreepyNotes.ttf); local() short-circuits where installed. */
+/* DeX logo face: subsetted WOFF2 ('D', 'e', 'X') of 'Creepy Notes'
+   (public/assets/fonts/CreepyNotes.woff2); local() short-circuits where installed. */
 @font-face {
   font-family: 'Creepy Notes';
   src:
     local('Creepy Notes'),
-    url('/assets/fonts/CreepyNotes.ttf') format('truetype');
+    url('/assets/fonts/CreepyNotes.woff2') format('woff2');
   font-display: swap;
   font-style: normal;
   font-weight: 400;
+  unicode-range: U+0044, U+0058, U+0065;
 }
 
 @custom-variant dark (&:is(.dark *));
 
 @theme {
   --font-sans: 'Manrope Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-display: 'Bricolage Grotesque Variable', 'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-brand: 'Caveat Variable', 'Space Grotesk Variable', cursive;
+  --font-display: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-brand: 'Caveat Variable', cursive;
   --font-logo: 'Creepy Notes', 'Caveat Variable', cursive;
 
   --color-primary-50: oklch(95% 0.025 261.4);

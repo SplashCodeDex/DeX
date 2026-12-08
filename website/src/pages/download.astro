@@ -6,10 +6,10 @@ import DownloadSection from '../components/landing/DownloadSection.astro';
 import SiteFooter from '../components/landing/SiteFooter.astro';
 ---
 
-<LandingLayout title={`Download — ${site.name}`} description="Get DeX free for Windows and macOS, with Android and iOS companion apps at launch. Scan once and send files straight between devices.">
-  <div id="main-content" class="relative flex min-h-screen flex-col overflow-x-hidden">
+<LandingLayout title={`Download — ${site.name}`} description="Get DeX free for Windows and macOS, with Android and iOS companion apps coming soon. Scan once and send files straight between devices." preloadMorph={true}>
+  <div class="relative flex min-h-screen flex-col overflow-x-hidden">
     <PageHeader />
-    <main class="flex-1">
+    <main id="main-content" class="flex-1">
       <DownloadSection />
     </main>
     <SiteFooter />
