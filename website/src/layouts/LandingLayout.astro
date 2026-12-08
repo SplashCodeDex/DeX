@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import { withBase } from '../data/site';
 
 interface Props {
   title: string;
@@ -8,7 +9,8 @@ interface Props {
 }
 const { title, description, preloadMorph = false } = Astro.props;
 const canonicalUrl = Astro.site ? new URL(Astro.url.pathname, Astro.site).toString() : undefined;
-const ogImageUrl = Astro.site ? new URL('/og.png', Astro.site).toString() : '/og.png';
+const ogImagePath = withBase('/og.png');
+const ogImageUrl = Astro.site ? new URL(ogImagePath, Astro.site).toString() : ogImagePath;
 ---
 
 <!doctype html>
@@ -32,11 +34,11 @@ const ogImageUrl = Astro.site ? new URL('/og.png', Astro.site).toString() : '/og
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImageUrl} />
-    <link rel="icon" type="image/png" sizes="64x64" href="/assets/logos/favicon-dark.png" media="(prefers-color-scheme: light)" />
-    <link rel="icon" type="image/png" sizes="64x64" href="/assets/logos/favicon-light.png" media="(prefers-color-scheme: dark)" />
-    {preloadMorph && <link rel="preload" as="fetch" href="/assets/brand/dex-morph.json" crossorigin />}
-    <link rel="preload" as="image" href="/assets/logos/dex-dark.png" media="(prefers-color-scheme: light)" />
-    <link rel="preload" as="image" href="/assets/logos/dex-light.png" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/png" sizes="64x64" href={withBase('/assets/logos/favicon-dark.png')} media="(prefers-color-scheme: light)" />
+    <link rel="icon" type="image/png" sizes="64x64" href={withBase('/assets/logos/favicon-light.png')} media="(prefers-color-scheme: dark)" />
+    {preloadMorph && <link rel="preload" as="fetch" href={withBase('/assets/brand/dex-morph.json')} crossorigin />}
+    <link rel="preload" as="image" href={withBase('/assets/logos/dex-dark.png')} media="(prefers-color-scheme: light)" />
+    <link rel="preload" as="image" href={withBase('/assets/logos/dex-light.png')} media="(prefers-color-scheme: dark)" />
     <script is:inline>
       (function () {
         try {

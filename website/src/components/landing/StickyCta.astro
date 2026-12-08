@@ -1,15 +1,17 @@
 ---
-import { site } from '../../data/site';
+import { site, withBase } from '../../data/site';
 
+const logoDark = withBase('/assets/logos/dex-dark.png');
+const logoLight = withBase('/assets/logos/dex-light.png');
 const arrowRight =
   '<path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path>';
 ---
 
 <div id="sticky-cta" class="sticky-cta">
   <div class="pointer-events-auto flex items-center justify-between rounded-full border border-black/10 bg-background/80 px-5 py-3 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-black/60 sm:px-6">
-    <a id="sticky-logo-link" href="/" class="flex items-center gap-3" aria-label="DeX home">
+    <a id="sticky-logo-link" href={site.homePage} class="flex items-center gap-3" aria-label="DeX home">
       <img
-        src="/assets/logos/dex-dark.png"
+        src={logoDark}
         alt="DeX"
         width="480"
         height="480"
@@ -17,7 +19,7 @@ const arrowRight =
         class="h-10 w-auto dark:hidden"
       />
       <img
-        src="/assets/logos/dex-light.png"
+        src={logoLight}
         alt="DeX"
         width="480"
         height="480"

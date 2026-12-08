@@ -1,5 +1,13 @@
 import fs from 'node:fs';
 
+const basePrefix = import.meta.env.BASE_URL.replace(/\/+$/, '');
+
+/** Prefix an app-root path (e.g. '/download', '/assets/...') with Astro's configured base path. */
+export function withBase(path: string): string {
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return `${basePrefix}${normalized}`;
+}
+
 function readDesktopVersion(): string {
   try {
     const gradleFile = new URL('../../../composeApp/build.gradle.kts', import.meta.url);
@@ -17,8 +25,9 @@ export const site = {
   studio: 'Dex Studios',
   description:
     'DeX moves files straight between your devices over Wi-Fi. No cables, no accounts — scan once and send.',
-  downloadPage: '/download',
-  pricingPage: '/pricing',
+  homePage: withBase('/'),
+  downloadPage: withBase('/download'),
+  pricingPage: withBase('/pricing'),
   latestVersion: readDesktopVersion(),
   receivedFolder: '~/Downloads/DeX',
   /**
@@ -27,18 +36,18 @@ export const site = {
    */
   releaseUrl: 'https://github.com/SplashCodeDex/DeX/releases/latest',
   desktop: [
-    { id: 'windows', name: 'Windows', requirement: 'Windows 10+', available: true, icon: '/assets/platform/win.png' },
-    { id: 'macos', name: 'macOS', requirement: 'macOS 12+', available: true, icon: '/assets/platform/mac.png' },
-    { id: 'linux', name: 'Linux', requirement: 'Coming soon', available: false, icon: '/assets/platform/linux.png' },
+    { id: 'windows', name: 'Windows', requirement: 'Windows 10+', available: true, icon: withBase('/assets/platform/win.png') },
+    { id: 'macos', name: 'macOS', requirement: 'macOS 12+', available: true, icon: withBase('/assets/platform/mac.png') },
+    { id: 'linux', name: 'Linux', requirement: 'Coming soon', available: false, icon: withBase('/assets/platform/linux.png') },
   ],
   mobile: [
     {
       id: 'ios',
       name: 'iPhone & iPad',
       requirement: 'Companion app',
-      icon: '/assets/platform/apple.png',
-      iconDark: '/assets/platform/apple-white.png',
-      badge: '/assets/stores/appstore.svg',
+      icon: withBase('/assets/platform/apple.png'),
+      iconDark: withBase('/assets/platform/apple-white.png'),
+      badge: withBase('/assets/stores/appstore.svg'),
       badgeAlt: 'Download on the App Store',
       available: false,
     },
@@ -46,8 +55,8 @@ export const site = {
       id: 'android',
       name: 'Android',
       requirement: 'Companion app',
-      icon: '/assets/platform/android.png',
-      badge: '/assets/stores/googleplaystore.svg',
+      icon: withBase('/assets/platform/android.png'),
+      badge: withBase('/assets/stores/googleplaystore.svg'),
       badgeAlt: 'Get it on Google Play',
       available: false,
     },

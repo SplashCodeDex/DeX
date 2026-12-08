@@ -1,5 +1,9 @@
 ---
-import { site } from '../../data/site';
+import { site, withBase } from '../../data/site';
+
+const logoDark = withBase('/assets/logos/dex-dark.png');
+const logoLight = withBase('/assets/logos/dex-light.png');
+const arrowDownSrc = withBase('/assets/brand/arrow-down.json');
 ---
 
 <section class="relative flex min-h-screen w-full items-center justify-center px-4 py-28 sm:py-32">
@@ -12,7 +16,7 @@ import { site } from '../../data/site';
     <div class="relative mx-auto flex items-center justify-center gap-1 sm:gap-2">
       <div class="relative h-28 w-28 shrink-0 sm:h-52 sm:w-52" data-logo-morph>
         <img
-          src="/assets/logos/dex-dark.png"
+          src={logoDark}
           alt="DeX"
           width="240"
           height="240"
@@ -20,7 +24,7 @@ import { site } from '../../data/site';
           class="morph-fallback absolute inset-0 h-full w-full object-contain dark:hidden"
         />
         <img
-          src="/assets/logos/dex-light.png"
+          src={logoLight}
           alt=""
           aria-hidden="true"
           width="240"
@@ -32,12 +36,12 @@ import { site } from '../../data/site';
       <div
         class="pointer-events-none relative h-12 w-12 shrink-0 accent-alt sm:h-20 sm:w-20"
         data-logo-accent
-        data-logo-src="/assets/brand/arrow-down.json"
+        data-logo-src={arrowDownSrc}
         aria-hidden="true"
       ></div>
       <div class="relative h-28 w-28 shrink-0 sm:h-52 sm:w-52" data-logo-morph="reverse" aria-hidden="true">
         <img
-          src="/assets/logos/dex-dark.png"
+          src={logoDark}
           alt=""
           aria-hidden="true"
           width="240"
@@ -46,7 +50,7 @@ import { site } from '../../data/site';
           class="morph-fallback absolute inset-0 h-full w-full object-contain dark:hidden"
         />
         <img
-          src="/assets/logos/dex-light.png"
+          src={logoLight}
           alt=""
           aria-hidden="true"
           width="240"
@@ -90,9 +94,9 @@ import { site } from '../../data/site';
 
   <nav aria-label="Primary navigation" class="absolute inset-x-0 top-0 z-50 p-6 md:py-8">
     <div class="pointer-events-none mx-auto flex max-w-5xl items-center justify-between">
-      <a id="hero-logo-link" href="/" class="group pointer-events-auto flex items-center gap-3" data-logo-trigger aria-label="DeX home">
+      <a id="hero-logo-link" href={site.homePage} class="group pointer-events-auto flex items-center gap-3" data-logo-trigger aria-label="DeX home">
         <img
-          src="/assets/logos/dex-dark.png"
+          src={logoDark}
           alt="DeX"
           width="480"
           height="480"
@@ -100,7 +104,7 @@ import { site } from '../../data/site';
           class="h-20 w-auto drop-shadow-md transition-transform group-hover:scale-110 dark:hidden"
         />
         <img
-          src="/assets/logos/dex-light.png"
+          src={logoLight}
           alt="DeX"
           width="480"
           height="480"
