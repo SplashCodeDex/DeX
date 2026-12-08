@@ -9,8 +9,8 @@ import java.util.concurrent.atomic.AtomicLong
  * Lifecycle wrapper for the embedded Rust HTTP/3 (QUIC) server (`DeXPorts.QUIC = 48423`).
  *
  * Uses the exact TLS certificate and private key from `CertificateGenerator` and forwards
- * only the LAN-safe transfer allowlist (`/api/localsend/v2/*`, `/download/*`) to the
- * desktop's loopback Ktor listener (`127.0.0.1:28425`).
+ * only the LAN-safe transfer allowlist (`/api/localsend/v2/` endpoints and `/download/{fileId}`)
+ * to the desktop's loopback Ktor listener (`127.0.0.1:28425`).
  */
 object RustQuicServer {
     private const val TAG = "RustQuicServer"
