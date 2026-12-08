@@ -10,17 +10,18 @@
 
 | Component | Location | Status |
 |-----------|----------|--------|
-| DeX Desktop (Compose Multiplatform, Windows + macOS) | `composeApp/`, `core/*` | Active — the migration target |
+| DeX Desktop (Compose Multiplatform, Windows + macOS) | `composeApp/`, `core/*`, `native/dex-quic/` | Active — shared KMP desktop + Rust HTTP/3 QUIC engine |
 | DeX Android app | `DeX/` | Active — NOT part of the desktop migration |
-| DeXShareTarget (C#/.NET Windows companion) | `DeXShareTarget/` | Active |
+| DeXShareTarget (Rust `windows-rs` MSIX Share Target shim) | `DeXShareTarget/` | Active — zero-.NET native WinRT shim |
+| DeX Cloud Relay & Sync Host (Rust `axum`/`tokio`) | `server/rust/` (Kotlin reference in `server/src/`) | Active — streaming E2EE relay, punch rendezvous, HLC sync |
 | Legacy WPF/C#/PowerShell implementation | `Archived_Legacy_WPF/` | Retired, read-only archive |
 
 ## Network surface
 
 | Port | Protocol | Binding | Purpose |
 |------|----------|---------|---------|
-| 48424 | HTTPS + WSS (`/ws`) | 0.0.0.0 | Primary: discovery info, LocalSend v2 transfers, WebSocket control channel |
-| 48423 | QUIC | — | High-speed transfer streams (`DeXPorts.QUIC`) |
+| 48424 | HTTPS + WSS (`/ws`) | 0.0.0.0 | Primary: discovery info, LocalSend v2 transfers, WebSocket control channel (`Alt-Svc` advertises HTTP/3 on 48423) |
+| 48423 | HTTP/3 (QUIC) | 0.0.0.0 | High-speed transfer streams (`DeXPorts.QUIC`, Rust `dex-quic` `quinn`+`h3`, allowlisted LAN routes only) |
 | 48426 | HTTP | 0.0.0.0 | TCP fallback pull — downloads only, by deliberate security design (`DeXPorts.PULL`) |
 | 48425 | HTTP | 127.0.0.1 | Loopback-only: Google OAuth browser-redirect listener + control plane (`DeXPorts.OAUTH_CALLBACK`) |
 | 28425 | HTTP | 127.0.0.1 | Loopback-only control endpoints (settings/sign-in triggers from the UI process) |

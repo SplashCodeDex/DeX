@@ -5,10 +5,12 @@ import com.dexstudios.dex.core.network.DesktopUdpService
 import com.dexstudios.dex.core.network.HardwareTelemetry
 import com.dexstudios.dex.core.network.IDiscoveryService
 import com.dexstudios.dex.core.network.IMirrorEngine
+import com.dexstudios.dex.core.network.IQuicClient
 import com.dexstudios.dex.core.network.JvmHardwareTelemetry
 import com.dexstudios.dex.core.network.JvmMirrorEngine
 import com.dexstudios.dex.core.network.engine.DesktopPlatformEngine
 import com.dexstudios.dex.core.network.engine.IPlatformEngine
+import com.dexstudios.dex.core.network.quic.RustQuicClient
 import com.dexstudios.dex.core.network.services.DesktopUpnpService
 import com.dexstudios.dex.core.network.services.FileExplorerService
 import com.dexstudios.dex.core.network.services.PublicAddressService
@@ -24,6 +26,7 @@ import kotlin.time.Duration.Companion.seconds
 val desktopNetworkModule = module {
     single<IDiscoveryService> { DesktopJmDnsService() }
     single<IDiscoveryService> { DesktopUdpService() }
+    single<IQuicClient> { RustQuicClient() }
     single<IPlatformEngine> { DesktopPlatformEngine(get()) }
     single<HardwareTelemetry> { JvmHardwareTelemetry() }
     single<IMirrorEngine> { JvmMirrorEngine() }
