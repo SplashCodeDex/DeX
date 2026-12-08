@@ -122,13 +122,7 @@ object NativeQuicBridge {
     external fun nativeCancelTransfer(handle: Long)
 
     @JvmStatic
-    external fun nativeStartServer(
-        bindHost: String,
-        port: Int,
-        certChain: Array<ByteArray>,
-        privateKeyPkcs8Der: ByteArray,
-        upstreamBaseUrl: String,
-    ): LongArray
+    external fun nativeStartServer(bindHost: String, port: Int, certChain: Array<ByteArray>, privateKeyPkcs8Der: ByteArray, upstreamBaseUrl: String): LongArray
 
     @JvmStatic
     external fun nativeStopServer(handle: Long)

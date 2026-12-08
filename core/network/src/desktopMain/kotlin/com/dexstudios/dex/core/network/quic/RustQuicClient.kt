@@ -130,15 +130,7 @@ class RustQuicClient : IQuicClient {
         return transferHandle
     }
 
-    override fun downloadFile(
-        ip: String,
-        port: Int,
-        fileId: String,
-        token: String?,
-        output: WritableByteChannel,
-        onProgress: (Long) -> Unit,
-        onResult: (Boolean, Int, String) -> Unit,
-    ): Any? {
+    override fun downloadFile(ip: String, port: Int, fileId: String, token: String?, output: WritableByteChannel, onProgress: (Long) -> Unit, onResult: (Boolean, Int, String) -> Unit): Any? {
         if (!available()) return null
         val query = if (!token.isNullOrEmpty()) "?token=${enc(token)}" else ""
         val pathAndQuery = "/download/${enc(fileId)}$query"
