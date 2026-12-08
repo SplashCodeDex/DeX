@@ -30,9 +30,11 @@ pub enum PunchRegisterOutcome {
     TableFull,
 }
 
+type PunchKey = (String, String);
+
 #[derive(Default)]
 struct PunchState {
-    entries: HashMap<String, PunchEntry>,
+    entries: HashMap<PunchKey, PunchEntry>,
     tenant_counts: HashMap<String, usize>,
 }
 
@@ -147,25 +149,26 @@ impl PunchTable {
         let now = (self.clock)();
         self.maybe_sweep(now);
         let mut guard = self.state.lock().expect("punch mutex poisoned");
+        let key = (tenant.to_string(), fingerprint.to_string());
 
-        let mut existing = guard.entries.get(fingerprint).cloned();
+        let mut existing = guard.entries.get(&key).cloned();
         if let Some(ref e) = existing
             && self.is_stale(e, now)
         {
-            guard.entries.remove(fingerprint);
+            guard.entries.remove(&key);
             Self::decrement_tenant_locked(&mut guard.tenant_counts, &e.tenant);
             existing = None;
         }
 
-        let is_refresh = existing.as_ref().is_some_and(|e| e.tenant == tenant);
+        let is_refresh = existing.is_some();
         let tenant_count = guard.tenant_counts.get(tenant).copied().unwrap_or(0);
         if !is_refresh
             && (tenant_count >= self.max_entries_per_tenant
                 || guard.entries.len() >= self.max_table_total)
         {
             self.sweep_locked(&mut guard, now);
-            existing = guard.entries.get(fingerprint).cloned();
-            let refresh_after_sweep = existing.as_ref().is_some_and(|e| e.tenant == tenant);
+            existing = guard.entries.get(&key).cloned();
+            let refresh_after_sweep = existing.is_some();
             let tenant_count = guard.tenant_counts.get(tenant).copied().unwrap_or(0);
             if !refresh_after_sweep && tenant_count >= self.max_entries_per_tenant {
                 return PunchRegisterOutcome::TenantCapReached;
@@ -175,17 +178,12 @@ impl PunchTable {
             }
         }
 
-        match existing {
-            None => Self::increment_tenant_locked(&mut guard.tenant_counts, tenant),
-            Some(ref e) if e.tenant != tenant => {
-                Self::decrement_tenant_locked(&mut guard.tenant_counts, &e.tenant);
-                Self::increment_tenant_locked(&mut guard.tenant_counts, tenant);
-            }
-            Some(_) => {}
+        if existing.is_none() {
+            Self::increment_tenant_locked(&mut guard.tenant_counts, tenant);
         }
 
         guard.entries.insert(
-            fingerprint.to_string(),
+            key,
             PunchEntry {
                 tenant: tenant.to_string(),
                 ip: ip.to_string(),
@@ -200,13 +198,11 @@ impl PunchTable {
         let now = (self.clock)();
         self.maybe_sweep(now);
         let mut guard = self.state.lock().expect("punch mutex poisoned");
-        let entry = guard.entries.get(fingerprint)?.clone();
+        let key = (tenant.to_string(), fingerprint.to_string());
+        let entry = guard.entries.get(&key)?.clone();
         if self.is_stale(&entry, now) {
-            guard.entries.remove(fingerprint);
+            guard.entries.remove(&key);
             Self::decrement_tenant_locked(&mut guard.tenant_counts, &entry.tenant);
-            return None;
-        }
-        if entry.tenant != tenant {
             return None;
         }
         Some(entry)

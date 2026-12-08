@@ -345,6 +345,32 @@ async fn punch_round_trip_isolation_refresh_and_validation() {
         .unwrap();
     assert_eq!(stranger.status(), StatusCode::NOT_FOUND);
 
+    // Cross-tenant overwrite attempt: Bob registering Alice's fingerprint MUST NOT clobber Alice.
+    let bob_reg = client
+        .get(format!(
+            "{}/punch/register?fingerprint=fp-phone&ip=198.51.100.99&port=11111",
+            srv.base_url
+        ))
+        .header("Authorization", "Bearer token-bob")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bob_reg.status(), StatusCode::OK);
+
+    let alice_still_intact = client
+        .get(format!(
+            "{}/punch/resolve?fingerprint=fp-phone",
+            srv.base_url
+        ))
+        .header("Authorization", "Bearer token-alice")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(alice_still_intact.status(), StatusCode::OK);
+    let intact_json: serde_json::Value = alice_still_intact.json().await.unwrap();
+    assert_eq!(intact_json["ip"], "203.0.113.7");
+    assert_eq!(intact_json["port"], 48424);
+
     // Bad port -> 400.
     let bad_port = client
         .get(format!(
@@ -356,6 +382,72 @@ async fn punch_round_trip_isolation_refresh_and_validation() {
         .await
         .unwrap();
     assert_eq!(bad_port.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn relay_close_rejects_wrong_token_without_killing_session_and_download_accepts_header_token()
+{
+    let srv = spawn_server().await;
+    let client = reqwest::Client::new();
+
+    let open = client
+        .post(format!(
+            "{}/relay/v1/session?targetDeviceId=fp-phone",
+            srv.base_url
+        ))
+        .header("Authorization", "Bearer token-alice")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(open.status(), StatusCode::OK);
+    let body: serde_json::Value = open.json().await.unwrap();
+    let sid = body["sessionId"].as_str().unwrap().to_string();
+    let tok = body["streamToken"].as_str().unwrap().to_string();
+
+    // Attacker with wrong streamToken MUST be rejected and MUST NOT kill the active session.
+    let evil_close = client
+        .post(format!("{}/relay/v1/session/{sid}/close", srv.base_url))
+        .header("X-DeX-Stream-Token", "wrong-token")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(evil_close.status(), StatusCode::GONE);
+    assert_eq!(srv.relay_registry.active_sessions_for("sub-alice"), 1);
+
+    // Legitimate receiver authenticates via X-DeX-Stream-Token header and drains intact bytes.
+    let dl_client = client.clone();
+    let dl_url = format!("{}/relay/v1/session/{sid}/data", srv.base_url);
+    let dl_tok = tok.clone();
+    let dl_task = tokio::spawn(async move {
+        let resp = dl_client
+            .get(dl_url)
+            .header("X-DeX-Stream-Token", dl_tok)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        resp.bytes().await.unwrap()
+    });
+
+    let up = client
+        .post(format!("{}/relay/v1/session/{sid}/data", srv.base_url))
+        .header("X-DeX-Stream-Token", &tok)
+        .body(b"hello-secure-relay".to_vec())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(up.status(), StatusCode::OK);
+
+    let done = client
+        .post(format!("{}/relay/v1/session/{sid}/complete", srv.base_url))
+        .header("X-DeX-Stream-Token", &tok)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(done.status(), StatusCode::OK);
+
+    assert_eq!(dl_task.await.unwrap().as_ref(), b"hello-secure-relay");
+    assert_eq!(srv.relay_registry.active_sessions_for("sub-alice"), 0);
 }
 
 #[tokio::test]

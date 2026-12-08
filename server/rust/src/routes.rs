@@ -1,9 +1,7 @@
 //! HTTP route handlers for `/healthz`, `/sync/v1/exchange`, `/punch/*`, and `/relay/v1/*`.
 
 use std::collections::HashMap;
-use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
 
 use axum::Router;
 use axum::body::{Body, Bytes};
@@ -11,15 +9,13 @@ use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use futures_util::Stream;
 use futures_util::StreamExt;
 use serde::Serialize;
-use tokio::sync::{Notify, mpsc};
 
 use crate::auth::IdTokenVerifier;
 use crate::protocol::sync_endpoints;
 use crate::punch::{PunchRegisterOutcome, PunchTable};
-use crate::relay::{RELAY_CHUNK_SIZE, RelaySessionRegistry};
+use crate::relay::{RELAY_CHUNK_SIZE, RelaySessionRegistry, SessionLookupError};
 use crate::sync_store::{SyncExchangeRequest, SyncExchangeResponse, SyncHostStore};
 
 const MAX_EXCHANGE_BODY_BYTES: usize = 8 * 1024 * 1024;
@@ -349,13 +345,13 @@ async fn relay_upload_data(
         .require_open_session(&session_id, &stream_token)
     {
         Ok(s) => s,
-        Err(e) => return text_response(StatusCode::GONE, e.0),
+        Err(e) => return text_response(StatusCode::GONE, e.message()),
     };
 
     let Some(tx) = session.sender() else {
         return text_response(StatusCode::GONE, "relay channel vanished");
     };
-    let cancel = session.cancel_notify();
+    let mut close_rx = session.close_signal();
 
     let mut stream = body.into_data_stream();
     while let Some(next_item) = stream.next().await {
@@ -377,8 +373,9 @@ async fn relay_upload_data(
                 return text_response(StatusCode::GONE, "relay stream failed");
             }
             let send_ok = tokio::select! {
+                biased;
+                _ = close_rx.wait_for(|&closed| closed) => false,
                 res = tx.send(piece) => res.is_ok(),
-                _ = cancel.notified() => false,
             };
             if !send_ok || session.is_closed() {
                 state.relay_registry.close(&session_id);
@@ -407,7 +404,7 @@ async fn relay_complete_session(
         .relay_registry
         .require_open_session(&session_id, &stream_token)
     {
-        return text_response(StatusCode::GONE, e.0);
+        return text_response(StatusCode::GONE, e.message());
     }
 
     state.relay_registry.complete_session(&session_id);
@@ -424,78 +421,76 @@ async fn relay_close_session(
         return text_response(StatusCode::BAD_REQUEST, "streamToken required");
     };
 
-    // Match Kotlin idempotent close behavior: verify when present, ignore Gone/expired.
-    let _ = state
+    match state
         .relay_registry
-        .require_open_session(&session_id, &stream_token);
-    state.relay_registry.close(&session_id);
-    json_response(StatusCode::OK, r#"{"closed":true}"#.to_string())
-}
-
-struct RelayDrainStream {
-    rx: mpsc::Receiver<Bytes>,
-    session_id: String,
-    registry: Arc<RelaySessionRegistry>,
-    cancel: Arc<Notify>,
-    closed_flag: bool,
-}
-
-impl Stream for RelayDrainStream {
-    type Item = Result<Bytes, std::io::Error>;
-
-    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        if self.closed_flag {
-            return Poll::Ready(None);
+        .require_open_session(&session_id, &stream_token)
+    {
+        Ok(_) => {
+            state.relay_registry.close(&session_id);
+            json_response(StatusCode::OK, r#"{"closed":true}"#.to_string())
         }
-        match self.rx.poll_recv(cx) {
-            Poll::Ready(Some(chunk)) => Poll::Ready(Some(Ok(chunk))),
-            Poll::Ready(None) => {
-                self.closed_flag = true;
-                self.registry.close(&self.session_id);
-                Poll::Ready(None)
-            }
-            Poll::Pending => Poll::Pending,
+        Err(SessionLookupError::BadToken) => {
+            text_response(StatusCode::GONE, SessionLookupError::BadToken.message())
+        }
+        Err(SessionLookupError::NotFound | SessionLookupError::Expired) => {
+            // Already gone/expired: close is idempotent.
+            json_response(StatusCode::OK, r#"{"closed":true}"#.to_string())
         }
     }
 }
 
-impl Drop for RelayDrainStream {
+struct RelayDrainGuard {
+    session_id: String,
+    registry: Arc<RelaySessionRegistry>,
+}
+
+impl Drop for RelayDrainGuard {
     fn drop(&mut self) {
         // Whether receiver completed or dropped mid-stream, immediately close the
         // session so any blocked sender unblocks and tenant quota is freed.
         self.registry.close(&self.session_id);
-        self.cancel.notify_waiters();
     }
 }
 
 async fn relay_download_data(
     State(state): State<AppState>,
     Path(session_id): Path<String>,
+    headers: HeaderMap,
     Query(params): Query<HashMap<String, String>>,
 ) -> Response {
-    let Some(stream_token) = params.get("streamToken") else {
+    let Some(stream_token) = extract_stream_token(&headers, &params) else {
         return text_response(StatusCode::BAD_REQUEST, "streamToken required");
     };
 
     let session = match state
         .relay_registry
-        .require_open_session(&session_id, stream_token)
+        .require_open_session(&session_id, &stream_token)
     {
         Ok(s) => s,
-        Err(e) => return text_response(StatusCode::GONE, e.0),
+        Err(e) => return text_response(StatusCode::GONE, e.message()),
     };
 
     let Some(rx) = session.take_receiver() else {
         return text_response(StatusCode::GONE, "relay channel vanished");
     };
 
-    let drain = RelayDrainStream {
-        rx,
+    let guard = RelayDrainGuard {
         session_id,
         registry: Arc::clone(&state.relay_registry),
-        cancel: session.cancel_notify(),
-        closed_flag: false,
     };
+    let close_rx = session.close_signal();
+
+    let drain = futures_util::stream::unfold(
+        (rx, close_rx, guard),
+        |(mut rx, mut close_rx, guard)| async move {
+            let next_chunk = tokio::select! {
+                biased;
+                _ = close_rx.wait_for(|&closed| closed) => None,
+                maybe_chunk = rx.recv() => maybe_chunk,
+            };
+            next_chunk.map(|chunk| (Ok::<Bytes, std::io::Error>(chunk), (rx, close_rx, guard)))
+        },
+    );
 
     (
         StatusCode::OK,

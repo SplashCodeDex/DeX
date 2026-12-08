@@ -1,28 +1,45 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-use std::fs::OpenOptions;
+use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::process::Command;
+use std::time::Duration;
 
-use dex_share_target::{LOOPBACK_PORT, post_share_target, resolve_fallback_launch};
+use dex_share_target::{
+    LOOPBACK_PORT, post_share_target_with_retry, resolve_fallback_launch, writable_log_path,
+};
 
 fn log_error(message: &str) {
-    if let Ok(mut file) = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open("crash.log")
-    {
+    let path = writable_log_path();
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
         let _ = writeln!(file, "{message}");
     }
 }
 
-fn send_to_compose(files: &[String]) {
+fn send_to_compose(files: &[String]) -> Result<(), String> {
     let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), LOOPBACK_PORT);
-    match post_share_target(addr, files) {
-        Ok(status) if (200..300).contains(&status) => {}
-        Ok(status) => log_error(&format!("DeX loopback share-target returned HTTP {status}")),
-        Err(e) => log_error(&format!("Failed to forward files to DeX Desktop: {e}")),
+    match post_share_target_with_retry(
+        addr,
+        files,
+        24,
+        Duration::from_millis(250),
+        launch_desktop_fallback,
+    ) {
+        Ok(status) if (200..300).contains(&status) => Ok(()),
+        Ok(status) => {
+            let msg = format!("DeX loopback share-target returned HTTP {status}");
+            log_error(&msg);
+            Err(msg)
+        }
+        Err(e) => {
+            let msg = format!("Failed to forward files to DeX Desktop: {e}");
+            log_error(&msg);
+            Err(msg)
+        }
     }
 }
 
@@ -47,11 +64,13 @@ fn launch_desktop_fallback() {
 fn handle_windows_share_target() -> bool {
     use windows::ApplicationModel::Activation::{ActivationKind, ShareTargetActivatedEventArgs};
     use windows::ApplicationModel::AppInstance;
-    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
-    use windows::core::Interface;
+    use windows::ApplicationModel::DataTransfer::StandardDataFormats;
+    use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+    use windows::core::{HSTRING, Interface};
 
-    // SAFETY: Standard STA COM/WinRT initialization paired with CoUninitialize before return.
-    let com_initialized = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok() };
+    // SAFETY: Headless WinRT threads calling blocking `IAsyncOperation::get()` MUST use
+    // MTA (`COINIT_MULTITHREADED`) — STA without a message pump deadlocks on `.get()`.
+    let com_initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() };
 
     let handled = (|| -> windows::core::Result<bool> {
         let activated = AppInstance::GetActivatedEventArgs()?;
@@ -62,23 +81,33 @@ fn handle_windows_share_target() -> bool {
         let share_args: ShareTargetActivatedEventArgs = activated.cast()?;
         let share_operation = share_args.ShareOperation()?;
         let data = share_operation.Data()?;
-        let items = data.GetStorageItemsAsync()?.get()?;
 
         let mut file_paths = Vec::new();
-        for item in items {
-            if let Ok(path) = item.Path() {
-                let s = path.to_string();
-                if !s.is_empty() {
-                    file_paths.push(s);
+        if data.Contains(&StandardDataFormats::StorageItems()?)? {
+            let items = data.GetStorageItemsAsync()?.get()?;
+            for item in items {
+                if let Ok(path) = item.Path() {
+                    let s = path.to_string();
+                    if !s.is_empty() {
+                        file_paths.push(s);
+                    }
                 }
             }
         }
 
-        if !file_paths.is_empty() {
-            send_to_compose(&file_paths);
+        if file_paths.is_empty() {
+            let _ = share_operation.ReportCompleted();
+            return Ok(true);
         }
 
-        let _ = share_operation.ReportCompleted();
+        match send_to_compose(&file_paths) {
+            Ok(()) => {
+                let _ = share_operation.ReportCompleted();
+            }
+            Err(err) => {
+                let _ = share_operation.ReportError(&HSTRING::from(err));
+            }
+        }
         Ok(true)
     })();
 
@@ -100,7 +129,7 @@ fn handle_windows_share_target() -> bool {
 fn handle_windows_share_target() -> bool {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if !args.is_empty() {
-        send_to_compose(&args);
+        let _ = send_to_compose(&args);
         return true;
     }
     false

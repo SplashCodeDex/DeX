@@ -60,6 +60,50 @@ fn parse_http_status(raw: &[u8]) -> Option<u16> {
     code.parse::<u16>().ok()
 }
 
+/// Sends `POST /local/share-target` with cold-start retry support: if the first attempt fails
+/// (for example DeX Desktop is not running yet), invokes `on_not_running` once and retries up
+/// to `max_retries` times waiting `retry_delay` between attempts.
+pub fn post_share_target_with_retry<F>(
+    addr: SocketAddr,
+    files: &[String],
+    max_retries: usize,
+    retry_delay: Duration,
+    mut on_not_running: F,
+) -> io::Result<u16>
+where
+    F: FnMut(),
+{
+    match post_share_target(addr, files) {
+        Ok(status) => return Ok(status),
+        Err(first_err) if max_retries == 0 => return Err(first_err),
+        Err(_) => {}
+    }
+
+    on_not_running();
+
+    let mut last_err = io::Error::new(io::ErrorKind::ConnectionRefused, "desktop not ready");
+    for _ in 0..max_retries {
+        std::thread::sleep(retry_delay);
+        match post_share_target(addr, files) {
+            Ok(status) => return Ok(status),
+            Err(e) => last_err = e,
+        }
+    }
+    Err(last_err)
+}
+
+/// Returns a writable log file path outside read-only MSIX package install directories.
+pub fn writable_log_path() -> PathBuf {
+    if let Ok(local_app_data) = std::env::var("LOCALAPPDATA")
+        && !local_app_data.trim().is_empty()
+    {
+        return PathBuf::from(local_app_data)
+            .join("DeX")
+            .join("share-target.log");
+    }
+    std::env::temp_dir().join("dex-share-target.log")
+}
+
 /// Resolves the desktop app entry point when `DeXShareTarget.exe` is invoked directly
 /// outside a Windows Share Target activation: prefers packaged sibling `DeX.exe`,
 /// falling back to `../../../../gradlew.bat` for local dev trees.
@@ -84,6 +128,8 @@ pub fn resolve_fallback_launch(exe_dir: &Path) -> Option<(PathBuf, Vec<&'static 
 mod tests {
     use super::*;
     use std::net::TcpListener;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::thread;
 
     #[test]
@@ -123,6 +169,46 @@ mod tests {
     }
 
     #[test]
+    fn cold_start_retry_launches_desktop_and_delivers_once_ready() {
+        // Reserve an ephemeral port, release it, then bind it inside on_not_running callback.
+        let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = probe.local_addr().unwrap();
+        drop(probe);
+
+        let launched = Arc::new(AtomicUsize::new(0));
+        let launched_cb = Arc::clone(&launched);
+        let server_slot: Arc<std::sync::Mutex<Option<thread::JoinHandle<()>>>> =
+            Arc::new(std::sync::Mutex::new(None));
+        let server_cb = Arc::clone(&server_slot);
+
+        let files = vec!["/tmp/cold.txt".to_string()];
+        let status =
+            post_share_target_with_retry(addr, &files, 15, Duration::from_millis(20), move || {
+                launched_cb.fetch_add(1, Ordering::SeqCst);
+                let handle = thread::spawn(move || {
+                    thread::sleep(Duration::from_millis(45));
+                    if let Ok(listener) = TcpListener::bind(addr)
+                        && let Ok((mut conn, _)) = listener.accept()
+                    {
+                        let mut buf = vec![0u8; 4096];
+                        let _ = conn.read(&mut buf);
+                        let _ = conn.write_all(
+                            b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
+                        );
+                    }
+                });
+                *server_cb.lock().unwrap() = Some(handle);
+            })
+            .unwrap();
+
+        assert_eq!(status, 200);
+        assert_eq!(launched.load(Ordering::SeqCst), 1);
+        if let Some(h) = server_slot.lock().unwrap().take() {
+            h.join().unwrap();
+        }
+    }
+
+    #[test]
     fn fallback_prefers_packaged_dex_exe() {
         let dir = std::env::temp_dir().join(format!("dex-share-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -134,5 +220,20 @@ mod tests {
         assert!(resolved.1.is_empty());
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn writable_log_path_has_filename() {
+        let p = writable_log_path();
+        assert_eq!(
+            p.file_name().and_then(|n| n.to_str()),
+            Some(
+                if std::env::var("LOCALAPPDATA").is_ok_and(|v| !v.trim().is_empty()) {
+                    "share-target.log"
+                } else {
+                    "dex-share-target.log"
+                }
+            )
+        );
     }
 }

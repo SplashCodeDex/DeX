@@ -15,7 +15,10 @@ use std::sync::Arc;
 use dex_server::auth::{
     FixtureIdTokenVerifier, GoogleIdTokenVerifier, IdTokenVerifier, parse_fixture_tokens,
 };
-use dex_server::build_app;
+use dex_server::build_app_with_stores;
+use dex_server::punch::PunchTable;
+use dex_server::relay::RelaySessionRegistry;
+use dex_server::sync_store::SyncHostStore;
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -64,11 +67,28 @@ async fn main() -> ExitCode {
         }
     };
 
-    let app = build_app(verifier);
-    if let Err(e) = axum::serve(listener, app)
+    let relay_registry = Arc::new(RelaySessionRegistry::new());
+    let reaper_registry = Arc::clone(&relay_registry);
+    let reaper = tokio::spawn(async move {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(60));
+        interval.tick().await;
+        loop {
+            interval.tick().await;
+            reaper_registry.sweep_expired();
+        }
+    });
+
+    let app = build_app_with_stores(
+        verifier,
+        Arc::new(SyncHostStore::new()),
+        Arc::new(PunchTable::new()),
+        relay_registry,
+    );
+    let serve_result = axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
-        .await
-    {
+        .await;
+    reaper.abort();
+    if let Err(e) = serve_result {
         eprintln!("FATAL: server error: {e}");
         return ExitCode::from(1);
     }

@@ -150,8 +150,8 @@ try {
 "@
     
     $ManifestPath = Join-Path $PayloadDir "AppxManifest.xml"
-    # Ensure UTF-8 encoding without BOM for manifest (UWP standard)
-    [System.IO.File]::WriteAllText($ManifestPath, $ManifestContent, [System.Text.Encoding]::UTF8)
+    # Ensure UTF-8 encoding without BOM for manifest (UWP standard).
+    [System.IO.File]::WriteAllText($ManifestPath, $ManifestContent, (New-Object System.Text.UTF8Encoding $false))
 
     # 5. Pack MSIX Container
     # robustly find makeappx.exe

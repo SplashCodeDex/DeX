@@ -202,7 +202,10 @@ fun Route.relayRoutes(verifier: IdTokenVerifier) {
                 ?: return@post call.respondError(HttpStatusCode.BadRequest, "streamToken required")
             try {
                 RelaySessionRegistry.requireOpenSession(sessionId, streamToken)
-            } catch (_: RelaySessionRegistry.QuotaExceeded) {
+            } catch (e: RelaySessionRegistry.QuotaExceeded) {
+                if (e.message == "bad relay stream token") {
+                    return@post call.respondError(HttpStatusCode.Gone, e.message ?: "bad relay stream token")
+                }
                 // Already gone/expired: close is idempotent — report success.
             }
             RelaySessionRegistry.close(sessionId)
@@ -212,7 +215,8 @@ fun Route.relayRoutes(verifier: IdTokenVerifier) {
         get("/session/{sessionId}/data") {
             val sessionId = call.parameters["sessionId"]
                 ?: return@get call.respondError(HttpStatusCode.BadRequest, "sessionId required")
-            val streamToken = call.request.queryParameters["streamToken"]
+            val streamToken = call.request.header("X-DeX-Stream-Token")
+                ?: call.request.queryParameters["streamToken"]
                 ?: return@get call.respondError(HttpStatusCode.BadRequest, "streamToken required")
             try {
                 RelaySessionRegistry.requireOpenSession(sessionId, streamToken)
