@@ -62,6 +62,10 @@ jobs:
           DEX_VPS_HOST: ${{ secrets.DEX_VPS_HOST }}
           DEX_VPS_USER: ${{ secrets.DEX_VPS_USER }}
         run: |
+          if [ -z "$DEX_VPS_HOST" ] || [ -z "$DEX_SSH_KEY" ] || [ -z "$DEX_VPS_USER" ]; then
+            echo "Skipping VPS upload: DEX_VPS_HOST / DEX_VPS_USER / DEX_SSH_KEY secrets not configured yet."
+            exit 0
+          fi
           install -m 600 /dev/null key
           printf '%s' "$DEX_SSH_KEY" > key
           scp -i key -o StrictHostKeyChecking=accept-new \
@@ -74,6 +78,10 @@ jobs:
           DEX_VPS_HOST: ${{ secrets.DEX_VPS_HOST }}
           DEX_VPS_USER: ${{ secrets.DEX_VPS_USER }}
         run: |
+          if [ -z "$DEX_VPS_HOST" ] || [ -z "$DEX_SSH_KEY" ] || [ -z "$DEX_VPS_USER" ]; then
+            echo "Skipping VPS deploy: DEX_VPS_HOST / DEX_VPS_USER / DEX_SSH_KEY secrets not configured yet."
+            exit 0
+          fi
           install -m 600 /dev/null key
           printf '%s' "$DEX_SSH_KEY" > key
           ssh -i key -o StrictHostKeyChecking=accept-new "$DEX_VPS_USER@$DEX_VPS_HOST" 'bash -s' <<'REMOTE'
@@ -92,4 +100,4 @@ jobs:
             cd /opt/dex/server
             bash ./scripts/deploy.sh prebuilt
             rm -f /tmp/dex-deploy-bundle.tgz /tmp/dex-server
-REMOTE
+          REMOTE
