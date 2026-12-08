@@ -3,14 +3,15 @@
 //! Enforces the bounded-memory law: bytes flow sender -> bounded mpsc channel
 //! (64 frames, ~16 MiB at 256 KiB chunks) -> receiver, NEVER staged to disk.
 //! Quotas are checked BEFORE the first byte; hard teardown immediately closes
-//! both ends and unblocks any suspended sender.
+//! both ends and unblocks any suspended sender via a level-triggered watch channel
+//! (zero lost-wakeup race).
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::{mpsc, watch};
 use uuid::Uuid;
 
 use crate::punch::system_clock_ms;
@@ -34,6 +35,23 @@ impl std::fmt::Display for QuotaExceeded {
 
 impl std::error::Error for QuotaExceeded {}
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SessionLookupError {
+    NotFound,
+    BadToken,
+    Expired,
+}
+
+impl SessionLookupError {
+    pub fn message(&self) -> &'static str {
+        match self {
+            Self::NotFound => "unknown relay session",
+            Self::BadToken => "bad relay stream token",
+            Self::Expired => "relay session expired",
+        }
+    }
+}
+
 pub struct RelaySession {
     pub session_id: String,
     pub tenant: String,
@@ -42,7 +60,7 @@ pub struct RelaySession {
     bytes_relayed: AtomicU64,
     last_activity_at: AtomicI64,
     closed: AtomicBool,
-    cancel_notify: Arc<Notify>,
+    close_tx: watch::Sender<bool>,
     tx: Mutex<Option<mpsc::Sender<Bytes>>>,
     rx: Mutex<Option<mpsc::Receiver<Bytes>>>,
 }
@@ -56,8 +74,10 @@ impl RelaySession {
         self.closed.load(Ordering::Acquire)
     }
 
-    pub fn cancel_notify(&self) -> Arc<Notify> {
-        Arc::clone(&self.cancel_notify)
+    /// Returns a level-triggered shutdown receiver that resolves immediately if the
+    /// session is already closed or the moment `hard_close()` runs (no lost wakeups).
+    pub fn close_signal(&self) -> watch::Receiver<bool> {
+        self.close_tx.subscribe()
     }
 
     pub fn sender(&self) -> Option<mpsc::Sender<Bytes>> {
@@ -78,7 +98,7 @@ impl RelaySession {
         self.closed.store(true, Ordering::Release);
         let _ = self.tx.lock().expect("tx mutex poisoned").take();
         let _ = self.rx.lock().expect("rx mutex poisoned").take();
-        self.cancel_notify.notify_waiters();
+        let _ = self.close_tx.send(true);
     }
 }
 
@@ -107,6 +127,7 @@ impl RelaySessionRegistry {
         let stream_token = Uuid::new_v4().to_string();
         let now = system_clock_ms();
         let (tx, rx) = mpsc::channel(FRAME_BUFFER);
+        let (close_tx, _close_rx) = watch::channel(false);
 
         let session = Arc::new(RelaySession {
             session_id: session_id.clone(),
@@ -116,7 +137,7 @@ impl RelaySessionRegistry {
             bytes_relayed: AtomicU64::new(0),
             last_activity_at: AtomicI64::new(now),
             closed: AtomicBool::new(false),
-            cancel_notify: Arc::new(Notify::new()),
+            close_tx,
             tx: Mutex::new(Some(tx)),
             rx: Mutex::new(Some(rx)),
         });
@@ -129,24 +150,30 @@ impl RelaySessionRegistry {
         &self,
         session_id: &str,
         stream_token: &str,
-    ) -> Result<Arc<RelaySession>, QuotaExceeded> {
+    ) -> Result<Arc<RelaySession>, SessionLookupError> {
         let session = {
             let guard = self.sessions.lock().expect("relay sessions mutex poisoned");
             guard.get(session_id).cloned()
         }
-        .ok_or_else(|| QuotaExceeded("unknown relay session".to_string()))?;
+        .ok_or(SessionLookupError::NotFound)?;
 
         if !constant_time_eq(session.stream_token.as_bytes(), stream_token.as_bytes()) {
-            return Err(QuotaExceeded("bad relay stream token".to_string()));
+            return Err(SessionLookupError::BadToken);
         }
 
         let now = system_clock_ms();
         let last = session.last_activity_at.load(Ordering::Acquire);
         if now - session.created_at > SESSION_TTL_MS || now - last > IDLE_TIMEOUT_MS {
             self.close(session_id);
-            return Err(QuotaExceeded("relay session expired".to_string()));
+            return Err(SessionLookupError::Expired);
         }
         Ok(session)
+    }
+
+    /// Reclaims idle/expired relay sessions so abandoned transfers cannot pin RAM indefinitely.
+    pub fn sweep_expired(&self) {
+        let mut guard = self.sessions.lock().expect("relay sessions mutex poisoned");
+        Self::sweep_locked(&mut guard);
     }
 
     pub fn account_bytes(&self, session_id: &str, count: u64) -> bool {
@@ -271,32 +298,29 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn session_close_immediately_unblocks_suspended_sender() {
+    async fn session_close_immediately_unblocks_suspended_sender_even_without_prior_waiter() {
         let registry = Arc::new(RelaySessionRegistry::new());
         let (session_id, stream_token) = registry.open_session("tenant-unblock").unwrap();
         let session = registry
             .require_open_session(&session_id, &stream_token)
             .unwrap();
         let tx = session.sender().unwrap();
-        let cancel = session.cancel_notify();
+        let mut close_rx = session.close_signal();
+        // Hold rx so channel doesn't close merely from rx drop — proves watch signal works alone.
+        let _rx = session.take_receiver().unwrap();
 
         // Fill all 64 slots so the next send suspends.
         for _ in 0..FRAME_BUFFER {
             tx.send(Bytes::from_static(b"x")).await.unwrap();
         }
 
-        let reg2 = Arc::clone(&registry);
-        let sid2 = session_id.clone();
-        let closer = tokio::spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-            reg2.close(&sid2);
-        });
+        // Close BEFORE awaiting close_rx — level-triggered watch MUST still fire immediately!
+        registry.close(&session_id);
 
         let unblocked = tokio::select! {
             res = tx.send(Bytes::from_static(b"y")) => res.is_err(),
-            _ = cancel.notified() => true,
+            _ = close_rx.wait_for(|&closed| closed) => true,
         };
-        closer.await.unwrap();
         assert!(unblocked);
         assert_eq!(registry.active_sessions_for("tenant-unblock"), 0);
         assert!(session.is_closed());
@@ -309,9 +333,16 @@ mod tests {
         let (_s2, _) = registry.open_session("t1").unwrap();
         assert!(registry.open_session("t1").is_err());
 
+        assert_eq!(
+            registry.require_open_session(&s1, "wrong-token").err(),
+            Some(SessionLookupError::BadToken)
+        );
         registry.close(&s1);
         assert_eq!(registry.active_sessions_for("t1"), 1);
-        assert!(registry.require_open_session(&s1, &tok1).is_err());
+        assert_eq!(
+            registry.require_open_session(&s1, &tok1).err(),
+            Some(SessionLookupError::NotFound)
+        );
         assert!(registry.open_session("t1").is_ok());
     }
 }

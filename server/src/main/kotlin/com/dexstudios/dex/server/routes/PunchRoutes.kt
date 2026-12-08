@@ -50,7 +50,7 @@ internal class PunchTable(
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val writeLock = Any()
-    private val entries = ConcurrentHashMap<String, PunchEntry>()
+    private val entries = ConcurrentHashMap<Pair<String, String>, PunchEntry>()
     private val tenantCounts = ConcurrentHashMap<String, Int>()
     private val lastSweepMs = AtomicLong(0L)
 
@@ -93,20 +93,21 @@ internal class PunchTable(
     fun register(tenant: String, fingerprint: String, ip: String, port: Int): PunchRegisterOutcome {
         val now = clock()
         maybeSweep(now)
+        val key = tenant to fingerprint
         synchronized(writeLock) {
-            var existing = entries[fingerprint]
+            var existing = entries[key]
             if (existing != null && isStale(existing, now)) {
-                entries.remove(fingerprint)
+                entries.remove(key)
                 decrementTenantLocked(existing.tenant)
                 existing = null
             }
 
-            val isRefresh = existing?.tenant == tenant
+            val isRefresh = existing != null
             if (!isRefresh && ((tenantCounts[tenant] ?: 0) >= maxEntriesPerTenant || entries.size >= maxTableTotal)) {
                 // Reclaim any entries that expired since the last throttled sweep before returning 429.
                 sweepLocked(now)
-                existing = entries[fingerprint]
-                val refreshAfterSweep = existing?.tenant == tenant
+                existing = entries[key]
+                val refreshAfterSweep = existing != null
                 if (!refreshAfterSweep && (tenantCounts[tenant] ?: 0) >= maxEntriesPerTenant) {
                     return PunchRegisterOutcome.TENANT_CAP_REACHED
                 }
@@ -117,12 +118,9 @@ internal class PunchTable(
 
             if (existing == null) {
                 incrementTenantLocked(tenant)
-            } else if (existing.tenant != tenant) {
-                decrementTenantLocked(existing.tenant)
-                incrementTenantLocked(tenant)
             }
 
-            entries[fingerprint] = PunchEntry(tenant, ip, port, now)
+            entries[key] = PunchEntry(tenant, ip, port, now)
             return PunchRegisterOutcome.OK
         }
     }
@@ -130,17 +128,17 @@ internal class PunchTable(
     fun resolve(tenant: String, fingerprint: String): PunchEntry? {
         val now = clock()
         maybeSweep(now)
-        val entry = entries[fingerprint] ?: return null
+        val key = tenant to fingerprint
+        val entry = entries[key] ?: return null
         if (isStale(entry, now)) {
             synchronized(writeLock) {
-                if (entries[fingerprint] == entry) {
-                    entries.remove(fingerprint)
+                if (entries[key] == entry) {
+                    entries.remove(key)
                     decrementTenantLocked(entry.tenant)
                 }
             }
             return null
         }
-        if (entry.tenant != tenant) return null
         return entry
     }
 

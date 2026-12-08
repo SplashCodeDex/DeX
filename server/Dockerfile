@@ -8,8 +8,8 @@ COPY server/rust/Cargo.toml server/rust/Cargo.lock* ./
 COPY server/rust/src ./src
 RUN cargo build --release --bin dex-server
 
-# Minimal non-root runtime (~80 MB vs ~300 MB JDK 25 JRE image; <15 MB idle RSS).
-FROM debian:bookworm-slim AS runtime-base
+# Minimal non-root runtime matching CI ubuntu-24.04 glibc ABI (and forward-compatible with bookworm source builds).
+FROM ubuntu:24.04 AS runtime-base
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system dex && useradd --system --gid dex dex
