@@ -29,6 +29,8 @@ jobs:
           cargo fmt --check
           cargo clippy --all-targets -- -D warnings
           cargo test
+          cargo clippy --no-default-features --all-targets -- -D warnings
+          cargo test --no-default-features
 
       - name: Validate DeXShareTarget (portable core)
         working-directory: DeXShareTarget
@@ -84,6 +86,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Set up Rust stable (Android targets)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@cargo-ndk
+
+      - name: Ensure Android NDK r28 (16 KB page-size alignment)
+        run: |
+          NDK_VER="28.2.13676358"
+          NDK_DIR="${ANDROID_HOME}/ndk/${NDK_VER}"
+          if [[ ! -d "${NDK_DIR}" ]]; then
+            yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "ndk;${NDK_VER}" >/dev/null
+          fi
+          echo "ANDROID_NDK_HOME=${NDK_DIR}" >> "${GITHUB_ENV}"
+
+      - name: Build Android Rust libdex_quic.so (arm64-v8a + x86_64, 16 KB verified)
+        run: bash scripts/build-android-quic.sh
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4

@@ -227,7 +227,36 @@ class DesktopPullServiceTest {
         val file2 = PullFileDto(fileId = "q2", fileName = "fallback.txt", size = 21L, token = "tok")
         fallbackPull.downloadBatch("127.0.0.1", 48424, 48426, listOf(file2), "fp-sender", "SenderDevice", quicPort = 48423).join()
 
-        assertEquals(1, httpHits, "HTTPS fallback must run when QUIC fails")
+        assertEquals(1, httpHits, "HTTPS fallback must run when QUIC fails with transport error (-1)")
         assertEquals("HTTP fallback payload", File(tempDir, "fallback.txt").readText())
+
+        val pinMismatchQuic = object : IQuicClient {
+            override val lastUploadProtocol: String = ""
+            override fun available(): Boolean = true
+            override fun uploadFile(
+                ip: String,
+                port: Int,
+                sessionId: String,
+                fileId: String,
+                fileName: String,
+                token: String,
+                stream: InputStream,
+                fileSize: Long,
+                onProgress: (Long) -> Unit,
+                onResult: (Boolean, Int) -> Unit,
+            ): Any? = null
+
+            override fun downloadFile(ip: String, port: Int, fileId: String, token: String?, output: WritableByteChannel, onProgress: (Long) -> Unit, onResult: (Boolean, Int, String) -> Unit): Any {
+                onResult(false, com.dexstudios.dex.core.network.quic.NativeQuicBridge.ERR_CERT_PIN_MISMATCH, "")
+                return Any()
+            }
+        }
+
+        val blockedPull = DesktopPullService(HttpClient(httpEngine), sessionTtlMillis = 0L, quicClient = pinMismatchQuic)
+        val file3 = PullFileDto(fileId = "q3", fileName = "mitm.txt", size = 21L, token = "tok")
+        blockedPull.downloadBatch("127.0.0.1", 48424, 48426, listOf(file3), "fp-sender", "SenderDevice", quicPort = 48423).join()
+
+        assertEquals(1, httpHits, "Cert pin mismatch (-2) MUST NEVER downgrade to HTTPS/plain HTTP")
+        assertFalse(File(tempDir, "mitm.txt").exists(), "Blocked MITM transfer must not commit any file")
     }
 }

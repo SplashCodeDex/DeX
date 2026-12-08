@@ -143,7 +143,17 @@ object DeviceManager {
         }
 
         // Single funnel for every unpair path (UI forget, PC-initiated unpair, trust
-        // downgrade) — the share-sheet target must die with the pairing in all of them.
-        appContext?.let { ShortcutHelper.removeShortcut(it, fingerprint) }
+        // downgrade) — the share-sheet target and stored TLS pin must die with the pairing.
+        appContext?.let { ctx ->
+            ShortcutHelper.removeShortcut(ctx, fingerprint)
+            runCatching {
+                val trustManager = PinnedTrustManager(ctx)
+                if (PcMemory.fingerprint(ctx) == fingerprint) {
+                    PcMemory.ip(ctx)?.let { ip -> trustManager.clearHost(ip) }
+                } else if (AuthState.pairedFingerprints.isEmpty()) {
+                    trustManager.clear()
+                }
+            }
+        }
     }
 }

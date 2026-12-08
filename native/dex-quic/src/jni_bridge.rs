@@ -1,11 +1,20 @@
 //! JNI entry points for `com.dexstudios.dex.core.network.quic.NativeQuicBridge`.
+//!
+//! Shared identically between Desktop (`core/network`) and Android (`DeX/app`).
+//! Server entry points (`nativeStartServer` / `nativeStopServer`) are compiled only
+//! when the `server` feature is enabled (desktop targets); Android builds a lean
+//! pure-client shared library with `--no-default-features`.
 
 use bytes::Bytes;
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JClass, JObjectArray, JString};
-use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jlong, jlongArray};
+#[cfg(feature = "server")]
+use jni::objects::JObjectArray;
+use jni::objects::{JByteArray, JClass, JString};
+use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jlong, jlongArray, jstring};
 
-use crate::{client, server};
+use crate::client;
+#[cfg(feature = "server")]
+use crate::server;
 
 fn get_string(env: &mut JNIEnv, s: JString) -> Option<String> {
     env.get_string(&s).ok().map(Into::into)
@@ -17,6 +26,77 @@ pub extern "system" fn Java_com_dexstudios_dex_core_network_quic_NativeQuicBridg
     _class: JClass,
 ) -> jboolean {
     JNI_TRUE
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_dexstudios_dex_core_network_quic_NativeQuicBridge_nativeSetHostPin(
+    mut env: JNIEnv,
+    _class: JClass,
+    host: JString,
+    sha256_hex: JString,
+) -> jboolean {
+    let Some(host) = get_string(&mut env, host) else {
+        return JNI_FALSE;
+    };
+    let Some(sha256_hex) = get_string(&mut env, sha256_hex) else {
+        return JNI_FALSE;
+    };
+    if client::set_host_pin(&host, &sha256_hex) {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_dexstudios_dex_core_network_quic_NativeQuicBridge_nativeGetHostPin(
+    mut env: JNIEnv,
+    _class: JClass,
+    host: JString,
+) -> jstring {
+    let Some(host) = get_string(&mut env, host) else {
+        return std::ptr::null_mut();
+    };
+    let Some(pin) = client::get_host_pin(&host) else {
+        return std::ptr::null_mut();
+    };
+    match env.new_string(pin) {
+        Ok(s) => s.into_raw(),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_dexstudios_dex_core_network_quic_NativeQuicBridge_nativeClearHostPin(
+    mut env: JNIEnv,
+    _class: JClass,
+    host: JString,
+) {
+    if let Some(host) = get_string(&mut env, host) {
+        client::clear_host_pin(&host);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_dexstudios_dex_core_network_quic_NativeQuicBridge_nativeClearAllPins(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    client::clear_all_pins();
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_dexstudios_dex_core_network_quic_NativeQuicBridge_nativeGetLastError(
+    env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let Some(err) = client::last_error() else {
+        return std::ptr::null_mut();
+    };
+    match env.new_string(err) {
+        Ok(s) => s.into_raw(),
+        Err(_) => std::ptr::null_mut(),
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -161,6 +241,7 @@ pub extern "system" fn Java_com_dexstudios_dex_core_network_quic_NativeQuicBridg
 }
 
 /// Starts the embedded HTTP/3 QUIC server. Returns `[handleId, boundPort]` (or `[0, 0]` on error).
+#[cfg(feature = "server")]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_dexstudios_dex_core_network_quic_NativeQuicBridge_nativeStartServer(
     mut env: JNIEnv,
@@ -212,6 +293,7 @@ pub extern "system" fn Java_com_dexstudios_dex_core_network_quic_NativeQuicBridg
     }
 }
 
+#[cfg(feature = "server")]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_dexstudios_dex_core_network_quic_NativeQuicBridge_nativeStopServer(
     _env: JNIEnv,

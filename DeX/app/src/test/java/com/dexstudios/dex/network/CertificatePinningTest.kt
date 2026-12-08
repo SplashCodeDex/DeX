@@ -6,6 +6,8 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -109,5 +111,36 @@ class CertificatePinningTest {
 
         // A new cert must now be accepted (first use again) rather than rejected
         mgr.checkServerTrusted(arrayOf(cert(byteArrayOf(6, 6, 6))), "TLS")
+    }
+
+    @Test
+    fun `savePinIfAbsent enforces TOFU and rejects conflicting pins for Rust QUIC`() {
+        val mgr = manager(fakePrefs())
+        val pinA = "a".repeat(64)
+        val pinB = "b".repeat(64)
+
+        assertNull(mgr.getPin("192.168.1.20"))
+        assertFalse(mgr.savePinIfAbsent("192.168.1.20", "not-a-valid-sha256"))
+        assertTrue(mgr.savePinIfAbsent("192.168.1.20", pinA.uppercase()))
+        assertEquals(pinA, mgr.getPin("192.168.1.20"))
+
+        // Idempotent when identical
+        assertTrue(mgr.savePinIfAbsent("192.168.1.20", pinA))
+        // Conflicting pin MUST fail and preserve the original pin
+        assertFalse(mgr.savePinIfAbsent("192.168.1.20", pinB))
+        assertEquals(pinA, mgr.getPin("192.168.1.20"))
+    }
+
+    @Test
+    fun `clearHost removes only target host pin`() {
+        val mgr = manager(fakePrefs())
+        val pinA = "a".repeat(64)
+        val pinB = "b".repeat(64)
+        assertTrue(mgr.savePinIfAbsent("192.168.1.10", pinA))
+        assertTrue(mgr.savePinIfAbsent("192.168.1.11", pinB))
+
+        mgr.clearHost("192.168.1.10")
+        assertNull(mgr.getPin("192.168.1.10"))
+        assertEquals(pinB, mgr.getPin("192.168.1.11"))
     }
 }

@@ -1,6 +1,8 @@
 //! End-to-end HTTP/3 (QUIC) tests: real `quinn` + `h3` client talking to real
 //! `dex-quic` server proxying into an Axum upstream, verifying streaming upload,
-//! streaming download, cancellation, and Plan 021 loopback-route blocking.
+//! streaming download, connection pooling, restart recovery, Plan 021 blocking,
+//! AND cryptographic SHA-256 certificate pinning + MITM rejection.
+#![cfg(feature = "server")]
 
 use std::sync::{Arc, Mutex};
 
@@ -9,7 +11,7 @@ use axum::body::Bytes;
 use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::routing::{get, post};
-use dex_quic::{client, server};
+use dex_quic::{client, server, tls};
 
 fn generate_self_signed() -> (Vec<Vec<u8>>, Vec<u8>) {
     let cert =
@@ -22,7 +24,8 @@ fn generate_self_signed() -> (Vec<Vec<u8>>, Vec<u8>) {
 }
 
 #[test]
-fn h3_upload_download_and_loopback_route_blocking() {
+fn h3_upload_download_pooling_and_cert_pinning_mitm_rejection() {
+    client::clear_all_pins();
     let rt = client::shared_runtime();
 
     let stored_upload = Arc::new(Mutex::new(Vec::<u8>::new()));
@@ -70,16 +73,36 @@ fn h3_upload_download_and_loopback_route_blocking() {
     });
 
     let (certs, key) = generate_self_signed();
+    let expected_pin_1 = tls::cert_sha256_hex(&certs[0]);
     let (srv_handle, quic_port) = server::start_server(
         "127.0.0.1",
         0,
-        certs,
-        key,
+        certs.clone(),
+        key.clone(),
         format!("http://127.0.0.1:{upstream_port}"),
     )
     .expect("QUIC server starts");
     assert!(quic_port > 0);
     assert_eq!(server::server_local_port(srv_handle), quic_port);
+
+    // 0. Wrong explicit pin MUST fail immediately with ERR_CERT_PIN_MISMATCH (-2).
+    let wrong_pin = "0".repeat(64);
+    assert!(client::set_host_pin("127.0.0.1", &wrong_pin));
+    let (bad_dl_h, bad_dl_status) =
+        client::open_download("127.0.0.1", quic_port, "/download/file-1?token=abc");
+    assert_eq!(bad_dl_h, 0);
+    assert_eq!(bad_dl_status, client::ERR_CERT_PIN_MISMATCH);
+    let bad_up_h = client::open_upload(
+        "127.0.0.1",
+        quic_port,
+        "/api/localsend/v2/upload?sessionId=s1&fileId=f1&token=tok1",
+        16,
+    );
+    assert_eq!(bad_up_h, i64::from(client::ERR_CERT_PIN_MISMATCH));
+
+    // Clear wrong pin so TOFU learns the real cert on first valid handshake.
+    client::clear_host_pin("127.0.0.1");
+    assert_eq!(client::get_host_pin("127.0.0.1"), None);
 
     // 1. Streaming upload of 768 KiB in 256 KiB chunks.
     let upload_data: Vec<u8> = (0..(768 * 1024))
@@ -92,13 +115,18 @@ fn h3_upload_download_and_loopback_route_blocking() {
         upload_data.len() as i64,
     );
     assert!(up_handle > 0, "upload handle must open");
+    assert_eq!(
+        client::get_host_pin("127.0.0.1").as_deref(),
+        Some(expected_pin_1.as_str()),
+        "TOFU must record the exact SHA-256 leaf cert pin"
+    );
     for chunk in upload_data.chunks(256 * 1024) {
         assert!(client::write_upload_chunk(
-            up_handle,
+            up_handle as u64,
             Bytes::copy_from_slice(chunk)
         ));
     }
-    let status = client::finish_upload(up_handle);
+    let status = client::finish_upload(up_handle as u64);
     assert_eq!(status, 200);
     assert_eq!(*stored_upload.lock().unwrap(), upload_data);
 
@@ -166,24 +194,22 @@ fn h3_upload_download_and_loopback_route_blocking() {
         "connection pool should retain the active QUIC connection"
     );
 
-    // 5. Server restart on the same UDP port: pooled connection auto-evicts and reconnects.
+    // 5. Server restart with SAME certificate: pooled connection auto-evicts and reconnects.
     server::stop_server(srv_handle);
-    std::thread::sleep(std::time::Duration::from_millis(50));
-    let (certs2, key2) = generate_self_signed();
     let (srv_handle2, quic_port2) = server::start_server(
         "127.0.0.1",
         quic_port,
-        certs2,
-        key2,
+        certs,
+        key,
         format!("http://127.0.0.1:{upstream_port}"),
     )
-    .expect("QUIC server restarts on same port");
+    .expect("QUIC server restarts on same port with same cert");
     assert_eq!(quic_port2, quic_port);
 
     let (re_h, re_st) = client::open_download("127.0.0.1", quic_port, "/download/after-restart");
     assert!(
         re_h > 0,
-        "pooled client must reconnect after server restart"
+        "pooled client must reconnect with matching cert after server restart"
     );
     assert_eq!(re_st, 200);
     let mut got_after = Vec::with_capacity(download_payload.len());
@@ -199,7 +225,41 @@ fn h3_upload_download_and_loopback_route_blocking() {
     client::close_download(re_h);
     assert_eq!(got_after, download_payload);
 
+    // 6. MITM / rotated certificate on the same host MUST be rejected (-2) until re-paired.
     server::stop_server(srv_handle2);
+    let (rogue_certs, rogue_key) = generate_self_signed();
+    let expected_pin_2 = tls::cert_sha256_hex(&rogue_certs[0]);
+    assert_ne!(expected_pin_1, expected_pin_2);
+    let (srv_handle3, _) = server::start_server(
+        "127.0.0.1",
+        quic_port,
+        rogue_certs,
+        rogue_key,
+        format!("http://127.0.0.1:{upstream_port}"),
+    )
+    .expect("rogue cert server starts");
+
+    let (mitm_h, mitm_st) = client::open_download("127.0.0.1", quic_port, "/download/mitm");
+    assert_eq!(mitm_h, 0);
+    assert_eq!(
+        mitm_st,
+        client::ERR_CERT_PIN_MISMATCH,
+        "changed cert must be rejected as MITM"
+    );
+
+    // After explicit re-pair (`clear_host_pin`), the new certificate is accepted & pinned.
+    client::clear_host_pin("127.0.0.1");
+    let (ok2_h, ok2_st) = client::open_download("127.0.0.1", quic_port, "/download/repaired");
+    assert!(ok2_h > 0);
+    assert_eq!(ok2_st, 200);
+    assert_eq!(
+        client::get_host_pin("127.0.0.1").as_deref(),
+        Some(expected_pin_2.as_str())
+    );
+    client::close_download(ok2_h);
+
+    server::stop_server(srv_handle3);
+    client::clear_all_pins();
 }
 
 #[test]

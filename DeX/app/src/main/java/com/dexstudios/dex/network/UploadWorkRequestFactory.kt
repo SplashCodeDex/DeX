@@ -7,6 +7,7 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
+import com.dexstudios.dex.core.network.DeXPorts
 import com.dexstudios.dex.core.network.DiscoveredDevice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -31,10 +32,12 @@ object UploadWorkRequestFactory : KoinComponent {
         targetGoogleSub: String? = null,
         expedited: Boolean = true,
         manifestStore: UploadManifestStore = defaultStore(),
+        quicPort: Int = DeXPorts.QUIC,
     ): OneTimeWorkRequest {
         val data = Data.Builder()
             .putString(TransferWorkKeys.IP, ip)
             .putInt(TransferWorkKeys.PORT, port)
+            .putInt(TransferWorkKeys.QUIC_PORT, quicPort)
             .putBoolean(TransferWorkKeys.URI_MANIFEST, true)
         if (!targetFingerprint.isNullOrBlank()) data.putString(TransferWorkKeys.TARGET_FINGERPRINT, targetFingerprint)
         if (!targetAlias.isNullOrBlank()) data.putString(TransferWorkKeys.TARGET_ALIAS, targetAlias)
@@ -48,7 +51,7 @@ object UploadWorkRequestFactory : KoinComponent {
     @WorkerThread
     fun create(device: DiscoveredDevice, urisJson: String, expedited: Boolean = true, manifestStore: UploadManifestStore = defaultStore()): OneTimeWorkRequest = create(
         device.ip, device.info.port, urisJson, device.info.fingerprint, device.info.alias,
-        device.info.identityHash, device.info.googleSub, expedited, manifestStore,
+        device.info.identityHash, device.info.googleSub, expedited, manifestStore, device.info.quicPort,
     )
 
     @WorkerThread

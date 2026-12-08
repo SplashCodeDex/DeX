@@ -14,6 +14,7 @@ import com.dexstudios.dex.core.network.FileDto
 import com.dexstudios.dex.core.network.PrepareUploadRequestDto
 import com.dexstudios.dex.core.network.RegisterDto
 import com.dexstudios.dex.core.network.TransferSpeedCalculator
+import com.dexstudios.dex.core.network.quic.NativeQuicBridge
 import com.dexstudios.dex.core.protocol.ProtocolEnvelope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -31,8 +32,10 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Uploads one transfer session (all shared files) to the PC. Files are sent concurrently
- * over HTTP/3 (QUIC) via Cronet — QUIC multiplexes them on one connection — with the
- * HTTP/1.1 path as fallback when the Cronet engine is unavailable.
+ * over HTTP/3 (QUIC) via the unified Rust `dex_quic` engine — QUIC multiplexes them on
+ * one pooled connection — with the HTTPS HTTP/1.1 path as fallback on transient transport
+ * failures (`-1`). TLS certificate pin mismatches (`-2`) are terminal security errors and
+ * never fall back.
  *
  * Aggregate progress is computed from a shared byte counter. The work retries with
  * exponential backoff (capped) when the WHOLE session failed at transport level, so a
@@ -62,6 +65,7 @@ class UploadWorker(appContext: Context, workerParams: WorkerParameters) :
         val ip = inputData.getString(TransferWorkKeys.IP) ?: return@withContext Result.failure()
         val port = inputData.getInt(TransferWorkKeys.PORT, -1)
         if (port == -1) return@withContext Result.failure()
+        val quicPort = inputData.getInt(TransferWorkKeys.QUIC_PORT, DeXPorts.QUIC)
         val urisJson = try {
             UploadManifestStore.readInput(applicationContext, inputData, id)
         } catch (e: Exception) {
@@ -205,25 +209,27 @@ class UploadWorker(appContext: Context, workerParams: WorkerParameters) :
                             }
 
                             stream.use { input ->
-                                val useQuic = client.quicAvailable()
+                                val useQuic = client.quicAvailable() && quicPort > 0
                                 val perFile = AtomicLong(0)
                                 val onBytes: (Long) -> Unit = { bytes ->
                                     val delta = bytes - perFile.getAndSet(bytes)
                                     reportProgress(doneCount.get(), fileData.size, totalSent.addAndGet(delta), totalBatchSize, d.second, useQuic)
                                 }
 
-                                // QUIC first when available; a TRANSPORT failure (-1) falls back
-                                // to the HTTP/1.1 path once before the file is declared failed.
+                                // QUIC first when available; a transient TRANSPORT failure (-1) falls
+                                // back to HTTPS once. TLS cert pin mismatch (-2) is a terminal security
+                                // error and MUST NEVER fall back or retry.
                                 var outcome = if (useQuic) {
-                                    client.uploadFileQuic(ip, port, response.sessionId, id, d.second, fileToken, input, d.third, onProgress = onBytes)
+                                    client.uploadFileQuic(ip, quicPort, response.sessionId, id, d.second, fileToken, input, d.third, onProgress = onBytes)
                                 } else {
                                     client.uploadFile(ip, port, response.sessionId, id, d.second, fileToken, input, d.third, onProgress = onBytes)
                                 }
-                                if (!outcome.ok && useQuic && outcome.httpStatus == -1) {
+                                if (!outcome.ok && useQuic && outcome.httpStatus == NativeQuicBridge.ERR_TRANSPORT) {
                                     // The consumed stream's position is undefined after a failed
-                                    // request — reopen it fresh for the fallback instead of resetting
+                                    // request — reopen it fresh and roll back partial progress delta.
+                                    val prev = perFile.getAndSet(0L)
+                                    if (prev > 0L) totalSent.addAndGet(-prev)
                                     applicationContext.contentResolver.openInputStream(d.first)?.use { retryInput ->
-                                        perFile.set(0L)
                                         outcome = client.uploadFile(ip, port, response.sessionId, id, d.second, fileToken, retryInput, d.third, onProgress = onBytes)
                                     }
                                 }
@@ -285,10 +291,12 @@ class UploadWorker(appContext: Context, workerParams: WorkerParameters) :
         }
 
         val failed = outcomes.filter { !it.second.ok }
+        val anySecurityError = failed.any { it.second.httpStatus == NativeQuicBridge.ERR_CERT_PIN_MISMATCH }
         val anyHttpError = failed.any { it.second.httpStatus > 0 }
         val retrying = failed.isNotEmpty() &&
             failed.size == outcomes.size &&
             !anyHttpError &&
+            !anySecurityError &&
             !isStopped &&
             runAttemptCount < maxRetryAttempts
 
@@ -309,7 +317,14 @@ class UploadWorker(appContext: Context, workerParams: WorkerParameters) :
 
         client.finishUpload(doneCount.get(), fileData.size)
 
-        if (failed.isNotEmpty() && failed.all { it.second.httpStatus == 403 }) {
+        if (anySecurityError) {
+            client.updateUploadState(
+                client.uploadState.value.copy(
+                    error = determineTerminalError(NativeQuicBridge.ERR_CERT_PIN_MISMATCH),
+                    isUploading = false,
+                ),
+            )
+        } else if (failed.isNotEmpty() && failed.all { it.second.httpStatus == 403 }) {
             // Sharper than the generic all-failed message when the cause is unreadable files
             client.updateUploadState(
                 client.uploadState.value.copy(error = "Cannot read one or more files", isUploading = false),
@@ -386,7 +401,8 @@ class UploadWorker(appContext: Context, workerParams: WorkerParameters) :
         internal fun determineTerminalError(httpStatus: Int): String = when (httpStatus) {
             401, 403 -> "Transfer rejected: device not authorized"
             507 -> "Target device has insufficient storage"
-            -1 -> "Could not connect to target device"
+            NativeQuicBridge.ERR_CERT_PIN_MISMATCH -> "PC certificate changed — re-pair device to trust new certificate"
+            NativeQuicBridge.ERR_TRANSPORT -> "Could not connect to target device"
             else -> "Transfer rejected (HTTP $httpStatus)"
         }
     }

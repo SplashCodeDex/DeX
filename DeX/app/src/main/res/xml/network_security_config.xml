@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Every DeX PC's certificate is signed by the bundled DeX root CA, so Cronet
-         (HTTP/3/QUIC) trusts every PC automatically — no user setup needed. -->
+    <!-- LAN HTTPS and Rust HTTP/3 (QUIC) verify the PC's self-signed certificate via
+         shared SHA-256 leaf-certificate TOFU pinning (PinnedTrustManager + dex_quic).
+         Cleartext remains permitted only for the dedicated LAN pull fallback port (48426). -->
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system"/>
-            <certificates src="@raw/dex_ca"/>
         </trust-anchors>
     </base-config>
 </network-security-config>

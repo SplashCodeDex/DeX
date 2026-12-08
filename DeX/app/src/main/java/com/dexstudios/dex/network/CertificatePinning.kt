@@ -2,6 +2,7 @@ package com.dexstudios.dex.network
 
 import android.annotation.SuppressLint
 import android.content.Context
+import com.dexstudios.dex.core.network.quic.NativeQuicBridge
 import timber.log.Timber
 import java.security.MessageDigest
 import java.security.cert.CertificateException
@@ -13,17 +14,18 @@ import javax.net.ssl.X509TrustManager
  * Trust-on-first-use (TOFU) certificate pinning for the self-signed certificates
  * the PC and peer phones present (LocalSend-style ephemeral TLS).
  *
+ * Shared as the single pin store across OkHttp HTTPS/WebSocket, Ktor CIO HTTPS,
+ * and the Rust HTTP/3 (QUIC) `dex_quic` engine.
+ *
  * Instead of trusting every certificate (the old behavior — which let anyone on
  * the same network intercept all transfers), the first certificate seen for a
  * given host is pinned and every later connection to that host must present the
  * same certificate. A changed certificate is rejected with a [CertificateException].
  *
- * The pin is the SHA-256 of the leaf certificate's DER encoding, persisted in
- * SharedPreferences keyed by host so it survives process restarts. The host is
- * learned from OkHttp's hostname verifier ([verifyHostname]) or set explicitly via
- * [setExpectedHost] before a raw handshake; when neither is available the leaf
- * cert's CN is used so the pin is still stable. [clear] drops all pins so the next
- * connection re-pins (e.g. after the user reinstalls/resets the PC).
+ * The pin is the SHA-256 of the leaf certificate's DER encoding (lowercase 64-char hex),
+ * persisted in SharedPreferences keyed by normalized host so it survives process restarts.
+ * [clearHost] and [clear] drop stored pins from both SharedPreferences and the native
+ * Rust QUIC pin cache so the next connection re-pins (e.g. after re-pairing a reset PC).
  */
 @SuppressLint("CustomX509TrustManager")
 class PinnedTrustManager(context: Context) : X509TrustManager {
@@ -62,39 +64,107 @@ class PinnedTrustManager(context: Context) : X509TrustManager {
 
         // Prefer the host learned from the handshake; fall back to the cert CN so a
         // connection without a known host still gets a stable pin key.
-        val host = expectedHost ?: leaf.subjectX500Principal?.name ?: "unknown"
+        val rawHost = expectedHost ?: leaf.subjectX500Principal?.name ?: "unknown"
+        val host = normalizeHost(rawHost)
         val key = "$KEY_PREFIX$host"
-        val stored = prefs.getString(key, null)
 
-        when {
-            stored == null -> {
-                // First use: pin it
-                prefs.edit().putString(key, pin).apply()
-                Timber.i("TLS: pinned certificate for %s (%s…)", host, pin.take(12))
-            }
-            stored == pin -> {
-                // Matches the pinned cert — trusted
-            }
-            else -> {
-                Timber.w("TLS: certificate for %s CHANGED (pinned %s…, got %s…)",
-                    host, stored.take(12), pin.take(12))
-                throw CertificateException(
-                    "Certificate for $host changed. The device may have been reset, " +
-                        "or someone on the network is intercepting the connection. " +
-                        "Re-pair the device to trust the new certificate."
-                )
+        synchronized(PIN_LOCK) {
+            val stored = prefs.getString(key, null) ?: prefs.getString("$KEY_PREFIX$rawHost", null)
+
+            when {
+                stored == null -> {
+                    // First use: pin it
+                    prefs.edit().putString(key, pin).apply()
+                    Timber.i("TLS: pinned certificate for %s (%s…)", host, pin.take(12))
+                }
+                stored.equals(pin, ignoreCase = true) -> {
+                    // Matches the pinned cert — trusted
+                }
+                else -> {
+                    Timber.w(
+                        "TLS: certificate for %s CHANGED (pinned %s…, got %s…)",
+                        host,
+                        stored.take(12),
+                        pin.take(12),
+                    )
+                    throw CertificateException(
+                        "Certificate for $host changed. The device may have been reset, " +
+                            "or someone on the network is intercepting the connection. " +
+                            "Re-pair the device to trust the new certificate.",
+                    )
+                }
             }
         }
     }
 
     override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
 
+    /** Returns the stored lowercase 64-char SHA-256 hex pin for [host], or `null` if unpinned. */
+    fun getPin(host: String): String? {
+        val norm = normalizeHost(host)
+        synchronized(PIN_LOCK) {
+            return (prefs.getString("$KEY_PREFIX$norm", null) ?: prefs.getString("$KEY_PREFIX$host", null))
+                ?.trim()
+                ?.lowercase()
+                ?.takeIf { isValidSha256Hex(it) }
+        }
+    }
+
+    /**
+     * Atomically records a TOFU pin learned over Rust QUIC if no pin exists for [host] yet.
+     *
+     * Returns `true` if the pin was newly stored or already matched [sha256Hex]; returns `false`
+     * if [sha256Hex] is invalid or a DIFFERENT pin is already stored for [host] (MITM / conflict).
+     */
+    fun savePinIfAbsent(host: String, sha256Hex: String): Boolean {
+        val normalizedPin = sha256Hex.trim().lowercase()
+        if (!isValidSha256Hex(normalizedPin)) return false
+        val normHost = normalizeHost(host)
+        val key = "$KEY_PREFIX$normHost"
+        synchronized(PIN_LOCK) {
+            val existing = prefs.getString(key, null) ?: prefs.getString("$KEY_PREFIX$host", null)
+            return when {
+                existing == null -> {
+                    prefs.edit().putString(key, normalizedPin).apply()
+                    Timber.i("TLS/QUIC: pinned certificate for %s (%s…)", normHost, normalizedPin.take(12))
+                    true
+                }
+                existing.equals(normalizedPin, ignoreCase = true) -> true
+                else -> {
+                    Timber.w(
+                        "TLS/QUIC: pin conflict for %s (stored %s…, observed %s…)",
+                        normHost,
+                        existing.take(12),
+                        normalizedPin.take(12),
+                    )
+                    false
+                }
+            }
+        }
+    }
+
+    /** Drops the stored pin for a single [host] from both SharedPreferences and Rust QUIC. */
+    fun clearHost(host: String) {
+        val normHost = normalizeHost(host)
+        synchronized(PIN_LOCK) {
+            prefs.edit()
+                .remove("$KEY_PREFIX$normHost")
+                .remove("$KEY_PREFIX$host")
+                .apply()
+        }
+        NativeQuicBridge.clearHostPinIfLoaded(normHost)
+        Timber.i("TLS: cleared pinned certificate for %s", normHost)
+    }
+
     /** Drop every stored pin so the next connection re-pins (trust-on-first-use again). */
     fun clear() {
-        prefs.edit().also { editor ->
-            prefs.all.keys.filter { it.startsWith(KEY_PREFIX) }.forEach { editor.remove(it) }
-            editor.apply()
+        synchronized(PIN_LOCK) {
+            prefs.edit().also { editor ->
+                prefs.all.keys.filter { it.startsWith(KEY_PREFIX) }.forEach { editor.remove(it) }
+                editor.apply()
+            }
         }
+        NativeQuicBridge.clearAllPinsIfLoaded()
         Timber.i("TLS: cleared all pinned certificates")
     }
 
@@ -106,5 +176,12 @@ class PinnedTrustManager(context: Context) : X509TrustManager {
     companion object {
         private const val PREFS = "dex_cert_pins"
         private const val KEY_PREFIX = "pin_"
+        private val PIN_LOCK = Any()
+
+        internal fun normalizeHost(host: String): String =
+            host.trim().removePrefix("[").removeSuffix("]").lowercase()
+
+        internal fun isValidSha256Hex(hex: String): Boolean =
+            hex.length == 64 && hex.all { it in '0'..'9' || it in 'a'..'f' }
     }
 }

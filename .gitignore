@@ -74,4 +74,5 @@ server/rust/target/
 native/dex-quic/target/
 DeXShareTarget/target/
 core/network/src/desktopMain/resources/native/
+DeX/app/src/main/jniLibs/
 

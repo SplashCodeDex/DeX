@@ -199,13 +199,13 @@ class MessageHandlerTest {
     fun `prepare-upload accepted enqueues one batch download for all files from the PC pull server`() = runTest(testDispatcher) {
         mockkObject(TcpDownloadService)
         mockkObject(SafStorage)
-        every { TcpDownloadService.downloadBatch(any(), any(), any(), any(), any(), any(), any(), any()) } returns Unit
+        every { TcpDownloadService.downloadBatch(any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns Unit
         every { SafStorage.getDownloadsDexUri(any()) } returns mockk<android.net.Uri>()
 
         try {
             val handler = MessageHandler(mockk<DeviceConfig>(relaxed = true), mockContext, notificationHelper, fileShareManager)
             val uploadJson = """
-                {"type":"prepare-upload","data":{"info":{"alias":"PC-1","version":"2.0","deviceModel":"Windows PC","deviceType":"desktop","fingerprint":"pc_fp","port":48424,"protocol":"https","download":false},"files":{"f1":{"id":"f1","fileName":"photo.jpg","size":1024,"fileType":"image/jpeg"},"f2":{"id":"f2","fileName":"doc.pdf","size":2048,"fileType":"application/pdf"}}}}
+                {"type":"prepare-upload","data":{"info":{"alias":"PC-1","version":"2.0","deviceModel":"Windows PC","deviceType":"desktop","fingerprint":"pc_fp","port":48424,"quicPort":48423,"protocol":"https","download":false},"files":{"f1":{"id":"f1","fileName":"photo.jpg","size":1024,"fileType":"image/jpeg"},"f2":{"id":"f2","fileName":"doc.pdf","size":2048,"fileType":"application/pdf"}}}}
             """.trimIndent()
 
             handler.handleMessage(uploadJson, "192.168.1.10", DeXPorts.HTTPS)
@@ -220,6 +220,7 @@ class MessageHandlerTest {
                     any(),
                     "pc_fp",
                     "PC-1",
+                    48423,
                 )
             }
         } finally {

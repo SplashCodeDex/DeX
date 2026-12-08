@@ -12,11 +12,11 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Desktop HTTP/3 (QUIC) client implementing [IQuicClient] via the Rust `dex_quic`
- * (`quinn` + `h3`) native library.
+ * (`quinn` + `h3` + `rustls`) native library.
  *
- * Matches Android Cronet's exact wire routes (`/api/localsend/v2/upload` and
- * `/download/{fileId}`), progress callbacks, and cancellation handle contract
- * (`ClientEngine` invokes `cancel()` reflectively on coroutine cancellation).
+ * Shares the exact wire routes (`/api/localsend/v2/upload` and `/download/{fileId}`),
+ * SHA-256 certificate pinning semantics, progress callbacks, and cancellation contract
+ * with Android's Rust `QuicClient`.
  */
 class RustQuicClient : IQuicClient {
 
@@ -83,12 +83,16 @@ class RustQuicClient : IQuicClient {
             var nativeId = 0L
             try {
                 if (transferHandle.isCancelled()) {
-                    onResult(false, -1)
+                    onResult(false, NativeQuicBridge.ERR_TRANSPORT)
                     return@execute
                 }
                 nativeId = NativeQuicBridge.nativeOpenUpload(ip, port, pathAndQuery, fileSize)
+                if (nativeId == NativeQuicBridge.ERR_CERT_PIN_MISMATCH.toLong()) {
+                    onResult(false, NativeQuicBridge.ERR_CERT_PIN_MISMATCH)
+                    return@execute
+                }
                 if (nativeId <= 0L) {
-                    onResult(false, -1)
+                    onResult(false, NativeQuicBridge.ERR_TRANSPORT)
                     return@execute
                 }
                 transferHandle.bind(nativeId)

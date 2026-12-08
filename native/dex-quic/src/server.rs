@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use bytes::{Buf, Bytes};
 use http::{Response, StatusCode};
@@ -26,6 +26,7 @@ const PROXY_CHANNEL_CAPACITY: usize = 16;
 struct ServerInstance {
     endpoint: quinn::Endpoint,
     accept_task: tokio::task::JoinHandle<()>,
+    socket_weak: Weak<dyn quinn::AsyncUdpSocket>,
     local_port: u16,
 }
 
@@ -67,8 +68,20 @@ pub fn start_server(
     let rt = shared_runtime();
     let _enter = rt.enter();
 
-    let endpoint = quinn::Endpoint::server(server_cfg, bind_addr)
+    let std_socket = std::net::UdpSocket::bind(bind_addr)
         .map_err(|e| format!("failed to bind QUIC UDP {bind_addr}: {e}"))?;
+    let runtime = quinn::default_runtime().ok_or_else(|| "no async runtime found".to_string())?;
+    let async_socket = runtime
+        .wrap_udp_socket(std_socket)
+        .map_err(|e| format!("failed to wrap QUIC UDP socket {bind_addr}: {e}"))?;
+    let socket_weak = Arc::downgrade(&async_socket);
+    let endpoint = quinn::Endpoint::new_with_abstract_socket(
+        quinn::EndpointConfig::default(),
+        Some(server_cfg),
+        async_socket,
+        runtime,
+    )
+    .map_err(|e| format!("failed to initialize QUIC endpoint {bind_addr}: {e}"))?;
     let local_port = endpoint
         .local_addr()
         .map_err(|e| format!("failed to read local QUIC addr: {e}"))?
@@ -117,6 +130,7 @@ pub fn start_server(
             ServerInstance {
                 endpoint,
                 accept_task,
+                socket_weak,
                 local_port,
             },
         );
@@ -141,6 +155,7 @@ pub fn stop_server(id: u64) {
         let ServerInstance {
             endpoint,
             accept_task,
+            socket_weak,
             ..
         } = inst;
         endpoint.close(0u32.into(), b"shutdown");
@@ -148,9 +163,15 @@ pub fn stop_server(id: u64) {
         shared_runtime().block_on(async move {
             let _ = accept_task.await;
             let _ =
-                tokio::time::timeout(std::time::Duration::from_millis(500), endpoint.wait_idle())
+                tokio::time::timeout(std::time::Duration::from_millis(1500), endpoint.wait_idle())
                     .await;
             drop(endpoint);
+            // Wait deterministically until Quinn's EndpointDriver exits and drops the
+            // underlying OS UDP socket so an immediate restart on the same port succeeds.
+            let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(250);
+            while socket_weak.strong_count() > 0 && tokio::time::Instant::now() < deadline {
+                tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+            }
         });
     }
 }

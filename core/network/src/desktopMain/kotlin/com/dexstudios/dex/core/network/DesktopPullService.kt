@@ -131,12 +131,16 @@ class DesktopPullService(
 
         try {
             if (quicPort > 0 && quicClient?.available() == true) {
-                val ok = runCatching { streamViaQuic(senderIp, quicPort, file, part) }.getOrElse { false }
-                if (ok) {
+                val quicResult = runCatching { streamViaQuic(senderIp, quicPort, file, part) }.getOrElse { QuicPullResult.TRANSPORT_FAILURE }
+                if (quicResult == QuicPullResult.SUCCESS) {
                     val committed = ReceiveStorage.safeCommit(part, dest)
                     if (committed != null) return committed
                 }
                 runCatching { part.delete() }
+                if (quicResult == QuicPullResult.SECURITY_ABORT) {
+                    Logger.w("DesktopPullService: aborting pull of ${file.fileName} due to TLS certificate pin mismatch (no plain-HTTP downgrade)")
+                    return null
+                }
             }
 
             for ((index, url) in attempts.withIndex()) {
@@ -157,13 +161,19 @@ class DesktopPullService(
         }
     }
 
-    private suspend fun streamViaQuic(senderIp: String, quicPort: Int, file: PullFileDto, part: File): Boolean = withContext(Dispatchers.IO) {
-        val qc = quicClient ?: return@withContext false
+    private enum class QuicPullResult {
+        SUCCESS,
+        TRANSPORT_FAILURE,
+        SECURITY_ABORT,
+    }
+
+    private suspend fun streamViaQuic(senderIp: String, quicPort: Int, file: PullFileDto, part: File): QuicPullResult = withContext(Dispatchers.IO) {
+        val qc = quicClient ?: return@withContext QuicPullResult.TRANSPORT_FAILURE
         part.parentFile?.mkdirs()
         val received = AtomicLong(0L)
-        val ok = FileOutputStream(part).use { fos ->
+        val outcome = FileOutputStream(part).use { fos ->
             val channel = fos.channel
-            val outcome = suspendCancellableCoroutine { cont ->
+            val res = suspendCancellableCoroutine { cont ->
                 val handle = qc.downloadFile(
                     ip = senderIp,
                     port = quicPort,
@@ -184,12 +194,15 @@ class DesktopPullService(
                 }
             }
             channel.force(false)
-            outcome.ok
+            res
         }
-        if (!ok) return@withContext false
+        if (outcome.httpStatus == com.dexstudios.dex.core.network.quic.NativeQuicBridge.ERR_CERT_PIN_MISMATCH) {
+            return@withContext QuicPullResult.SECURITY_ABORT
+        }
+        if (!outcome.ok) return@withContext QuicPullResult.TRANSPORT_FAILURE
         val bytesOnDisk = part.length()
-        if (file.size > 0 && bytesOnDisk != file.size) return@withContext false
-        true
+        if (file.size > 0 && bytesOnDisk != file.size) return@withContext QuicPullResult.TRANSPORT_FAILURE
+        QuicPullResult.SUCCESS
     }
 
     private suspend fun streamToFile(url: String, part: File, expectedSize: Long, expectComplete: Boolean): Boolean = withContext(Dispatchers.IO) {

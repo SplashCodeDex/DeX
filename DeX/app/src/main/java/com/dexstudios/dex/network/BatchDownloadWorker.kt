@@ -14,6 +14,7 @@ import com.dexstudios.dex.R
 import com.dexstudios.dex.core.network.DeXPorts
 import com.dexstudios.dex.core.network.PullFileDto
 import com.dexstudios.dex.core.network.TransferSpeedCalculator
+import com.dexstudios.dex.core.network.quic.NativeQuicBridge
 import com.dexstudios.dex.core.protocol.ProtocolEnvelope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -31,10 +32,11 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * Downloads one transfer session (all files the PC pushed) in a single work item.
  *
- * Files are pulled concurrently over HTTP/3 (QUIC) via Cronet — QUIC multiplexes them
- * on one connection — with the raw TCP pull server (port 48426) as fallback when the
- * Cronet engine is unavailable. Aggregate progress is reported, one notification covers
- * the whole session, and a cancel stops every stream, not just the last file.
+ * Files are pulled concurrently over direct UDP HTTP/3 (QUIC) via the unified Rust
+ * `dex_quic` engine — QUIC multiplexes them on one pooled connection — with the plain-HTTP
+ * pull server (port 48426) as fallback ONLY on transient transport failures (`-1`).
+ * TLS certificate pin mismatches (`-2`) are terminal security errors and NEVER downgrade
+ * to plain HTTP.
  */
 class BatchDownloadWorker(private val context: Context, params: WorkerParameters) :
     CoroutineWorker(context, params),
@@ -72,7 +74,7 @@ class BatchDownloadWorker(private val context: Context, params: WorkerParameters
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val ip = inputData.getString(TransferWorkKeys.IP) ?: return@withContext Result.failure()
-        val httpsPort = inputData.getInt(TransferWorkKeys.HTTPS_PORT, -1)
+        val quicPort = inputData.getInt(TransferWorkKeys.QUIC_PORT, -1)
         val tcpPort = inputData.getInt(TransferWorkKeys.PORT, -1)
         val filesJson = inputData.getString(TransferWorkKeys.FILES) ?: return@withContext Result.failure()
         val totalBytes = inputData.getLong(TransferWorkKeys.TOTAL_BYTES, 0L)
@@ -85,7 +87,7 @@ class BatchDownloadWorker(private val context: Context, params: WorkerParameters
             Timber.e(e, "BatchDownload: failed to parse files JSON")
             return@withContext Result.failure()
         }
-        val resolvedHttpsPort = if (httpsPort != -1) httpsPort else DeXPorts.HTTPS
+        val resolvedQuicPort = if (quicPort > 0) quicPort else DeXPorts.QUIC
         val resolvedTcpPort = if (tcpPort != -1) tcpPort else DeXPorts.PULL
         if (files.isEmpty()) return@withContext Result.failure()
         val dirUri = destDirUri?.toUri()
@@ -105,7 +107,7 @@ class BatchDownloadWorker(private val context: Context, params: WorkerParameters
                         semaphore.acquire()
                         try {
                             val outcome = downloadOne(
-                                file, ip, resolvedHttpsPort, resolvedTcpPort, dirUri,
+                                file, ip, resolvedQuicPort, resolvedTcpPort, dirUri,
                                 totalReceived, doneCount, files.size, totalBytes, createdDocs,
                             )
                             outcomes.add(outcome)
@@ -222,7 +224,7 @@ class BatchDownloadWorker(private val context: Context, params: WorkerParameters
     private suspend fun downloadOne(
         file: PullFileDto,
         ip: String,
-        httpsPort: Int,
+        quicPort: Int,
         tcpPort: Int,
         dirUri: Uri?,
         totalReceived: AtomicLong,
@@ -261,10 +263,11 @@ class BatchDownloadWorker(private val context: Context, params: WorkerParameters
                         reportProgress(doneCount.get(), totalFiles, totalReceived.addAndGet(delta), totalBytes, file.fileName)
                     }
 
-                    // Transport alternation: QUIC first when available, then the plain-HTTP pull
-                    // port. A truncated or failed stream falls through to the next transport.
+                    // Transport alternation: direct UDP HTTP/3 (QUIC) first when available, then
+                    // plain-HTTP pull port ONLY on transient transport failure (-1). A certificate
+                    // pin mismatch (-2) sets retryable = false and breaks immediately (no downgrade).
                     val transports: List<suspend (java.nio.channels.WritableByteChannel) -> DownloadResult> = buildList {
-                        if (client.quicAvailable()) add { channel2 -> quicDownload(ip, httpsPort, file, channel2, onBytes) }
+                        if (client.quicAvailable() && quicPort > 0) add { channel2 -> quicDownload(ip, quicPort, file, channel2, onBytes) }
                         add { channel2 -> httpDownload(ip, tcpPort, file, channel2, onBytes) }
                     }
 
@@ -272,7 +275,8 @@ class BatchDownloadWorker(private val context: Context, params: WorkerParameters
                     for ((index, transport) in transports.withIndex()) {
                         channel.truncate(0)
                         channel.position(0)
-                        perFileReceived.set(0L)
+                        val prev = perFileReceived.getAndSet(0L)
+                        if (prev > 0L) totalReceived.addAndGet(-prev)
 
                         val attemptResult = transport(channel)
                         result = if (attemptResult.ok && !sizeMatches(perFileReceived.get(), file.size)) {
@@ -305,10 +309,10 @@ class BatchDownloadWorker(private val context: Context, params: WorkerParameters
         internal fun sizeMatches(received: Long, expected: Long): Boolean = if (expected < 0L) true else received == expected
     }
 
-    private suspend fun quicDownload(ip: String, httpsPort: Int, file: PullFileDto, out: java.nio.channels.WritableByteChannel, onBytes: (Long) -> Unit): DownloadResult {
+    private suspend fun quicDownload(ip: String, quicPort: Int, file: PullFileDto, out: java.nio.channels.WritableByteChannel, onBytes: (Long) -> Unit): DownloadResult {
         val result = client.downloadFileQuic(
             ip,
-            httpsPort,
+            quicPort,
             file.fileId,
             file.token,
             out,
@@ -321,10 +325,15 @@ class BatchDownloadWorker(private val context: Context, params: WorkerParameters
             transferProtocol = result.protocol
         }
 
-        return if (result.ok) {
-            DownloadResult(ok = true)
-        } else {
-            DownloadResult(
+        return when {
+            result.ok -> DownloadResult(ok = true)
+            result.httpStatus == NativeQuicBridge.ERR_CERT_PIN_MISMATCH -> DownloadResult(
+                ok = false,
+                error = "PC certificate changed — re-pair device to trust new certificate",
+                // Terminal security failure: NEVER downgrade to plain-HTTP port 48426.
+                retryable = false,
+            )
+            else -> DownloadResult(
                 ok = false,
                 error = if (result.httpStatus > 0) {
                     "Download failed (HTTP ${result.httpStatus})"
@@ -332,7 +341,7 @@ class BatchDownloadWorker(private val context: Context, params: WorkerParameters
                     "Download failed: no connection to PC"
                 },
                 // -1 = transport failure, retryable; HTTP errors (404/500) never retry
-                retryable = result.httpStatus == -1,
+                retryable = result.httpStatus == NativeQuicBridge.ERR_TRANSPORT,
             )
         }
     }

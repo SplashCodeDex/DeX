@@ -216,6 +216,7 @@ class FileShareManager(
             return@withContext
         }
         val port = wsService.connectedPort
+        val quicPort = wsService.connectedQuicPort
         val token = client.authToken(wsService.connectedFingerprint, null, null)
 
         val fileMeta = files.mapIndexed { index, f ->
@@ -292,21 +293,33 @@ class FileShareManager(
                                     reason = "unreadable"
                                     break
                                 }
-                                val outcome = stream.use { input ->
-                                    if (client.quicAvailable()) {
-                                        client.uploadFileQuic(pcIp, port, response.sessionId, fileId, m.name, fileToken, input, m.size) { d ->
-                                            sentBytes.addAndGet(d)
-                                            reportProgress(requestId, doneCount.get(), fileMeta.size, sentBytes.get(), totalBytes, m.name)
-                                        }
+                                val useQuic = client.quicAvailable() && quicPort > 0
+                                val perFile = AtomicLong(0L)
+                                val onBytes: (Long) -> Unit = { bytes ->
+                                    val delta = bytes - perFile.getAndSet(bytes)
+                                    sentBytes.addAndGet(delta)
+                                    reportProgress(requestId, doneCount.get(), fileMeta.size, sentBytes.get(), totalBytes, m.name)
+                                }
+                                var outcome = stream.use { input ->
+                                    if (useQuic) {
+                                        client.uploadFileQuic(pcIp, quicPort, response.sessionId, fileId, m.name, fileToken, input, m.size, onProgress = onBytes)
                                     } else {
-                                        client.uploadFile(pcIp, port, response.sessionId, fileId, m.name, fileToken, input, m.size) { d ->
-                                            sentBytes.addAndGet(d)
-                                            reportProgress(requestId, doneCount.get(), fileMeta.size, sentBytes.get(), totalBytes, m.name)
-                                        }
+                                        client.uploadFile(pcIp, port, response.sessionId, fileId, m.name, fileToken, input, m.size, onProgress = onBytes)
+                                    }
+                                }
+                                if (!outcome.ok && useQuic && outcome.httpStatus == com.dexstudios.dex.core.network.quic.NativeQuicBridge.ERR_TRANSPORT) {
+                                    val prev = perFile.getAndSet(0L)
+                                    if (prev > 0L) sentBytes.addAndGet(-prev)
+                                    runCatching { context.contentResolver.openInputStream(m.uri.toUri()) }.getOrNull()?.use { retryInput ->
+                                        outcome = client.uploadFile(pcIp, port, response.sessionId, fileId, m.name, fileToken, retryInput, m.size, onProgress = onBytes)
                                     }
                                 }
                                 if (outcome.ok) {
                                     ok = true
+                                    break
+                                }
+                                if (outcome.httpStatus == com.dexstudios.dex.core.network.quic.NativeQuicBridge.ERR_CERT_PIN_MISMATCH) {
+                                    reason = "certificate changed"
                                     break
                                 }
                                 reason = if (outcome.httpStatus == -1) "network error" else "http ${outcome.httpStatus}"

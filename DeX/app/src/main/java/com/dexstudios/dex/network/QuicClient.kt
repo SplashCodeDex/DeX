@@ -1,31 +1,59 @@
 package com.dexstudios.dex.network
 
 import android.content.Context
-import com.google.android.gms.net.CronetProviderInstaller
-import org.chromium.net.CronetEngine
-import org.chromium.net.CronetException
-import org.chromium.net.UploadDataProvider
-import org.chromium.net.UploadDataSink
-import org.chromium.net.UrlRequest
-import org.chromium.net.UrlResponseInfo
+import com.dexstudios.dex.core.network.quic.NativeQuicBridge
 import timber.log.Timber
+import java.io.Closeable
 import java.io.InputStream
-import java.io.OutputStream
 import java.net.URLEncoder
 import java.nio.ByteBuffer
+import java.nio.channels.WritableByteChannel
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
- * HTTP/3 (QUIC) client for the DeX PC, backed by Cronet (Chromium's network stack).
+ * HTTP/3 (QUIC) client for the DeX PC, backed by the unified Rust `dex_quic`
+ * (`quinn` + `h3` + `rustls`) native library.
  *
- * Every PC's certificate is signed by the bundled DeX root CA, so QUIC works with
- * zero user setup — Cronet trusts the CA via the app's network security config.
+ * Uses the exact same cryptographic SHA-256 leaf-certificate TOFU pin store
+ * ([PinnedTrustManager]) as OkHttp HTTPS/WebSocket, so DeX PC's self-signed
+ * certificate works over real UDP HTTP/3 (`48423`) with zero CA mismatch and full
+ * MITM protection.
+ *
+ * Result error codes reported via `onResult`:
+ * - `200..299`: HTTP/3 success
+ * - `> 0`: server HTTP status error (e.g. `403`, `404`, `500`)
+ * - [NativeQuicBridge.ERR_TRANSPORT] (`-1`): transient transport failure (caller may fall back)
+ * - [NativeQuicBridge.ERR_CERT_PIN_MISMATCH] (`-2`): TLS pin mismatch — terminal security error
+ *   (callers MUST NEVER downgrade to HTTPS or plain HTTP)
  */
-class QuicClient(private val context: Context) : java.io.Closeable {
+class QuicClient(private val context: Context) : Closeable {
 
-    private val executor: ExecutorService = Executors.newFixedThreadPool(4)
+    companion object {
+        private const val CHUNK_SIZE = 256 * 1024
+        private const val H3_PROTOCOL = "h3"
+    }
+
+    private val executor: ExecutorService = Executors.newCachedThreadPool { r ->
+        Thread(r, "dex-quic-io").apply { isDaemon = true }
+    }
+
+    private val pinnedTrustManager: PinnedTrustManager by lazy { PinnedTrustManager(context) }
+
+    // Negotiated protocol ("h3") of the last completed upload
+    @Volatile
+    var lastUploadProtocol: String = ""
+
+    init {
+        executor.execute {
+            runCatching { NativeQuicBridge.isAvailable() }
+        }
+    }
+
+    fun available(): Boolean = NativeQuicBridge.isAvailable()
 
     override fun close() {
         executor.shutdown()
@@ -33,57 +61,45 @@ class QuicClient(private val context: Context) : java.io.Closeable {
             if (!executor.awaitTermination(2, TimeUnit.SECONDS)) {
                 executor.shutdownNow()
             }
-        } catch (e: InterruptedException) {
+        } catch (_: InterruptedException) {
             executor.shutdownNow()
             Thread.currentThread().interrupt()
         }
     }
-    private var engine: CronetEngine? = null
 
+    /**
+     * Cancelable handle for an active native HTTP/3 transfer.
+     */
+    class CancelableTransferHandle {
+        private val cancelled = AtomicBoolean(false)
+        private val nativeHandle = AtomicLong(0L)
 
-
-    // Negotiated protocol ("h3", "http/1.1", ...) of the last completed upload
-    @Volatile
-    var lastUploadProtocol: String = ""
-
-    init {
-        executor.execute { init() }
-    }
-
-    fun init() {
-        if (engine != null) return
-        try {
-            runCatching { CronetProviderInstaller.installProvider(context) }
-            val builder = CronetEngine.Builder(context)
-                .enableQuic(true)
-                .enableHttp2(false)
-                .enableBrotli(true)
-                .enableHttpCache(CronetEngine.Builder.HTTP_CACHE_DISK, 8L * 1024 * 1024)
-            // Hint remembered PCs so even the first transfer of the day skips the
-            // HTTP/1.1 warm-up and attempts QUIC directly; falls back to TCP 48424.
-            // Cronet's addQuicHint(host, port, alternatePort) takes (origin HTTPS port, UDP QUIC port).
-            PcMemory.ip(context)?.let { ip ->
-                builder.addQuicHint(ip, PcMemory.port(context), PcMemory.quicPort(context))
+        internal fun bind(handle: Long) {
+            nativeHandle.set(handle)
+            if (cancelled.get() && handle > 0L) {
+                NativeQuicBridge.nativeCancelTransfer(handle)
             }
-            engine = builder.build()
-            Timber.i("Cronet Play Services engine initialized successfully")
-        } catch (t: Throwable) {
-            Timber.e(t, "Cronet engine init failed; QUIC unavailable")
-            engine = null
+        }
+
+        internal fun isCancelled(): Boolean = cancelled.get()
+
+        fun cancel() {
+            if (cancelled.compareAndSet(false, true)) {
+                val h = nativeHandle.getAndSet(0L)
+                if (h > 0L) {
+                    NativeQuicBridge.nativeCancelTransfer(h)
+                }
+            }
         }
     }
 
-    fun available(): Boolean {
-        init()
-        return engine != null
-    }
-
     /**
-     * Uploads a file to the PC over HTTP/3 (QUIC). Streams [stream] to
-     * /api/localsend/v2/upload and reports sent bytes (cumulative per request).
+     * Uploads a file to the PC over direct UDP HTTP/3 (QUIC). Streams [stream] to
+     * `/api/localsend/v2/upload` and reports cumulative sent bytes.
      *
-     * Returns the started [UrlRequest] so callers can cancel it, or null when the engine
-     * is unavailable. [onResult] receives (success, httpStatusCode); -1 means transport failure.
+     * [port] MUST be the peer's UDP QUIC port (`48423`), NOT the HTTPS TCP port (`48424`).
+     * Returns a [CancelableTransferHandle] so callers can cancel mid-flight, or `null` when
+     * `libdex_quic.so` is unavailable.
      */
     fun uploadFile(
         ip: String,
@@ -95,178 +111,209 @@ class QuicClient(private val context: Context) : java.io.Closeable {
         stream: InputStream,
         fileSize: Long,
         onProgress: (bytesSent: Long) -> Unit = {},
-        onResult: (Boolean, Int) -> Unit
-    ): UrlRequest? {
-        val engine = engine ?: return null
-        val url = ApiRoutes.httpsUrl(ip, port, ApiRoutes.UPLOAD) +
-            "?sessionId=${enc(sessionId)}&fileId=${enc(fileId)}&token=${enc(token)}"
+        onResult: (Boolean, Int) -> Unit,
+    ): CancelableTransferHandle? {
+        if (!available() || port <= 0) return null
+        val pathAndQuery = "${ApiRoutes.UPLOAD}?sessionId=${enc(sessionId)}&fileId=${enc(fileId)}&token=${enc(token)}"
+        val transferHandle = CancelableTransferHandle()
 
-        var sentBytes = 0L
-        var reported = false
+        executor.execute {
+            var nativeId = 0L
+            try {
+                if (transferHandle.isCancelled()) {
+                    onResult(false, NativeQuicBridge.ERR_TRANSPORT)
+                    return@execute
+                }
 
-        fun report(ok: Boolean, status: Int) {
-            if (!reported) {
-                reported = true
+                val hadStoredPin = syncStoredPinToNative(ip)
+                nativeId = NativeQuicBridge.nativeOpenUpload(ip, port, pathAndQuery, fileSize)
+                if (nativeId == NativeQuicBridge.ERR_CERT_PIN_MISMATCH.toLong()) {
+                    Timber.w("QUIC upload to %s:%d rejected: TLS certificate pin mismatch (%s)", ip, port, NativeQuicBridge.nativeGetLastError())
+                    onResult(false, NativeQuicBridge.ERR_CERT_PIN_MISMATCH)
+                    return@execute
+                }
+                if (nativeId <= 0L) {
+                    Timber.w("QUIC upload open failed for %s:%d (%s)", ip, port, NativeQuicBridge.nativeGetLastError())
+                    onResult(false, NativeQuicBridge.ERR_TRANSPORT)
+                    return@execute
+                }
+                transferHandle.bind(nativeId)
+
+                if (!hadStoredPin && !persistTofuPinFromNative(ip)) {
+                    NativeQuicBridge.nativeCancelTransfer(nativeId)
+                    nativeId = 0L
+                    onResult(false, NativeQuicBridge.ERR_CERT_PIN_MISMATCH)
+                    return@execute
+                }
+
+                val buffer = ByteArray(CHUNK_SIZE)
+                var sent = 0L
+                while (true) {
+                    if (transferHandle.isCancelled()) {
+                        NativeQuicBridge.nativeCancelTransfer(nativeId)
+                        nativeId = 0L
+                        onResult(false, NativeQuicBridge.ERR_TRANSPORT)
+                        return@execute
+                    }
+                    val n = stream.read(buffer)
+                    if (n == -1) break
+                    if (n > 0) {
+                        val ok = NativeQuicBridge.nativeWriteUploadChunk(nativeId, buffer, n)
+                        if (!ok) {
+                            Timber.w("QUIC upload write failed for %s (%s)", fileName, NativeQuicBridge.nativeGetLastError())
+                            nativeId = 0L
+                            onResult(false, NativeQuicBridge.ERR_TRANSPORT)
+                            return@execute
+                        }
+                        sent += n
+                        onProgress(sent)
+                    }
+                }
+
+                val status = NativeQuicBridge.nativeFinishUpload(nativeId)
+                nativeId = 0L
+                if (status > 0) {
+                    lastUploadProtocol = H3_PROTOCOL
+                }
+                val ok = status in 200..299
+                if (!ok) {
+                    Timber.w("QUIC upload failed with status %d (%s)", status, NativeQuicBridge.nativeGetLastError())
+                }
                 onResult(ok, status)
+            } catch (e: Exception) {
+                if (nativeId > 0L) {
+                    NativeQuicBridge.nativeCancelTransfer(nativeId)
+                }
+                Timber.e(e, "QUIC upload exception for %s", fileName)
+                onResult(false, NativeQuicBridge.ERR_TRANSPORT)
             }
         }
-
-        val provider = object : UploadDataProvider() {
-            private val inChannel = java.nio.channels.Channels.newChannel(stream)
-            override fun getLength(): Long = fileSize
-
-            override fun read(sink: UploadDataSink, buffer: ByteBuffer) {
-                if (buffer.remaining() <= 0 || sentBytes >= fileSize) {
-                    sink.onReadSucceeded(false)
-                    return
-                }
-                val read = try {
-                    inChannel.read(buffer)
-                } catch (e: Exception) {
-                    sink.onReadError(e)
-                    return
-                }
-                if (read <= 0) {
-                    sink.onReadSucceeded(false)
-                    return
-                }
-                sentBytes += read
-                onProgress(sentBytes)
-                sink.onReadSucceeded(sentBytes >= fileSize)
-            }
-
-            override fun rewind(sink: UploadDataSink) {
-                // Streams are not resettable; QUIC 0-RTT retries of the upload body are rare
-                sink.onRewindError(Exception("rewind unsupported"))
-            }
-        }
-
-        val listener = object : UrlRequest.Callback() {
-            override fun onRedirectReceived(request: UrlRequest, info: UrlResponseInfo, newLocationUrl: String) {
-                request.followRedirect()
-            }
-
-            override fun onResponseStarted(request: UrlRequest, info: UrlResponseInfo) {
-                request.read(ByteBuffer.allocateDirect(65536))
-            }
-
-            override fun onReadCompleted(request: UrlRequest, info: UrlResponseInfo, byteBuffer: ByteBuffer) {
-                byteBuffer.flip()
-                byteBuffer.clear()
-                request.read(byteBuffer)
-            }
-
-            override fun onSucceeded(request: UrlRequest, info: UrlResponseInfo) {
-                lastUploadProtocol = info.negotiatedProtocol
-                val ok = info.httpStatusCode in 200..299
-                if (!ok) Timber.w("QUIC upload failed with HTTP ${info.httpStatusCode}")
-                report(ok, info.httpStatusCode)
-            }
-
-            override fun onFailed(request: UrlRequest, info: UrlResponseInfo, error: CronetException) {
-                lastUploadProtocol = info.negotiatedProtocol
-                Timber.e(error, "QUIC upload failed")
-                report(false, -1)
-            }
-
-            override fun onCanceled(request: UrlRequest, info: UrlResponseInfo) {
-                report(false, -1)
-            }
-        }
-
-        val request = engine.newUrlRequestBuilder(url, listener, executor)
-            .setHttpMethod("POST")
-            .addHeader("Content-Type", "application/octet-stream")
-            .setUploadDataProvider(provider, executor)
-            .build()
-        request.start()
-        return request
+        return transferHandle
     }
 
-    private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
-
     /**
-     * Downloads a hosted file from the PC over HTTP/3 (QUIC). Streams GET /download/{fileId}
-     * into [output] and reports received bytes. The first request per PC warms up on
-     * HTTP/1.1, then Alt-Svc switches it to QUIC permanently — same path as uploads.
+     * Downloads a hosted file from the PC over direct UDP HTTP/3 (QUIC). Streams
+     * `GET /download/{fileId}` into [output] and reports cumulative received bytes.
      *
-     * Returns the started [UrlRequest] so callers can cancel it, or null when the engine
-     * is unavailable. [onResult] receives (success, httpStatusCode, negotiatedProtocol);
-     * -1 means transport failure, "" means the protocol is unknown.
+     * [port] MUST be the peer's UDP QUIC port (`48423`), NOT the HTTPS TCP port (`48424`).
+     * Returns a [CancelableTransferHandle] so callers can cancel mid-flight, or `null` when
+     * `libdex_quic.so` is unavailable.
      */
     fun downloadFile(
         ip: String,
         port: Int,
         fileId: String,
         token: String?,
-        output: java.nio.channels.WritableByteChannel,
+        output: WritableByteChannel,
         onProgress: (bytesReceived: Long) -> Unit = {},
-        onResult: (Boolean, Int, String) -> Unit
-    ): UrlRequest? {
-        val engine = engine ?: return null
-        val url = ApiRoutes.httpsUrl(ip, port, "${ApiRoutes.DOWNLOAD}/${enc(fileId)}") + (if (!token.isNullOrEmpty()) "?token=${enc(token)}" else "")
+        onResult: (Boolean, Int, String) -> Unit,
+    ): CancelableTransferHandle? {
+        if (!available() || port <= 0) return null
+        val query = if (!token.isNullOrEmpty()) "?token=${enc(token)}" else ""
+        val pathAndQuery = "${ApiRoutes.DOWNLOAD}/${enc(fileId)}$query"
+        val transferHandle = CancelableTransferHandle()
 
-        var receivedBytes = 0L
-        var reported = false
-        val buffer = ByteBuffer.allocateDirect(65536)
-
-        fun report(ok: Boolean, status: Int, protocol: String) {
-            if (!reported) {
-                reported = true
-                onResult(ok, status, protocol)
-            }
-        }
-
-        val listener = object : UrlRequest.Callback() {
-            override fun onRedirectReceived(request: UrlRequest, info: UrlResponseInfo, newLocationUrl: String) {
-                request.followRedirect()
-            }
-
-            override fun onResponseStarted(request: UrlRequest, info: UrlResponseInfo) {
-                if (info.httpStatusCode !in 200..299) {
-                    report(false, info.httpStatusCode, info.negotiatedProtocol)
-                    request.cancel()
-                    return
+        executor.execute {
+            var nativeId = 0L
+            try {
+                if (transferHandle.isCancelled()) {
+                    onResult(false, NativeQuicBridge.ERR_TRANSPORT, "")
+                    return@execute
                 }
-                request.read(buffer)
-            }
 
-            override fun onReadCompleted(request: UrlRequest, info: UrlResponseInfo, byteBuffer: ByteBuffer) {
-                byteBuffer.flip()
-                try {
-                    val n = byteBuffer.remaining()
-                    while (byteBuffer.hasRemaining()) {
-                        output.write(byteBuffer)
+                val hadStoredPin = syncStoredPinToNative(ip)
+                val openResult = NativeQuicBridge.nativeOpenDownload(ip, port, pathAndQuery)
+                if (openResult.size < 2) {
+                    onResult(false, NativeQuicBridge.ERR_TRANSPORT, "")
+                    return@execute
+                }
+                nativeId = openResult[0]
+                val status = openResult[1].toInt()
+                if (status == NativeQuicBridge.ERR_CERT_PIN_MISMATCH) {
+                    Timber.w("QUIC download from %s:%d rejected: TLS certificate pin mismatch (%s)", ip, port, NativeQuicBridge.nativeGetLastError())
+                    onResult(false, NativeQuicBridge.ERR_CERT_PIN_MISMATCH, "")
+                    return@execute
+                }
+                if (nativeId <= 0L || status !in 200..299) {
+                    if (status <= 0) {
+                        Timber.w("QUIC download open failed for %s:%d (%s)", ip, port, NativeQuicBridge.nativeGetLastError())
                     }
-                    receivedBytes += n
-                    onProgress(receivedBytes)
-                } catch (e: Exception) {
-                    report(false, -1, "")
-                    request.cancel()
-                    return
+                    onResult(false, status, if (status > 0) H3_PROTOCOL else "")
+                    return@execute
                 }
-                byteBuffer.clear()
-                request.read(byteBuffer)
-            }
+                transferHandle.bind(nativeId)
 
-            override fun onSucceeded(request: UrlRequest, info: UrlResponseInfo) {
-                report(true, info.httpStatusCode, info.negotiatedProtocol)
-            }
+                if (!hadStoredPin && !persistTofuPinFromNative(ip)) {
+                    NativeQuicBridge.nativeCancelTransfer(nativeId)
+                    nativeId = 0L
+                    onResult(false, NativeQuicBridge.ERR_CERT_PIN_MISMATCH, "")
+                    return@execute
+                }
 
-            override fun onFailed(request: UrlRequest, info: UrlResponseInfo, error: CronetException) {
-                Timber.e(error, "QUIC download failed")
-                report(false, -1, info.negotiatedProtocol)
-            }
+                val buffer = ByteArray(CHUNK_SIZE)
+                var received = 0L
+                while (true) {
+                    if (transferHandle.isCancelled()) {
+                        NativeQuicBridge.nativeCancelTransfer(nativeId)
+                        nativeId = 0L
+                        onResult(false, NativeQuicBridge.ERR_TRANSPORT, "")
+                        return@execute
+                    }
+                    val n = NativeQuicBridge.nativeReadDownloadChunk(nativeId, buffer)
+                    if (n < 0) {
+                        NativeQuicBridge.nativeCloseDownload(nativeId)
+                        nativeId = 0L
+                        Timber.w("QUIC download read failed for %s (%s)", fileId, NativeQuicBridge.nativeGetLastError())
+                        onResult(false, NativeQuicBridge.ERR_TRANSPORT, "")
+                        return@execute
+                    }
+                    if (n == 0) break
 
-            override fun onCanceled(request: UrlRequest, info: UrlResponseInfo) {
-                report(false, -1, "")
+                    val bb = ByteBuffer.wrap(buffer, 0, n)
+                    while (bb.hasRemaining()) {
+                        output.write(bb)
+                    }
+                    received += n
+                    onProgress(received)
+                }
+
+                NativeQuicBridge.nativeCloseDownload(nativeId)
+                nativeId = 0L
+                onResult(true, status, H3_PROTOCOL)
+            } catch (e: Exception) {
+                if (nativeId > 0L) {
+                    NativeQuicBridge.nativeCancelTransfer(nativeId)
+                }
+                Timber.e(e, "QUIC download exception for %s", fileId)
+                onResult(false, NativeQuicBridge.ERR_TRANSPORT, "")
             }
         }
-
-        val request = engine.newUrlRequestBuilder(url, listener, executor)
-            .setHttpMethod("GET")
-            .build()
-        request.start()
-        return request
+        return transferHandle
     }
+
+    /**
+     * Pushes any stored SHA-256 leaf-cert pin for [ip] into the native Rust pin registry.
+     * Returns `true` if a pin was already present in [PinnedTrustManager].
+     */
+    private fun syncStoredPinToNative(ip: String): Boolean {
+        val storedPin = pinnedTrustManager.getPin(ip) ?: return false
+        NativeQuicBridge.nativeSetHostPin(ip, storedPin)
+        return true
+    }
+
+    /**
+     * Persists a newly observed TOFU pin from the Rust handshake into [PinnedTrustManager].
+     * Returns `false` if a conflicting pin raced into SharedPreferences simultaneously.
+     */
+    private fun persistTofuPinFromNative(ip: String): Boolean {
+        val observed = NativeQuicBridge.nativeGetHostPin(ip) ?: return true
+        val saved = pinnedTrustManager.savePinIfAbsent(ip, observed)
+        if (!saved) {
+            // Re-sync the authoritative stored pin into Rust so the rogue pooled connection is evicted.
+            pinnedTrustManager.getPin(ip)?.let { NativeQuicBridge.nativeSetHostPin(ip, it) }
+        }
+        return saved
+    }
+
+    private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
 }

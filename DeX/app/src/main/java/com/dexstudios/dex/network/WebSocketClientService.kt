@@ -53,6 +53,10 @@ class WebSocketClientService(private val deviceConfig: DeviceConfig, private val
     @Volatile
     var connectedPort: Int = DeXPorts.HTTPS
 
+    /** The PC UDP HTTP/3 (QUIC) port advertised by the connected peer. */
+    @Volatile
+    var connectedQuicPort: Int = DeXPorts.QUIC
+
     @Volatile
     private var connectedViaWan = false
 
@@ -231,6 +235,7 @@ class WebSocketClientService(private val deviceConfig: DeviceConfig, private val
         connectedViaWan = pcDevice.viaWan
         connectedIp = pcDevice.ip
         connectedPort = pcDevice.info.port
+        connectedQuicPort = pcDevice.info.quicPort
 
         activeSocket = client.newWebSocket(
             request,

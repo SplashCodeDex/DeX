@@ -47,6 +47,8 @@ fun MainScreen(modifier: Modifier = Modifier, viewModel: MainScreenViewModel = k
 }
 
 private fun humanizeTransferError(raw: String): String = when {
+    raw.contains("certificate changed", ignoreCase = true) -> raw
+
     raw.contains("HTTP 404", ignoreCase = true) ||
         raw.contains("HTTP 403", ignoreCase = true) ||
         raw.contains("HTTP 410", ignoreCase = true) -> "Transfer link expired"
@@ -55,7 +57,7 @@ private fun humanizeTransferError(raw: String): String = when {
         raw.contains("ConnectException", ignoreCase = true) ||
         raw.contains("SocketTimeoutException", ignoreCase = true) ||
         raw.contains("Failed to connect", ignoreCase = true) ||
-        raw.contains("Cronet", ignoreCase = true) -> "Cannot connect to device"
+        raw.contains("QUIC", ignoreCase = true) -> "Cannot connect to device"
 
     raw.contains("Cannot write to Downloads/DeX", ignoreCase = true) -> "Permission error on storage"
 

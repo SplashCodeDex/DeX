@@ -15,6 +15,15 @@ import java.nio.file.StandardCopyOption
 object NativeQuicBridge {
     private const val TAG = "NativeQuicBridge"
 
+    /** Transient transport / network / connection failure (safe to fall back to HTTPS). */
+    const val ERR_TRANSPORT = -1
+
+    /**
+     * TLS certificate pin mismatch (MITM or rotated peer certificate).
+     * Callers MUST treat this as a terminal security error and NEVER downgrade to HTTPS or plain HTTP.
+     */
+    const val ERR_CERT_PIN_MISMATCH = -2
+
     private val loaded: Boolean by lazy { loadNativeLibrary() }
 
     fun isAvailable(): Boolean = loaded
@@ -99,6 +108,21 @@ object NativeQuicBridge {
 
     @JvmStatic
     external fun nativePing(): Boolean
+
+    @JvmStatic
+    external fun nativeSetHostPin(host: String, sha256Hex: String): Boolean
+
+    @JvmStatic
+    external fun nativeGetHostPin(host: String): String?
+
+    @JvmStatic
+    external fun nativeClearHostPin(host: String)
+
+    @JvmStatic
+    external fun nativeClearAllPins()
+
+    @JvmStatic
+    external fun nativeGetLastError(): String?
 
     @JvmStatic
     external fun nativeOpenUpload(ip: String, port: Int, pathAndQuery: String, contentLength: Long): Long
