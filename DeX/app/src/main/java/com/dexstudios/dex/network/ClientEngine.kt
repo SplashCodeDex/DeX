@@ -141,8 +141,13 @@ class ClientEngine(engine: HttpClientEngine? = null, private val quicClient: Qui
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            Timber.e(e, "Prepare upload failed")
-            PrepareResult(null, -1)
+            if (isCertificateError(e)) {
+                Timber.w(e, "Prepare upload rejected: TLS certificate mismatch for %s", ip)
+                PrepareResult(null, com.dexstudios.dex.core.network.quic.NativeQuicBridge.ERR_CERT_PIN_MISMATCH)
+            } else {
+                Timber.e(e, "Prepare upload failed")
+                PrepareResult(null, -1)
+            }
         }
     }
 
@@ -198,9 +203,25 @@ class ClientEngine(engine: HttpClientEngine? = null, private val quicClient: Qui
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            Timber.e(e, "File upload failed")
-            UploadOutcome(false, -1)
+            if (isCertificateError(e)) {
+                Timber.w(e, "File upload rejected: TLS certificate mismatch for %s", ip)
+                UploadOutcome(false, com.dexstudios.dex.core.network.quic.NativeQuicBridge.ERR_CERT_PIN_MISMATCH)
+            } else {
+                Timber.e(e, "File upload failed")
+                UploadOutcome(false, -1)
+            }
         }
+    }
+
+    private fun isCertificateError(t: Throwable): Boolean {
+        var cur: Throwable? = t
+        while (cur != null) {
+            if (cur is java.security.cert.CertificateException || cur is javax.net.ssl.SSLPeerUnverifiedException) {
+                return true
+            }
+            cur = cur.cause
+        }
+        return false
     }
 
     fun quicAvailable(): Boolean = quicClient?.available() == true

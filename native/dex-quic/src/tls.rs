@@ -178,10 +178,12 @@ pub fn make_client_config(
 
     let mut transport = quinn::TransportConfig::default();
     transport.max_idle_timeout(Some(
-        std::time::Duration::from_secs(60)
+        std::time::Duration::from_secs(30)
             .try_into()
             .expect("valid idle timeout"),
     ));
+    // Keep NAT/firewall UDP mappings alive while pooled connections sit idle.
+    transport.keep_alive_interval(Some(std::time::Duration::from_secs(10)));
     // Generous stream window for high-throughput LAN transfers (8 MiB per stream, 32 MiB conn).
     transport.stream_receive_window((8 * 1024 * 1024u32).into());
     transport.receive_window((32 * 1024 * 1024u32).into());

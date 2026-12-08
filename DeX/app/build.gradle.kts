@@ -58,6 +58,10 @@ android {
     }
 
     packaging {
+        jniLibs {
+            // Keep libdex_quic.so uncompressed and 16 KB zip-aligned for Android 15+/Google Play.
+            useLegacyPackaging = false
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "META-INF/INDEX.LIST"

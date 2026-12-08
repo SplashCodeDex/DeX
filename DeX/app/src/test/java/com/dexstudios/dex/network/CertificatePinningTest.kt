@@ -143,4 +143,28 @@ class CertificatePinningTest {
         assertNull(mgr.getPin("192.168.1.10"))
         assertEquals(pinB, mgr.getPin("192.168.1.11"))
     }
+
+    @Test
+    fun `extended trust manager isolates two PCs sharing identical CN=DeX subject`() {
+        val mgr = manager(fakePrefs())
+        val enginePc1 = mockk<javax.net.ssl.SSLEngine>(relaxed = true)
+        val enginePc2 = mockk<javax.net.ssl.SSLEngine>(relaxed = true)
+        every { enginePc1.peerHost } returns "192.168.1.10"
+        every { enginePc2.peerHost } returns "192.168.1.20"
+
+        val certPc1 = cert(byteArrayOf(10, 20, 30), cn = "CN=DeX")
+        val certPc2 = cert(byteArrayOf(40, 50, 60), cn = "CN=DeX")
+
+        // Both PCs share CN=DeX, yet neither collides because X509ExtendedTrustManager keys by peerHost.
+        mgr.checkServerTrusted(arrayOf(certPc1), "ECDHE_RSA", enginePc1)
+        mgr.checkServerTrusted(arrayOf(certPc2), "ECDHE_RSA", enginePc2)
+
+        // Swapping certPc2 onto PC1 MUST still fail.
+        try {
+            mgr.checkServerTrusted(arrayOf(certPc2), "ECDHE_RSA", enginePc1)
+            fail("Expected CertificateException when PC1 presents PC2's certificate")
+        } catch (e: CertificateException) {
+            assertTrue(e.message!!.contains("changed"))
+        }
+    }
 }

@@ -4,11 +4,14 @@ import android.annotation.SuppressLint
 import android.content.Context
 import com.dexstudios.dex.core.network.quic.NativeQuicBridge
 import timber.log.Timber
+import java.net.Socket
 import java.security.MessageDigest
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
+import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLSession
-import javax.net.ssl.X509TrustManager
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.X509ExtendedTrustManager
 
 /**
  * Trust-on-first-use (TOFU) certificate pinning for the self-signed certificates
@@ -17,10 +20,10 @@ import javax.net.ssl.X509TrustManager
  * Shared as the single pin store across OkHttp HTTPS/WebSocket, Ktor CIO HTTPS,
  * and the Rust HTTP/3 (QUIC) `dex_quic` engine.
  *
- * Instead of trusting every certificate (the old behavior — which let anyone on
- * the same network intercept all transfers), the first certificate seen for a
- * given host is pinned and every later connection to that host must present the
- * same certificate. A changed certificate is rejected with a [CertificateException].
+ * Extends [X509ExtendedTrustManager] (API 24+, app `minSdk = 33`) so OkHttp and raw
+ * [SSLSocket]/[SSLEngine] handshakes supply the exact per-connection remote host
+ * directly to [checkServerTrusted], preventing cross-PC pin collisions on the shared
+ * `CN=DeX` self-signed subject DN.
  *
  * The pin is the SHA-256 of the leaf certificate's DER encoding (lowercase 64-char hex),
  * persisted in SharedPreferences keyed by normalized host so it survives process restarts.
@@ -28,12 +31,12 @@ import javax.net.ssl.X509TrustManager
  * Rust QUIC pin cache so the next connection re-pins (e.g. after re-pairing a reset PC).
  */
 @SuppressLint("CustomX509TrustManager")
-class PinnedTrustManager(context: Context) : X509TrustManager {
+class PinnedTrustManager(context: Context) : X509ExtendedTrustManager() {
 
     private val prefs = context.applicationContext
         .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** Set by the hostname verifier / call site so the pin is keyed by the real host. */
+    /** Fallback host set by call sites that invoke the 2-arg X509TrustManager overload (e.g. Ktor CIO). */
     @Volatile
     private var expectedHost: String? = null
 
@@ -42,29 +45,53 @@ class PinnedTrustManager(context: Context) : X509TrustManager {
     }
 
     /**
-     * OkHttp hostname verifier: capture the host and confirm the leaf matches the pin.
+     * OkHttp hostname verifier: confirm the leaf matches the pin for [host].
      * The self-signed cert's CN won't match the LAN IP, so instead of CN matching we
-     * delegate the trust decision to the TOFU pin check.
+     * delegate the trust decision to the TOFU pin check keyed strictly by [host].
      */
     fun verifyHostname(host: String, session: SSLSession): Boolean {
-        setExpectedHost(host)
         val leaf = runCatching { session.peerCertificates.firstOrNull() as? X509Certificate }
             .getOrNull() ?: return false
-        return runCatching { checkServerTrusted(arrayOf(leaf), "TLS") }.isSuccess
+        return runCatching { verifyChainForHost(arrayOf(leaf), host) }.isSuccess
     }
 
     override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {
         // Client certificates are not used by this app.
     }
 
+    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?, socket: Socket?) {
+        // Client certificates are not used by this app.
+    }
+
+    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?, engine: SSLEngine?) {
+        // Client certificates are not used by this app.
+    }
+
     override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+        verifyChainForHost(chain, expectedHost)
+    }
+
+    override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?, socket: Socket?) {
+        val socketHost = (socket as? SSLSocket)?.handshakeSession?.peerHost?.takeIf { it.isNotBlank() }
+            ?: socket?.inetAddress?.hostAddress?.takeIf { it.isNotBlank() }
+            ?: expectedHost
+        verifyChainForHost(chain, socketHost)
+    }
+
+    override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?, engine: SSLEngine?) {
+        val engineHost = engine?.peerHost?.takeIf { it.isNotBlank() }
+            ?: engine?.handshakeSession?.peerHost?.takeIf { it.isNotBlank() }
+            ?: expectedHost
+        verifyChainForHost(chain, engineHost)
+    }
+
+    private fun verifyChainForHost(chain: Array<out X509Certificate>?, peerHost: String?) {
         if (chain.isNullOrEmpty()) throw CertificateException("Empty certificate chain")
         val leaf = chain[0]
         val pin = sha256Hex(leaf.encoded)
 
-        // Prefer the host learned from the handshake; fall back to the cert CN so a
-        // connection without a known host still gets a stable pin key.
-        val rawHost = expectedHost ?: leaf.subjectX500Principal?.name ?: "unknown"
+        // Prefer the per-connection peer host; fall back to the cert CN only when no host is available.
+        val rawHost = peerHost?.takeIf { it.isNotBlank() } ?: leaf.subjectX500Principal?.name ?: "unknown"
         val host = normalizeHost(rawHost)
         val key = "$KEY_PREFIX$host"
 

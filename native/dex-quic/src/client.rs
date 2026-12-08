@@ -26,7 +26,8 @@ pub const ERR_TRANSPORT: i32 = -1;
 pub const ERR_CERT_PIN_MISMATCH: i32 = -2;
 
 const STREAM_CHANNEL_CAPACITY: usize = 16;
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
+const STREAM_OPEN_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub fn shared_runtime() -> &'static Runtime {
     static RT: OnceLock<Runtime> = OnceLock::new();
@@ -69,15 +70,19 @@ fn registry() -> &'static Mutex<HashMap<u64, TransferHandle>> {
 }
 
 fn format_authority(ip: &str, port: u16) -> String {
-    if ip.contains(':') && !ip.starts_with('[') {
-        format!("[{ip}]:{port}")
+    let bare = ip.trim().trim_start_matches('[').trim_end_matches(']');
+    if bare.contains(':') {
+        format!("[{bare}]:{port}")
     } else {
-        format!("{ip}:{port}")
+        format!("{bare}:{port}")
     }
 }
 
 fn normalize_host(host: &str) -> String {
-    host.trim().to_ascii_lowercase()
+    host.trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_ascii_lowercase()
 }
 
 struct PooledH3 {
@@ -252,10 +257,11 @@ async fn dial_h3_fresh(
     ),
     ConnectError,
 > {
-    let addr: SocketAddr = match ip.parse::<IpAddr>() {
+    let norm_host = normalize_host(ip);
+    let addr: SocketAddr = match norm_host.parse::<IpAddr>() {
         Ok(parsed_ip) => SocketAddr::new(parsed_ip, port),
         Err(_) => {
-            let mut addrs = tokio::net::lookup_host((ip, port))
+            let mut addrs = tokio::net::lookup_host((norm_host.as_str(), port))
                 .await
                 .map_err(|e| ConnectError::Transport(format!("DNS resolve failed: {e}")))?;
             addrs
@@ -268,10 +274,10 @@ async fn dial_h3_fresh(
     let (client_cfg, tls_state) =
         make_client_config(expected_pin).map_err(ConnectError::Transport)?;
 
-    let server_name = if ip.parse::<IpAddr>().is_ok() {
+    let server_name = if norm_host.parse::<IpAddr>().is_ok() {
         "localhost"
     } else {
-        ip
+        norm_host.as_str()
     };
 
     let connecting = endpoint
@@ -307,7 +313,6 @@ async fn dial_h3_fresh(
     };
 
     // Record TOFU pin atomically (or reject if a concurrent pin differs).
-    let norm_host = normalize_host(ip);
     {
         let mut pins = host_pins().lock().expect("host_pins poisoned");
         match pins.get(&norm_host) {
@@ -323,9 +328,11 @@ async fn dial_h3_fresh(
     }
 
     let h3_conn = h3_quinn::Connection::new(conn.clone());
-    let (mut driver, send_request) = h3::client::new(h3_conn)
-        .await
-        .map_err(|e| ConnectError::Transport(format!("H3 client handshake failed: {e}")))?;
+    let (mut driver, send_request) =
+        tokio::time::timeout(CONNECT_TIMEOUT, h3::client::new(h3_conn))
+            .await
+            .map_err(|_| ConnectError::Transport("H3 client handshake timed out".to_string()))?
+            .map_err(|e| ConnectError::Transport(format!("H3 client handshake failed: {e}")))?;
 
     let key = (norm_host, port);
     let conn_for_driver = conn.clone();
@@ -412,23 +419,40 @@ async fn open_stream_with_retry(
     let key = (normalize_host(ip), port);
     let (conn, mut send_req, from_pool) = acquire_h3(ip, port).await?;
     let req = build_req().map_err(ConnectError::Transport)?;
-    match send_req.send_request(req).await {
-        Ok(stream) => Ok(stream),
-        Err(first_err) if from_pool => {
+    let first = tokio::time::timeout(STREAM_OPEN_TIMEOUT, send_req.send_request(req)).await;
+    match first {
+        Ok(Ok(stream)) => Ok(stream),
+        other if from_pool => {
+            let first_reason = match other {
+                Ok(Err(e)) => e.to_string(),
+                Err(_) => "timed out".to_string(),
+                Ok(Ok(_)) => unreachable!(),
+            };
             evict_pooled(&key, &conn);
             let (_fresh_conn, mut fresh_send_req, _) = acquire_h3(ip, port).await?;
             let retry_req = build_req().map_err(ConnectError::Transport)?;
-            fresh_send_req.send_request(retry_req).await.map_err(|e| {
-                ConnectError::Transport(format!(
-                    "H3 send_request failed after reconnect ({first_err}): {e}"
-                ))
-            })
+            tokio::time::timeout(STREAM_OPEN_TIMEOUT, fresh_send_req.send_request(retry_req))
+                .await
+                .map_err(|_| {
+                    ConnectError::Transport("H3 send_request timed out after reconnect".to_string())
+                })?
+                .map_err(|e| {
+                    ConnectError::Transport(format!(
+                        "H3 send_request failed after reconnect ({first_reason}): {e}"
+                    ))
+                })
         }
-        Err(e) => {
+        Ok(Err(e)) => {
             evict_pooled(&key, &conn);
             Err(ConnectError::Transport(format!(
                 "H3 send_request failed: {e}"
             )))
+        }
+        Err(_) => {
+            evict_pooled(&key, &conn);
+            Err(ConnectError::Transport(
+                "H3 send_request timed out".to_string(),
+            ))
         }
     }
 }
@@ -492,7 +516,8 @@ pub fn open_upload(ip: &str, port: u16, path_and_query: &str, content_length: i6
                 let _ = res_tx.send(ERR_TRANSPORT);
                 return;
             }
-            if stream.send_data(chunk).await.is_err() {
+            if let Err(e) = stream.send_data(chunk).await {
+                record_error(format!("H3 upload send_data failed: {e}"));
                 let _ = res_tx.send(ERR_TRANSPORT);
                 return;
             }
@@ -504,19 +529,27 @@ pub fn open_upload(ip: &str, port: u16, path_and_query: &str, content_length: i6
             return;
         }
 
-        if stream.finish().await.is_err() {
+        if let Err(e) = stream.finish().await {
+            record_error(format!("H3 upload finish failed: {e}"));
             let _ = res_tx.send(ERR_TRANSPORT);
             return;
         }
 
-        let status = match stream.recv_response().await {
-            Ok(resp) => {
+        let status = match tokio::time::timeout(STREAM_OPEN_TIMEOUT, stream.recv_response()).await {
+            Ok(Ok(resp)) => {
                 let code = i32::from(resp.status().as_u16());
                 // Drain any small response body before completing cleanly.
                 while let Ok(Some(_)) = stream.recv_data().await {}
                 code
             }
-            Err(_) => ERR_TRANSPORT,
+            Ok(Err(e)) => {
+                record_error(format!("H3 upload recv_response failed: {e}"));
+                ERR_TRANSPORT
+            }
+            Err(_) => {
+                record_error("H3 upload recv_response timed out");
+                ERR_TRANSPORT
+            }
         };
         let _ = res_tx.send(status);
     });
@@ -632,12 +665,18 @@ pub fn open_download(ip: &str, port: u16, path_and_query: &str) -> (u64, i32) {
             return;
         }
 
-        let resp = match stream.recv_response().await {
-            Ok(r) => r,
-            Err(e) => {
+        let resp = match tokio::time::timeout(STREAM_OPEN_TIMEOUT, stream.recv_response()).await {
+            Ok(Ok(r)) => r,
+            Ok(Err(e)) => {
                 let _ = header_tx.send(Err(ConnectError::Transport(format!(
                     "H3 GET recv_response failed: {e}"
                 ))));
+                return;
+            }
+            Err(_) => {
+                let _ = header_tx.send(Err(ConnectError::Transport(
+                    "H3 GET recv_response timed out".to_string(),
+                )));
                 return;
             }
         };
@@ -667,7 +706,9 @@ pub fn open_download(ip: &str, port: u16, path_and_query: &str) -> (u64, i32) {
                 }
                 Ok(None) => return,
                 Err(e) => {
-                    let _ = tx.send(Err(format!("H3 recv_data failed: {e}"))).await;
+                    let msg = format!("H3 recv_data failed: {e}");
+                    record_error(msg.clone());
+                    let _ = tx.send(Err(msg)).await;
                     return;
                 }
             }
@@ -750,7 +791,10 @@ pub fn read_download_chunk(id: u64, out: &mut [u8]) -> i32 {
             }
             n as i32
         }
-        Some(Err(_)) => ERR_TRANSPORT,
+        Some(Err(msg)) => {
+            record_error(msg);
+            ERR_TRANSPORT
+        }
         None => 0,
     }
 }
@@ -790,5 +834,29 @@ pub fn cancel_transfer(id: u64) {
             }
         }
         None => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn host_normalization_and_authority_handle_ipv6_brackets() {
+        assert_eq!(normalize_host("  [FE80::1] "), "fe80::1");
+        assert_eq!(normalize_host("fe80::1"), "fe80::1");
+        assert_eq!(normalize_host("192.168.1.50"), "192.168.1.50");
+        assert_eq!(format_authority("fe80::1", 48423), "[fe80::1]:48423");
+        assert_eq!(format_authority("[fe80::1]", 48423), "[fe80::1]:48423");
+        assert_eq!(
+            format_authority("192.168.1.50", 48423),
+            "192.168.1.50:48423"
+        );
+
+        let pin = "a".repeat(64);
+        assert!(set_host_pin("[FE80::1]", &pin));
+        assert_eq!(get_host_pin("fe80::1").as_deref(), Some(pin.as_str()));
+        clear_host_pin("FE80::1");
+        assert_eq!(get_host_pin("[fe80::1]"), None);
     }
 }

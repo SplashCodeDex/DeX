@@ -161,6 +161,7 @@ class QuicClient(private val context: Context) : Closeable {
                         val ok = NativeQuicBridge.nativeWriteUploadChunk(nativeId, buffer, n)
                         if (!ok) {
                             Timber.w("QUIC upload write failed for %s (%s)", fileName, NativeQuicBridge.nativeGetLastError())
+                            NativeQuicBridge.nativeCancelTransfer(nativeId)
                             nativeId = 0L
                             onResult(false, NativeQuicBridge.ERR_TRANSPORT)
                             return@execute
