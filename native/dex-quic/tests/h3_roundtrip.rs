@@ -120,19 +120,93 @@ fn h3_upload_download_and_loopback_route_blocking() {
     client::close_download(dl_handle);
     assert_eq!(received, download_payload);
 
-    // 3. Plan 021 security law: loopback-only `/local/*` route MUST be rejected (403).
+    // 3. Plan 021 security law: loopback-only `/local/*` and `/register` MUST be rejected (403).
     let (blocked_handle, blocked_status) =
         client::open_download("127.0.0.1", quic_port, "/local/settings/secret");
     assert_eq!(blocked_handle, 0);
     assert_eq!(blocked_status, 403);
 
+    let (reg_handle, reg_status) =
+        client::open_download("127.0.0.1", quic_port, "/api/localsend/v2/register");
+    assert_eq!(reg_handle, 0);
+    assert_eq!(reg_status, 403);
+
+    // 4. Connection pooling: parallel downloads multiplex over the existing pooled connection.
+    let threads: Vec<_> = (0..4)
+        .map(|idx| {
+            let expected = download_payload.clone();
+            std::thread::spawn(move || {
+                let (h, st) = client::open_download(
+                    "127.0.0.1",
+                    quic_port,
+                    &format!("/download/parallel-{idx}?token=abc"),
+                );
+                assert!(h > 0);
+                assert_eq!(st, 200);
+                let mut got = Vec::with_capacity(expected.len());
+                let mut b = vec![0u8; 64 * 1024];
+                loop {
+                    let n = client::read_download_chunk(h, &mut b);
+                    assert!(n >= 0);
+                    if n == 0 {
+                        break;
+                    }
+                    got.extend_from_slice(&b[..n as usize]);
+                }
+                client::close_download(h);
+                assert_eq!(got, expected);
+            })
+        })
+        .collect();
+    for t in threads {
+        t.join().unwrap();
+    }
+    assert!(
+        client::pooled_connection_count() >= 1,
+        "connection pool should retain the active QUIC connection"
+    );
+
+    // 5. Server restart on the same UDP port: pooled connection auto-evicts and reconnects.
     server::stop_server(srv_handle);
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    let (certs2, key2) = generate_self_signed();
+    let (srv_handle2, quic_port2) = server::start_server(
+        "127.0.0.1",
+        quic_port,
+        certs2,
+        key2,
+        format!("http://127.0.0.1:{upstream_port}"),
+    )
+    .expect("QUIC server restarts on same port");
+    assert_eq!(quic_port2, quic_port);
+
+    let (re_h, re_st) = client::open_download("127.0.0.1", quic_port, "/download/after-restart");
+    assert!(
+        re_h > 0,
+        "pooled client must reconnect after server restart"
+    );
+    assert_eq!(re_st, 200);
+    let mut got_after = Vec::with_capacity(download_payload.len());
+    let mut buf2 = vec![0u8; 64 * 1024];
+    loop {
+        let n = client::read_download_chunk(re_h, &mut buf2);
+        assert!(n >= 0);
+        if n == 0 {
+            break;
+        }
+        got_after.extend_from_slice(&buf2[..n as usize]);
+    }
+    client::close_download(re_h);
+    assert_eq!(got_after, download_payload);
+
+    server::stop_server(srv_handle2);
 }
 
 #[test]
 fn allowlist_blocks_loopback_and_traversal_paths() {
     assert!(server::is_allowed_quic_path("/api/localsend/v2/upload"));
     assert!(server::is_allowed_quic_path("/download/abc-123"));
+    assert!(!server::is_allowed_quic_path("/api/localsend/v2/register"));
     assert!(!server::is_allowed_quic_path("/local/share-target"));
     assert!(!server::is_allowed_quic_path("/local/settings"));
     assert!(!server::is_allowed_quic_path("/download/../local/settings"));

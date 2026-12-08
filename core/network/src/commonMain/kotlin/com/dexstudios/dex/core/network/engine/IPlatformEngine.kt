@@ -1,5 +1,6 @@
 package com.dexstudios.dex.core.network.engine
 
+import com.dexstudios.dex.core.network.DeXPorts
 import com.dexstudios.dex.core.network.PullFileDto
 import kotlinx.serialization.json.JsonObject
 
@@ -17,7 +18,7 @@ interface IPlatformEngine {
 
     fun setClipboardText(text: String)
 
-    fun downloadBatch(senderIp: String, port: Int, tcpFallbackPort: Int, files: List<PullFileDto>, fingerprint: String, sourceAlias: String)
+    fun downloadBatch(senderIp: String, port: Int, tcpFallbackPort: Int, files: List<PullFileDto>, fingerprint: String, sourceAlias: String, quicPort: Int = DeXPorts.QUIC)
     fun downloadWanRelay(sessionId: String, streamToken: String, relayUrl: String, fileName: String, totalBytes: Long, fingerprint: String, sourceAlias: String) {}
 
     fun handleFileExplorerRequest(type: String, data: JsonObject)

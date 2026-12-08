@@ -18,11 +18,15 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.resume
 
 /**
  * PC-side pull receiver: downloads a batch of hosted files from another device that pushed
@@ -31,22 +35,27 @@ import java.util.concurrent.atomic.AtomicInteger
  * PCs across networks.
  *
  * Files stream to `<name>.part` first, then rename atomically; per-file transport fallback
- * goes HTTPS -> plain-HTTP pull port; received byte counts are verified against the manifest
- * so truncated streams never land as complete files.
+ * goes HTTP/3 (QUIC) -> HTTPS -> plain-HTTP pull port; received byte counts are verified
+ * against the manifest so truncated streams never land as complete files.
  */
-class DesktopPullService(private val httpClient: HttpClient, private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO), private val sessionTtlMillis: Long = 6_000L) {
+class DesktopPullService(
+    private val httpClient: HttpClient,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val sessionTtlMillis: Long = 6_000L,
+    private val quicClient: IQuicClient? = null,
+) {
 
     companion object {
         private const val MAX_CONCURRENT_DOWNLOADS = 3
         private const val COPY_BUFFER = 256 * 1024
     }
 
-    fun downloadBatch(senderIp: String, httpsPort: Int, tcpFallbackPort: Int, files: List<PullFileDto>, fingerprint: String, sourceAlias: String): Job {
+    fun downloadBatch(senderIp: String, httpsPort: Int, tcpFallbackPort: Int, files: List<PullFileDto>, fingerprint: String, sourceAlias: String, quicPort: Int = 0): Job {
         if (files.isEmpty()) return Job().apply { complete() }
-        return scope.launch { pullSession(senderIp, httpsPort, tcpFallbackPort, files, sourceAlias) }
+        return scope.launch { pullSession(senderIp, httpsPort, tcpFallbackPort, quicPort, files, sourceAlias) }
     }
 
-    private suspend fun pullSession(senderIp: String, httpsPort: Int, tcpFallbackPort: Int, files: List<PullFileDto>, sourceAlias: String) {
+    private suspend fun pullSession(senderIp: String, httpsPort: Int, tcpFallbackPort: Int, quicPort: Int, files: List<PullFileDto>, sourceAlias: String) {
         val sessionId = UUID.randomUUID().toString()
         val alias = sourceAlias.ifBlank { "Device" }
         val monitor = TransferStateMonitor
@@ -69,7 +78,7 @@ class DesktopPullService(private val httpClient: HttpClient, private val scope: 
                         semaphore.acquire()
                         try {
                             val dest = uniqueDest(downloadsFolder, file.fileName, file.relativePath)
-                            val committed = pullOne(senderIp, httpsPort, tcpFallbackPort, file, dest, sessionId)
+                            val committed = pullOne(senderIp, httpsPort, tcpFallbackPort, quicPort, file, dest, sessionId)
                             if (committed != null) {
                                 TransferHistoryRecorder.recordCompleted(
                                     name = committed.name,
@@ -108,8 +117,8 @@ class DesktopPullService(private val httpClient: HttpClient, private val scope: 
         }
     }
 
-    /** Streams one file over HTTPS with a plain-HTTP pull-port fallback; verifies length and commits safely. */
-    private suspend fun pullOne(senderIp: String, httpsPort: Int, tcpFallbackPort: Int, file: PullFileDto, dest: File, sessionId: String): File? {
+    /** Streams one file over QUIC when available, falling back to HTTPS -> plain-HTTP pull port; verifies length and commits safely. */
+    private suspend fun pullOne(senderIp: String, httpsPort: Int, tcpFallbackPort: Int, quicPort: Int, file: PullFileDto, dest: File, sessionId: String): File? {
         dest.parentFile?.mkdirs()
         val safeFileId = ReceiveStorage.sanitizeFileName(file.fileId)
         val part = File(dest.parentFile ?: ReceiveStorage.downloadsDir(), "${dest.name}.part.$sessionId.$safeFileId")
@@ -121,6 +130,15 @@ class DesktopPullService(private val httpClient: HttpClient, private val scope: 
         }
 
         try {
+            if (quicPort > 0 && quicClient?.available() == true) {
+                val ok = runCatching { streamViaQuic(senderIp, quicPort, file, part) }.getOrElse { false }
+                if (ok) {
+                    val committed = ReceiveStorage.safeCommit(part, dest)
+                    if (committed != null) return committed
+                }
+                runCatching { part.delete() }
+            }
+
             for ((index, url) in attempts.withIndex()) {
                 val lastAttempt = index == attempts.lastIndex
                 val ok = runCatching { streamToFile(url, part, file.size, expectComplete = lastAttempt) }
@@ -137,6 +155,41 @@ class DesktopPullService(private val httpClient: HttpClient, private val scope: 
             // Guarantee no leaked .part staging files on error or cancellation
             runCatching { if (part.exists()) part.delete() }
         }
+    }
+
+    private suspend fun streamViaQuic(senderIp: String, quicPort: Int, file: PullFileDto, part: File): Boolean = withContext(Dispatchers.IO) {
+        val qc = quicClient ?: return@withContext false
+        part.parentFile?.mkdirs()
+        val received = AtomicLong(0L)
+        val ok = FileOutputStream(part).use { fos ->
+            val channel = fos.channel
+            val outcome = suspendCancellableCoroutine { cont ->
+                val handle = qc.downloadFile(
+                    ip = senderIp,
+                    port = quicPort,
+                    fileId = file.fileId,
+                    token = file.token,
+                    output = channel,
+                    onProgress = { bytes -> received.set(bytes) },
+                    onResult = { success, status, protocol ->
+                        if (!cont.isCancelled) cont.resume(DownloadOutcome(success, status, protocol))
+                    },
+                )
+                if (handle == null) {
+                    if (!cont.isCancelled) cont.resume(DownloadOutcome(false, -1, ""))
+                } else {
+                    cont.invokeOnCancellation {
+                        runCatching { handle.javaClass.getMethod("cancel").invoke(handle) }
+                    }
+                }
+            }
+            channel.force(false)
+            outcome.ok
+        }
+        if (!ok) return@withContext false
+        val bytesOnDisk = part.length()
+        if (file.size > 0 && bytesOnDisk != file.size) return@withContext false
+        true
     }
 
     private suspend fun streamToFile(url: String, part: File, expectedSize: Long, expectComplete: Boolean): Boolean = withContext(Dispatchers.IO) {

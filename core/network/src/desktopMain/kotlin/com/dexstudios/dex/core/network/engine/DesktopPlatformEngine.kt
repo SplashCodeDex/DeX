@@ -58,17 +58,18 @@ class DesktopPlatformEngine(private val deviceConfig: DeviceConfig? = null) : IP
         }
     }
 
-    override fun downloadBatch(senderIp: String, port: Int, tcpFallbackPort: Int, files: List<PullFileDto>, fingerprint: String, sourceAlias: String) {
+    override fun downloadBatch(senderIp: String, port: Int, tcpFallbackPort: Int, files: List<PullFileDto>, fingerprint: String, sourceAlias: String, quicPort: Int) {
         // Pull receiver for PC-to-PC transfers that arrive via the control channel
-        // (cross-network relay pushes). Streams from the sender's hosted endpoints.
-        val httpClient = runCatching {
-            org.koin.core.context.GlobalContext.get().get<io.ktor.client.HttpClient>()
-        }.getOrNull()
+        // (cross-network relay pushes). Prefers HTTP/3 (QUIC) when available, with
+        // automatic HTTPS and plain-HTTP fallback.
+        val koin = runCatching { org.koin.core.context.GlobalContext.get() }.getOrNull()
+        val httpClient = runCatching { koin?.get<io.ktor.client.HttpClient>() }.getOrNull()
         if (httpClient == null) {
             Logger.i("[DesktopPlatformEngine] Cannot receive pulled files: HttpClient unavailable")
             return
         }
-        DesktopPullService(httpClient).downloadBatch(senderIp, port, tcpFallbackPort, files, fingerprint, sourceAlias)
+        val quicClient = runCatching { koin?.getOrNull<com.dexstudios.dex.core.network.IQuicClient>() }.getOrNull()
+        DesktopPullService(httpClient, quicClient = quicClient).downloadBatch(senderIp, port, tcpFallbackPort, files, fingerprint, sourceAlias, quicPort)
     }
 
     override fun downloadWanRelay(sessionId: String, streamToken: String, relayUrl: String, fileName: String, totalBytes: Long, fingerprint: String, sourceAlias: String) {

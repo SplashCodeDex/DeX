@@ -61,8 +61,9 @@ class QuicClient(private val context: Context) : java.io.Closeable {
                 .enableHttpCache(CronetEngine.Builder.HTTP_CACHE_DISK, 8L * 1024 * 1024)
             // Hint remembered PCs so even the first transfer of the day skips the
             // HTTP/1.1 warm-up and attempts QUIC directly; falls back to TCP 48424.
+            // Cronet's addQuicHint(host, port, alternatePort) takes (origin HTTPS port, UDP QUIC port).
             PcMemory.ip(context)?.let { ip ->
-                builder.addQuicHint(ip, PcMemory.quicPort(context), PcMemory.port(context))
+                builder.addQuicHint(ip, PcMemory.port(context), PcMemory.quicPort(context))
             }
             engine = builder.build()
             Timber.i("Cronet Play Services engine initialized successfully")

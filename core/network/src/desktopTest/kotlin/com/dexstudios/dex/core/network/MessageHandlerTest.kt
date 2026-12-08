@@ -74,7 +74,7 @@ class MessageHandlerTest {
             lastClipboardText = text
         }
 
-        override fun downloadBatch(senderIp: String, port: Int, tcpFallbackPort: Int, files: List<PullFileDto>, fingerprint: String, sourceAlias: String) {
+        override fun downloadBatch(senderIp: String, port: Int, tcpFallbackPort: Int, files: List<PullFileDto>, fingerprint: String, sourceAlias: String, quicPort: Int) {
             downloads.add(DownloadCall(senderIp, port, tcpFallbackPort, files, fingerprint, sourceAlias))
         }
 

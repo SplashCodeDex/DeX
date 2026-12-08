@@ -103,6 +103,11 @@ fun main() {
         }
     }
 
+    val shareTargetSender = org.koin.java.KoinJavaComponent.getKoin().get<com.dexstudios.dex.desktop.transfer.DesktopFileSendService>()
+    com.dexstudios.dex.core.network.server.routes.onLocalShareTargetFiles = { sharedFiles ->
+        shareTargetSender.sendMixed(sharedFiles)
+    }
+
     try {
         DeXServer.start()
     } catch (e: Exception) {

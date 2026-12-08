@@ -165,6 +165,14 @@ internal fun ensureSessionJanitor() {
     }
 }
 
+/**
+ * Optional desktop handler invoked by `POST /local/share-target` when no explicit
+ * `targetFingerprint` is supplied (the Windows MSIX Share Target shim sends only file paths).
+ * Wired by `composeApp` to `DesktopFileSendService.sendMixed(...)`.
+ */
+@Volatile
+var onLocalShareTargetFiles: ((List<File>) -> Unit)? = null
+
 fun Route.shareRoutes() {
     hostedDownloadRoutes()
 
@@ -176,20 +184,36 @@ fun Route.shareRoutes() {
             if (!guardLoopback()) return@post
             try {
                 val payload = call.receive<ShareTargetPayload>()
+                val paths = payload.files.filter { it.isNotBlank() }
+                if (paths.isEmpty()) {
+                    call.respond(HttpStatusCode.BadRequest, "files must not be empty")
+                    return@post
+                }
 
-                // The route cannot guess a destination: without a target the relay no-ops.
                 val target = payload.targetFingerprint
-                if (target.isNullOrBlank()) {
+                if (!target.isNullOrBlank()) {
+                    val fileList = paths.map { Pair(it, null as String?) }
+                    RelayService.hostAndPushAsync(
+                        targetFingerprint = target,
+                        files = fileList,
+                        senderAlias = System.getProperty("user.name") ?: "PC",
+                    )
+                    call.respond(HttpStatusCode.OK)
+                    return@post
+                }
+
+                val handler = onLocalShareTargetFiles
+                if (handler == null) {
                     call.respond(HttpStatusCode.UnprocessableEntity, "targetFingerprint is required")
                     return@post
                 }
 
-                val fileList = payload.files.map { Pair(it, null as String?) }
-                RelayService.hostAndPushAsync(
-                    targetFingerprint = target,
-                    files = fileList,
-                    senderAlias = System.getProperty("user.name") ?: "PC",
-                )
+                val files = paths.map { File(it) }.filter { it.exists() }
+                if (files.isEmpty()) {
+                    call.respond(HttpStatusCode.BadRequest, "no existing files in share payload")
+                    return@post
+                }
+                handler(files)
                 call.respond(HttpStatusCode.OK)
             } catch (_: Exception) {
                 call.respond(HttpStatusCode.BadRequest)

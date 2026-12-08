@@ -121,6 +121,7 @@ tasks.withType<JavaExec>().configureEach {
 compose.desktop {
     application {
         mainClass = "com.dexstudios.dex.MainKt"
+        jvmArgs += listOf("--enable-native-access=ALL-UNNAMED")
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
