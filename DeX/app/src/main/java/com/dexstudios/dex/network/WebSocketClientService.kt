@@ -236,6 +236,7 @@ class WebSocketClientService(private val deviceConfig: DeviceConfig, private val
         connectedIp = pcDevice.ip
         connectedPort = pcDevice.info.port
         connectedQuicPort = pcDevice.info.quicPort
+        pinnedTrustManager.setExpectedHost(pcDevice.ip)
 
         activeSocket = client.newWebSocket(
             request,

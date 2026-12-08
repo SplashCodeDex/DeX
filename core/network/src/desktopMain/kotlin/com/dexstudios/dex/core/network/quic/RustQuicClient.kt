@@ -110,7 +110,9 @@ class RustQuicClient : IQuicClient {
                     if (n > 0) {
                         val ok = NativeQuicBridge.nativeWriteUploadChunk(nativeId, buffer, n)
                         if (!ok) {
-                            onResult(false, -1)
+                            NativeQuicBridge.nativeCancelTransfer(nativeId)
+                            nativeId = 0L
+                            onResult(false, NativeQuicBridge.ERR_TRANSPORT)
                             return@execute
                         }
                         sent += n
