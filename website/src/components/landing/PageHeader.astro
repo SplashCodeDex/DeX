@@ -1,13 +1,16 @@
 ---
-import { site } from '../../data/site';
+import { site, withBase } from '../../data/site';
+
+const logoDark = withBase('/assets/logos/dex-dark.png');
+const logoLight = withBase('/assets/logos/dex-light.png');
 ---
 
 <header class="relative z-40 p-6 md:py-8">
   <nav aria-label="Subpage navigation" class="mx-auto max-w-5xl">
     <div class="flex items-center justify-between">
-      <a id="page-logo-link" href="/" class="group flex items-center gap-3" aria-label="DeX home">
+      <a id="page-logo-link" href={site.homePage} class="group flex items-center gap-3" aria-label="DeX home">
         <img
-          src="/assets/logos/dex-dark.png"
+          src={logoDark}
           alt="DeX"
           width="240"
           height="240"
@@ -15,7 +18,7 @@ import { site } from '../../data/site';
           class="h-12 w-auto transition-transform group-hover:scale-110 dark:hidden"
         />
         <img
-          src="/assets/logos/dex-light.png"
+          src={logoLight}
           alt="DeX"
           width="240"
           height="240"
@@ -26,7 +29,7 @@ import { site } from '../../data/site';
 
       <div class="flex items-center gap-2 sm:gap-4">
         <a
-          href="/"
+          href={site.homePage}
           class="hidden text-sm font-medium text-muted-foreground transition-colors hover:text-primary-400 md:block"
         >
           Home
@@ -94,9 +97,9 @@ import { site } from '../../data/site';
       class="glass-card mt-3 hidden rounded-2xl p-3 shadow-xl md:hidden"
     >
       <div class="flex flex-col gap-1">
-        <a href="/" class="rounded-xl px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted">Home</a>
-        <a href="/#how" class="rounded-xl px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted">How it works</a>
-        <a href="/#features" class="rounded-xl px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted">Features</a>
+        <a href={site.homePage} class="rounded-xl px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted">Home</a>
+        <a href={withBase('/#how')} class="rounded-xl px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted">How it works</a>
+        <a href={withBase('/#features')} class="rounded-xl px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted">Features</a>
         <a href={site.pricingPage} class="rounded-xl px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted">Pricing</a>
       </div>
     </div>

@@ -179,12 +179,13 @@ export function initLogoMorph(): void {
       fallbackTimer: 0,
     };
 
+    const basePrefix = import.meta.env.BASE_URL.replace(/\/+$/, '');
     player.anim = lottie.loadAnimation({
       container: stage,
       renderer: 'svg',
       loop: false,
       autoplay: baseDir === 1,
-      path: '/assets/brand/dex-morph.json',
+      path: `${basePrefix}/assets/brand/dex-morph.json`,
     });
     player.anim.addEventListener('DOMLoaded', () => {
       stage.classList.add('morph-loaded');
@@ -249,7 +250,8 @@ export function initLogoMorph(): void {
       const anchor = trigger instanceof HTMLAnchorElement ? trigger : trigger.closest('a');
       if (anchor) {
         const targetUrl = new URL(anchor.href, window.location.href);
-        if (targetUrl.pathname !== window.location.pathname) return;
+        const norm = (p: string) => p.replace(/\/+$/, '') || '/';
+        if (norm(targetUrl.pathname) !== norm(window.location.pathname)) return;
       }
       event.preventDefault();
       window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });

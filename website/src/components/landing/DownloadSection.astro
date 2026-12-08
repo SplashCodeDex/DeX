@@ -1,7 +1,9 @@
 ---
-import { site } from '../../data/site';
+import { site, withBase } from '../../data/site';
 
 const { desktop, mobile } = site;
+const logoDark = withBase('/assets/logos/dex-dark.png');
+const logoLight = withBase('/assets/logos/dex-light.png');
 ---
 
 <section id="download" class="relative px-4 pb-24 pt-10 md:pb-32">
@@ -11,7 +13,7 @@ const { desktop, mobile } = site;
         Get
         <span class="relative mx-1 inline-block h-[2.2em] w-[2.2em] align-middle" data-logo-morph>
           <img
-            src="/assets/logos/dex-dark.png"
+            src={logoDark}
             alt="DeX"
             width="240"
             height="240"
@@ -19,7 +21,7 @@ const { desktop, mobile } = site;
             class="morph-fallback absolute inset-0 h-full w-full object-contain dark:hidden"
           />
           <img
-            src="/assets/logos/dex-light.png"
+            src={logoLight}
             alt=""
             aria-hidden="true"
             width="240"
