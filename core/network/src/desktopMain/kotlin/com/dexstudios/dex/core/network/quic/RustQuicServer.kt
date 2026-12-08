@@ -28,14 +28,7 @@ object RustQuicServer {
      * Starts the HTTP/3 QUIC listener using credentials from [keyStore].
      * Returns the bound UDP port (> 0) or 0 if native QUIC is unavailable or failed to bind.
      */
-    fun start(
-        bindHost: String,
-        port: Int,
-        keyStore: KeyStore,
-        keyAlias: String,
-        keyPassword: CharArray,
-        upstreamBaseUrl: String,
-    ): Int {
+    fun start(bindHost: String, port: Int, keyStore: KeyStore, keyAlias: String, keyPassword: CharArray, upstreamBaseUrl: String): Int {
         if (!NativeQuicBridge.isAvailable()) return 0
         if (isRunning) return boundPort
 
@@ -50,13 +43,7 @@ object RustQuicServer {
     }
 
     /** Direct DER entry point (also used by contract tests with ephemeral certificates). */
-    fun startRaw(
-        bindHost: String,
-        port: Int,
-        certChainDer: Array<ByteArray>,
-        privateKeyPkcs8Der: ByteArray,
-        upstreamBaseUrl: String,
-    ): Int {
+    fun startRaw(bindHost: String, port: Int, certChainDer: Array<ByteArray>, privateKeyPkcs8Der: ByteArray, upstreamBaseUrl: String): Int {
         if (!NativeQuicBridge.isAvailable()) return 0
         if (isRunning) return boundPort
 
