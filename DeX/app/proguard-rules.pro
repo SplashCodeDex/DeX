@@ -25,8 +25,11 @@
 -dontwarn okhttp3.**
 -dontwarn okio.**
 
-# -- Cronet (native library) --
--dontwarn org.chromium.**
+# -- Rust dex_quic HTTP/3 JNI bridge (must keep exact class & external method names) --
+-keep class com.dexstudios.dex.core.network.quic.NativeQuicBridge { *; }
+-keep class com.dexstudios.dex.network.QuicClient$CancelableTransferHandle {
+    public void cancel();
+}
 
 # -- Koin (DI) --
 # Koin 3+ usually doesn't need broad keep rules if using DSL.

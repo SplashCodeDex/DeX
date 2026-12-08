@@ -221,11 +221,13 @@ class PunchSendWorker(appContext: Context, params: WorkerParameters) :
                             }
                         stream.use { input ->
                             val perFile = java.util.concurrent.atomic.AtomicLong(0L)
-                            val outcome = if (client.quicAvailable()) {
-                                client.uploadFileQuic(pcIp, wsService.connectedPort, response.sessionId, key, d.second, token_, input, d.third) { bytes ->
+                            val quicPort = wsService.connectedQuicPort
+                            val useQuic = client.quicAvailable() && quicPort > 0
+                            var outcome = if (useQuic) {
+                                client.uploadFileQuic(pcIp, quicPort, response.sessionId, key, d.second, token_, input, d.third) { bytes ->
                                     val delta = bytes - perFile.getAndSet(bytes)
                                     sent.addAndGet(delta)
-                                    reportProgress(sent.get().toFloat() / total, d.second, client.lastUploadProtocol().ifEmpty { "quic" }, metaById.size)
+                                    reportProgress(sent.get().toFloat() / total, d.second, client.lastUploadProtocol().ifEmpty { "h3" }, metaById.size)
                                 }
                             } else {
                                 client.uploadFile(pcIp, wsService.connectedPort, response.sessionId, key, d.second, token_, input, d.third) { bytes ->
@@ -234,8 +236,23 @@ class PunchSendWorker(appContext: Context, params: WorkerParameters) :
                                     reportProgress(sent.get().toFloat() / total, d.second, "http/1.1", metaById.size)
                                 }
                             }
+                            if (!outcome.ok && useQuic && outcome.httpStatus == com.dexstudios.dex.core.network.quic.NativeQuicBridge.ERR_TRANSPORT) {
+                                val prev = perFile.getAndSet(0L)
+                                if (prev > 0L) sent.addAndGet(-prev)
+                                applicationContext.contentResolver.openInputStream(d.first)?.use { retryInput ->
+                                    outcome = client.uploadFile(pcIp, wsService.connectedPort, response.sessionId, key, d.second, token_, retryInput, d.third) { bytes ->
+                                        val delta = bytes - perFile.getAndSet(bytes)
+                                        sent.addAndGet(delta)
+                                        reportProgress(sent.get().toFloat() / total, d.second, "http/1.1", metaById.size)
+                                    }
+                                }
+                            }
                             if (!outcome.ok) {
-                                failures[d.second] = "upload failed (HTTP ${outcome.httpStatus})"
+                                failures[d.second] = if (outcome.httpStatus == com.dexstudios.dex.core.network.quic.NativeQuicBridge.ERR_CERT_PIN_MISMATCH) {
+                                    "PC certificate changed — re-pair device to trust new certificate"
+                                } else {
+                                    "upload failed (HTTP ${outcome.httpStatus})"
+                                }
                                 TransferHistory.log(applicationContext, d.second, d.third, "sent", d.first.toString(), peerDevice = targetAlias, status = "failed")
                             } else {
                                 TransferHistory.log(applicationContext, d.second, d.third, "sent", d.first.toString(), peerDevice = targetAlias)

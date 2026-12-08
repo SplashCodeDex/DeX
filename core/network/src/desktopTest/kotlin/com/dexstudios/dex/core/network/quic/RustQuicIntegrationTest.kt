@@ -11,6 +11,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
 import java.nio.channels.Channels
+import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -25,13 +26,15 @@ import kotlin.test.assertTrue
 class RustQuicIntegrationTest {
 
     @Test
-    fun `native HTTP3 upload, download, and Plan 021 loopback protection work across JNI`() = runBlocking {
+    fun `native HTTP3 upload, download, cert pinning, and Plan 021 loopback protection work across JNI`() = runBlocking {
         if (!NativeQuicBridge.isAvailable()) {
             // Native library not built in this environment — graceful fallback verified.
             val client = RustQuicClient()
             assertFalse(client.available())
             return@runBlocking
         }
+
+        NativeQuicBridge.nativeClearAllPins()
 
         val uploaded = AtomicReference<ByteArray>(ByteArray(0))
         val downloadPayload = ByteArray(512 * 1024) { idx -> ((idx * 37 + 9) and 0xFF).toByte() }
@@ -56,6 +59,9 @@ class RustQuicIntegrationTest {
         upstream.start()
 
         val ks = CertificateGenerator.getOrCreateKeyStore()
+        val expectedPin = MessageDigest.getInstance("SHA-256")
+            .digest(ks.getCertificate("dex").encoded)
+            .joinToString("") { "%02x".format(it) }
         val quicPort = RustQuicServer.start(
             bindHost = "127.0.0.1",
             port = 0,
@@ -72,7 +78,7 @@ class RustQuicIntegrationTest {
             val engine = ClientEngine(client = mockHttp, quicClient = quicClient)
             assertTrue(engine.quicAvailable())
 
-            // 1. Streaming upload over HTTP/3
+            // 1. Streaming upload over HTTP/3 + TOFU pin recording
             val sendPayload = ByteArray(384 * 1024) { idx -> ((idx * 13 + 3) and 0xFF).toByte() }
             var uploadProgress = 0L
             val uploadOutcome = engine.uploadFileQuic(
@@ -91,6 +97,7 @@ class RustQuicIntegrationTest {
             assertEquals("h3", engine.lastUploadProtocol())
             assertEquals(sendPayload.size.toLong(), uploadProgress)
             assertContentEquals(sendPayload, uploaded.get())
+            assertEquals(expectedPin, NativeQuicBridge.nativeGetHostPin("127.0.0.1"))
 
             // 2. Streaming download over HTTP/3
             val out = ByteArrayOutputStream()
@@ -113,7 +120,33 @@ class RustQuicIntegrationTest {
             val blocked = NativeQuicBridge.nativeOpenDownload("127.0.0.1", quicPort, "/local/settings/secret")
             assertEquals(0L, blocked[0])
             assertEquals(403L, blocked[1])
+
+            // 4. Cryptographic pin mismatch MUST reject both upload and download with ERR_CERT_PIN_MISMATCH (-2)
+            assertTrue(NativeQuicBridge.nativeSetHostPin("127.0.0.1", "0".repeat(64)))
+            val rejectedUpload = engine.uploadFileQuic(
+                ip = "127.0.0.1",
+                port = quicPort,
+                sessionId = "sess-2",
+                fileId = "file-2",
+                fileName = "blocked.bin",
+                token = "tok-2",
+                stream = ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)),
+                fileSize = 4L,
+            )
+            assertFalse(rejectedUpload.ok)
+            assertEquals(NativeQuicBridge.ERR_CERT_PIN_MISMATCH, rejectedUpload.httpStatus)
+
+            val rejectedDownload = engine.downloadFileQuic(
+                ip = "127.0.0.1",
+                port = quicPort,
+                fileId = "test-file",
+                token = "tok-1",
+                output = Channels.newChannel(ByteArrayOutputStream()),
+            )
+            assertFalse(rejectedDownload.ok)
+            assertEquals(NativeQuicBridge.ERR_CERT_PIN_MISMATCH, rejectedDownload.httpStatus)
         } finally {
+            NativeQuicBridge.nativeClearAllPins()
             RustQuicServer.stop()
             upstream.stop(0)
         }

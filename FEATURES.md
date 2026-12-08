@@ -11,7 +11,7 @@
 | Component | Location | Status |
 |-----------|----------|--------|
 | DeX Desktop (Compose Multiplatform, Windows + macOS) | `composeApp/`, `core/*`, `native/dex-quic/` | Active — shared KMP desktop + Rust HTTP/3 QUIC engine |
-| DeX Android app | `DeX/` | Active — NOT part of the desktop migration |
+| DeX Android app | `DeX/`, `native/dex-quic/` | Active — unified Rust HTTP/3 QUIC client (`libdex_quic.so`, 16 KB aligned) + shared SHA-256 TOFU pinning |
 | DeXShareTarget (Rust `windows-rs` MSIX Share Target shim) | `DeXShareTarget/` | Active — zero-.NET native WinRT shim |
 | DeX Cloud Relay & Sync Host (Rust `axum`/`tokio`) | `server/rust/` (Kotlin reference in `server/src/`) | Active — streaming E2EE relay, punch rendezvous, HLC sync |
 | Legacy WPF/C#/PowerShell implementation | `Archived_Legacy_WPF/` | Retired, read-only archive |
@@ -20,9 +20,9 @@
 
 | Port | Protocol | Binding | Purpose |
 |------|----------|---------|---------|
-| 48424 | HTTPS + WSS (`/ws`) | 0.0.0.0 | Primary: discovery info, LocalSend v2 transfers, WebSocket control channel (`Alt-Svc` advertises HTTP/3 on 48423) |
-| 48423 | HTTP/3 (QUIC) | 0.0.0.0 | High-speed transfer streams (`DeXPorts.QUIC`, Rust `dex-quic` `quinn`+`h3`, allowlisted LAN routes only) |
-| 48426 | HTTP | 0.0.0.0 | TCP fallback pull — downloads only, by deliberate security design (`DeXPorts.PULL`) |
+| 48424 | HTTPS + WSS (`/ws`) | 0.0.0.0 | Primary: discovery info, LocalSend v2 control/fallback transfers, WebSocket control channel (`Alt-Svc` advertises HTTP/3 on 48423) |
+| 48423 | HTTP/3 (QUIC) | 0.0.0.0 | High-speed transfer streams (`DeXPorts.QUIC`, unified Rust `dex-quic` `quinn`+`h3`+`rustls` with SHA-256 leaf-cert TOFU pinning on both Desktop & Android, allowlisted LAN routes only) |
+| 48426 | HTTP | 0.0.0.0 | TCP fallback pull — downloads only on transient transport failure, never downgraded on TLS pin mismatch (`DeXPorts.PULL`) |
 | 48425 | HTTP | 127.0.0.1 | Loopback-only: Google OAuth browser-redirect listener + control plane (`DeXPorts.OAUTH_CALLBACK`) |
 | 28425 | HTTP | 127.0.0.1 | Loopback-only control endpoints (settings/sign-in triggers from the UI process) |
 

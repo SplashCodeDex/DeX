@@ -1,8 +1,11 @@
-//! Streaming HTTP/3 (QUIC) client engine for DeX Desktop.
+//! Streaming HTTP/3 (QUIC) client engine for DeX Desktop and Android.
 //!
-//! Exposes a pull/push handle API that JNI callers drive from Kotlin I/O threads
-//! with zero Tokio-to-JVM upcalls, bounded memory (~4 MiB in flight), and instant
-//! cancellation.
+//! Features:
+//! - Pull/push handle API driven from Kotlin I/O threads (zero Tokio-to-JVM upcalls)
+//! - Bounded memory (~4 MiB in flight per stream) and stream-scoped cancellation
+//! - Shared IPv4/IPv6 UDP endpoints + single-flight `(ip, port)` HTTP/3 connection pool
+//! - Real TLS 1.3 handshake signature verification + constant-time SHA-256 leaf-cert
+//!   pinning (with Trust-On-First-Use recording and distinct `ERR_CERT_PIN_MISMATCH`)
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
@@ -15,7 +18,12 @@ use http::{Method, Request, Uri};
 use tokio::runtime::Runtime;
 use tokio::sync::{mpsc, oneshot};
 
-use crate::tls::make_client_config;
+use crate::tls::{hex_encode_32, make_client_config, parse_sha256_hex};
+
+/// General transport failure (UDP blocked, unreachable, timeout) — safe to fall back to HTTPS.
+pub const ERR_TRANSPORT: i32 = -1;
+/// Cryptographic TLS leaf-certificate pin mismatch — MUST NOT downgrade to plaintext HTTP.
+pub const ERR_CERT_PIN_MISMATCH: i32 = -2;
 
 const STREAM_CHANNEL_CAPACITY: usize = 16;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -68,9 +76,45 @@ fn format_authority(ip: &str, port: u16) -> String {
     }
 }
 
+fn normalize_host(host: &str) -> String {
+    host.trim().to_ascii_lowercase()
+}
+
 struct PooledH3 {
     conn: quinn::Connection,
     send_req: h3::client::SendRequest<h3_quinn::OpenStreams, Bytes>,
+    peer_pin: [u8; 32],
+}
+
+#[derive(Debug)]
+enum ConnectError {
+    CertPinMismatch,
+    Transport(String),
+}
+
+fn last_error_slot() -> &'static Mutex<Option<String>> {
+    static ERR: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+    ERR.get_or_init(|| Mutex::new(None))
+}
+
+fn record_error(msg: impl Into<String>) {
+    *last_error_slot().lock().expect("last_error poisoned") = Some(msg.into());
+}
+
+/// Returns the most recent QUIC transport/TLS diagnostic message, if any.
+pub fn last_error() -> Option<String> {
+    last_error_slot()
+        .lock()
+        .expect("last_error poisoned")
+        .clone()
+}
+
+type PeerKey = (String, u16);
+type DialLock = Arc<tokio::sync::Mutex<()>>;
+
+fn host_pins() -> &'static Mutex<HashMap<String, [u8; 32]>> {
+    static PINS: OnceLock<Mutex<HashMap<String, [u8; 32]>>> = OnceLock::new();
+    PINS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 fn shared_endpoint(is_ipv6: bool) -> Result<quinn::Endpoint, String> {
@@ -92,16 +136,11 @@ fn shared_endpoint(is_ipv6: bool) -> Result<quinn::Endpoint, String> {
     } else {
         "0.0.0.0:0".parse().expect("valid IPv4 bind")
     };
-    let client_cfg = make_client_config()?;
-    let mut endpoint = quinn::Endpoint::client(bind_addr)
+    let endpoint = quinn::Endpoint::client(bind_addr)
         .map_err(|e| format!("QUIC client socket bind failed: {e}"))?;
-    endpoint.set_default_client_config(client_cfg);
     *guard = Some(endpoint.clone());
     Ok(endpoint)
 }
-
-type PeerKey = (String, u16);
-type DialLock = Arc<tokio::sync::Mutex<()>>;
 
 fn h3_pool() -> &'static Mutex<HashMap<PeerKey, PooledH3>> {
     static POOL: OnceLock<Mutex<HashMap<PeerKey, PooledH3>>> = OnceLock::new();
@@ -121,6 +160,70 @@ fn dial_lock_for(key: &PeerKey) -> DialLock {
     )
 }
 
+/// Pins a host to the exact 64-char hex SHA-256 of its DER leaf certificate.
+/// Evicts any existing pooled connection whose peer cert does not match the new pin.
+pub fn set_host_pin(host: &str, sha256_hex: &str) -> bool {
+    let norm = normalize_host(host);
+    if norm.is_empty() {
+        return false;
+    }
+    let Some(pin_bytes) = parse_sha256_hex(sha256_hex) else {
+        return false;
+    };
+    host_pins()
+        .lock()
+        .expect("host_pins poisoned")
+        .insert(norm.clone(), pin_bytes);
+
+    let mut pool = h3_pool().lock().expect("h3 pool poisoned");
+    pool.retain(|(h, _), entry| {
+        if *h == norm && entry.peer_pin != pin_bytes {
+            entry.conn.close(0u32.into(), b"pin-updated");
+            false
+        } else {
+            true
+        }
+    });
+    true
+}
+
+/// Returns the lowercase 64-char hex SHA-256 pin recorded for `host` (explicit or TOFU).
+pub fn get_host_pin(host: &str) -> Option<String> {
+    let norm = normalize_host(host);
+    host_pins()
+        .lock()
+        .expect("host_pins poisoned")
+        .get(&norm)
+        .map(hex_encode_32)
+}
+
+/// Clears the pinned certificate for `host` and closes its pooled connections.
+pub fn clear_host_pin(host: &str) {
+    let norm = normalize_host(host);
+    host_pins()
+        .lock()
+        .expect("host_pins poisoned")
+        .remove(&norm);
+    let mut pool = h3_pool().lock().expect("h3 pool poisoned");
+    pool.retain(|(h, _), entry| {
+        if *h == norm {
+            entry.conn.close(0u32.into(), b"pin-cleared");
+            false
+        } else {
+            true
+        }
+    });
+}
+
+/// Clears all pinned certificates and closes every pooled QUIC connection.
+pub fn clear_all_pins() {
+    host_pins().lock().expect("host_pins poisoned").clear();
+    let mut pool = h3_pool().lock().expect("h3 pool poisoned");
+    for (_, entry) in pool.drain() {
+        entry.conn.close(0u32.into(), b"pins-cleared");
+    }
+}
+
 /// Returns the number of live (non-closed) pooled HTTP/3 connections.
 pub fn pooled_connection_count() -> usize {
     let mut guard = h3_pool().lock().expect("h3 pool poisoned");
@@ -128,7 +231,7 @@ pub fn pooled_connection_count() -> usize {
     guard.len()
 }
 
-fn evict_pooled(key: &(String, u16), failed_conn: &quinn::Connection) {
+fn evict_pooled(key: &PeerKey, failed_conn: &quinn::Connection) {
     let mut guard = h3_pool().lock().expect("h3 pool poisoned");
     if let Some(entry) = guard.get(key)
         && entry.conn.stable_id() == failed_conn.stable_id()
@@ -140,26 +243,30 @@ fn evict_pooled(key: &(String, u16), failed_conn: &quinn::Connection) {
 async fn dial_h3_fresh(
     ip: &str,
     port: u16,
+    expected_pin: Option<[u8; 32]>,
 ) -> Result<
     (
         quinn::Connection,
         h3::client::SendRequest<h3_quinn::OpenStreams, Bytes>,
+        [u8; 32],
     ),
-    String,
+    ConnectError,
 > {
     let addr: SocketAddr = match ip.parse::<IpAddr>() {
         Ok(parsed_ip) => SocketAddr::new(parsed_ip, port),
         Err(_) => {
             let mut addrs = tokio::net::lookup_host((ip, port))
                 .await
-                .map_err(|e| format!("DNS resolve failed for {ip}:{port}: {e}"))?;
+                .map_err(|e| ConnectError::Transport(format!("DNS resolve failed: {e}")))?;
             addrs
                 .next()
-                .ok_or_else(|| format!("no address resolved for {ip}:{port}"))?
+                .ok_or_else(|| ConnectError::Transport(format!("no address for {ip}:{port}")))?
         }
     };
 
-    let endpoint = shared_endpoint(addr.is_ipv6())?;
+    let endpoint = shared_endpoint(addr.is_ipv6()).map_err(ConnectError::Transport)?;
+    let (client_cfg, tls_state) =
+        make_client_config(expected_pin).map_err(ConnectError::Transport)?;
 
     let server_name = if ip.parse::<IpAddr>().is_ok() {
         "localhost"
@@ -168,26 +275,66 @@ async fn dial_h3_fresh(
     };
 
     let connecting = endpoint
-        .connect(addr, server_name)
-        .map_err(|e| format!("QUIC connect error: {e}"))?;
-    let conn = tokio::time::timeout(CONNECT_TIMEOUT, connecting)
-        .await
-        .map_err(|_| "QUIC connect timed out".to_string())?
-        .map_err(|e| format!("QUIC handshake failed: {e}"))?;
+        .connect_with(client_cfg, addr, server_name)
+        .map_err(|e| ConnectError::Transport(format!("QUIC connect error: {e}")))?;
+
+    let conn = match tokio::time::timeout(CONNECT_TIMEOUT, connecting).await {
+        Ok(Ok(c)) => c,
+        Ok(Err(e)) => {
+            if tls_state.pin_mismatch.load(Ordering::Acquire) {
+                return Err(ConnectError::CertPinMismatch);
+            }
+            return Err(ConnectError::Transport(format!(
+                "QUIC handshake failed: {e}"
+            )));
+        }
+        Err(_) => {
+            return Err(ConnectError::Transport(
+                "QUIC connect timed out".to_string(),
+            ));
+        }
+    };
+
+    let observed_pin = *tls_state
+        .observed_pin
+        .lock()
+        .expect("observed_pin poisoned");
+    let Some(actual_pin) = observed_pin else {
+        conn.close(0u32.into(), b"no-peer-cert");
+        return Err(ConnectError::Transport(
+            "peer presented no TLS certificate".to_string(),
+        ));
+    };
+
+    // Record TOFU pin atomically (or reject if a concurrent pin differs).
+    let norm_host = normalize_host(ip);
+    {
+        let mut pins = host_pins().lock().expect("host_pins poisoned");
+        match pins.get(&norm_host) {
+            Some(stored) if *stored != actual_pin => {
+                conn.close(0u32.into(), b"pin-mismatch");
+                return Err(ConnectError::CertPinMismatch);
+            }
+            Some(_) => {}
+            None => {
+                pins.insert(norm_host.clone(), actual_pin);
+            }
+        }
+    }
 
     let h3_conn = h3_quinn::Connection::new(conn.clone());
     let (mut driver, send_request) = h3::client::new(h3_conn)
         .await
-        .map_err(|e| format!("H3 client handshake failed: {e}"))?;
+        .map_err(|e| ConnectError::Transport(format!("H3 client handshake failed: {e}")))?;
 
-    let key = (ip.to_string(), port);
+    let key = (norm_host, port);
     let conn_for_driver = conn.clone();
     tokio::spawn(async move {
         let _ = std::future::poll_fn(|cx| driver.poll_close(cx)).await;
         evict_pooled(&key, &conn_for_driver);
     });
 
-    Ok((conn, send_request))
+    Ok((conn, send_request, actual_pin))
 }
 
 async fn acquire_h3(
@@ -199,34 +346,49 @@ async fn acquire_h3(
         h3::client::SendRequest<h3_quinn::OpenStreams, Bytes>,
         bool,
     ),
-    String,
+    ConnectError,
 > {
-    let key = (ip.to_string(), port);
-    {
+    let norm_host = normalize_host(ip);
+    let key = (norm_host.clone(), port);
+
+    let lookup_pool = |key: &PeerKey, expected: Option<[u8; 32]>| {
         let mut guard = h3_pool().lock().expect("h3 pool poisoned");
-        if let Some(entry) = guard.get(&key) {
-            if entry.conn.close_reason().is_none() {
-                return Ok((entry.conn.clone(), entry.send_req.clone(), true));
+        if let Some(entry) = guard.get(key) {
+            let pin_ok = expected.is_none_or(|exp| entry.peer_pin == exp);
+            if entry.conn.close_reason().is_none() && pin_ok {
+                return Some((entry.conn.clone(), entry.send_req.clone()));
             }
-            guard.remove(&key);
+            if !pin_ok {
+                entry.conn.close(0u32.into(), b"pin-changed");
+            }
+            guard.remove(key);
         }
+        None
+    };
+
+    let expected_pin = host_pins()
+        .lock()
+        .expect("host_pins poisoned")
+        .get(&norm_host)
+        .copied();
+    if let Some((conn, send_req)) = lookup_pool(&key, expected_pin) {
+        return Ok((conn, send_req, true));
     }
 
-    // Single-flight dial per (ip, port) so parallel file batches share one QUIC handshake.
+    // Single-flight dial per (host, port) so parallel file batches share one QUIC handshake.
     let lock = dial_lock_for(&key);
     let _dial_guard = lock.lock().await;
 
-    {
-        let mut guard = h3_pool().lock().expect("h3 pool poisoned");
-        if let Some(entry) = guard.get(&key) {
-            if entry.conn.close_reason().is_none() {
-                return Ok((entry.conn.clone(), entry.send_req.clone(), true));
-            }
-            guard.remove(&key);
-        }
+    let expected_pin = host_pins()
+        .lock()
+        .expect("host_pins poisoned")
+        .get(&norm_host)
+        .copied();
+    if let Some((conn, send_req)) = lookup_pool(&key, expected_pin) {
+        return Ok((conn, send_req, true));
     }
 
-    let (conn, send_req) = dial_h3_fresh(ip, port).await?;
+    let (conn, send_req, peer_pin) = dial_h3_fresh(ip, port, expected_pin).await?;
     {
         let mut guard = h3_pool().lock().expect("h3 pool poisoned");
         guard.retain(|_, entry| entry.conn.close_reason().is_none());
@@ -235,6 +397,7 @@ async fn acquire_h3(
             PooledH3 {
                 conn: conn.clone(),
                 send_req: send_req.clone(),
+                peer_pin,
             },
         );
     }
@@ -245,30 +408,35 @@ async fn open_stream_with_retry(
     ip: &str,
     port: u16,
     build_req: impl Fn() -> Result<Request<()>, String>,
-) -> Result<h3::client::RequestStream<h3_quinn::BidiStream<Bytes>, Bytes>, String> {
-    let key = (ip.to_string(), port);
+) -> Result<h3::client::RequestStream<h3_quinn::BidiStream<Bytes>, Bytes>, ConnectError> {
+    let key = (normalize_host(ip), port);
     let (conn, mut send_req, from_pool) = acquire_h3(ip, port).await?;
-    let req = build_req()?;
+    let req = build_req().map_err(ConnectError::Transport)?;
     match send_req.send_request(req).await {
         Ok(stream) => Ok(stream),
         Err(first_err) if from_pool => {
             evict_pooled(&key, &conn);
             let (_fresh_conn, mut fresh_send_req, _) = acquire_h3(ip, port).await?;
-            let retry_req = build_req()?;
-            fresh_send_req
-                .send_request(retry_req)
-                .await
-                .map_err(|e| format!("H3 send_request failed after reconnect ({first_err}): {e}"))
+            let retry_req = build_req().map_err(ConnectError::Transport)?;
+            fresh_send_req.send_request(retry_req).await.map_err(|e| {
+                ConnectError::Transport(format!(
+                    "H3 send_request failed after reconnect ({first_err}): {e}"
+                ))
+            })
         }
         Err(e) => {
             evict_pooled(&key, &conn);
-            Err(format!("H3 send_request failed: {e}"))
+            Err(ConnectError::Transport(format!(
+                "H3 send_request failed: {e}"
+            )))
         }
     }
 }
 
-/// Opens a streaming HTTP/3 POST upload. Returns handle > 0 on success, 0 on failure.
-pub fn open_upload(ip: &str, port: u16, path_and_query: &str, content_length: i64) -> u64 {
+/// Opens a streaming HTTP/3 POST upload.
+/// Returns `> 0` handle ID on success, `0` on transport failure, or `-2` (`ERR_CERT_PIN_MISMATCH`)
+/// when the peer's TLS certificate did not match its pinned SHA-256 fingerprint.
+pub fn open_upload(ip: &str, port: u16, path_and_query: &str, content_length: i64) -> i64 {
     let authority = format_authority(ip, port);
     let uri_str = format!("https://{authority}{path_and_query}");
     let Ok(uri) = uri_str.parse::<Uri>() else {
@@ -279,7 +447,7 @@ pub fn open_upload(ip: &str, port: u16, path_and_query: &str, content_length: i6
     let ip_owned = ip.to_string();
     let (tx, mut rx) = mpsc::channel::<Bytes>(STREAM_CHANNEL_CAPACITY);
     let (res_tx, res_rx) = oneshot::channel::<i32>();
-    let (ready_tx, ready_rx) = oneshot::channel::<Result<(), String>>();
+    let (ready_tx, ready_rx) = oneshot::channel::<Result<(), ConnectError>>();
     let cancelled = Arc::new(AtomicBool::new(false));
     let cancelled_task = Arc::clone(&cancelled);
 
@@ -300,8 +468,18 @@ pub fn open_upload(ip: &str, port: u16, path_and_query: &str, content_length: i6
         {
             Ok(s) => s,
             Err(e) => {
+                let code = match e {
+                    ConnectError::CertPinMismatch => {
+                        record_error("TLS certificate pin mismatch");
+                        ERR_CERT_PIN_MISMATCH
+                    }
+                    ConnectError::Transport(ref msg) => {
+                        record_error(msg.clone());
+                        ERR_TRANSPORT
+                    }
+                };
                 let _ = ready_tx.send(Err(e));
-                let _ = res_tx.send(-1);
+                let _ = res_tx.send(code);
                 return;
             }
         };
@@ -311,23 +489,23 @@ pub fn open_upload(ip: &str, port: u16, path_and_query: &str, content_length: i6
         while let Some(chunk) = rx.recv().await {
             if cancelled_task.load(Ordering::Acquire) {
                 stream.stop_sending(h3::error::Code::H3_REQUEST_CANCELLED);
-                let _ = res_tx.send(-1);
+                let _ = res_tx.send(ERR_TRANSPORT);
                 return;
             }
             if stream.send_data(chunk).await.is_err() {
-                let _ = res_tx.send(-1);
+                let _ = res_tx.send(ERR_TRANSPORT);
                 return;
             }
         }
 
         if cancelled_task.load(Ordering::Acquire) {
             stream.stop_sending(h3::error::Code::H3_REQUEST_CANCELLED);
-            let _ = res_tx.send(-1);
+            let _ = res_tx.send(ERR_TRANSPORT);
             return;
         }
 
         if stream.finish().await.is_err() {
-            let _ = res_tx.send(-1);
+            let _ = res_tx.send(ERR_TRANSPORT);
             return;
         }
 
@@ -338,7 +516,7 @@ pub fn open_upload(ip: &str, port: u16, path_and_query: &str, content_length: i6
                 while let Ok(Some(_)) = stream.recv_data().await {}
                 code
             }
-            Err(_) => -1,
+            Err(_) => ERR_TRANSPORT,
         };
         let _ = res_tx.send(status);
     });
@@ -356,7 +534,11 @@ pub fn open_upload(ip: &str, port: u16, path_and_query: &str, content_length: i6
                 .lock()
                 .expect("registry poisoned")
                 .insert(id, TransferHandle::Upload(handle));
-            id
+            id as i64
+        }
+        Ok(Err(ConnectError::CertPinMismatch)) => {
+            task.abort();
+            i64::from(ERR_CERT_PIN_MISMATCH)
         }
         _ => {
             task.abort();
@@ -390,7 +572,7 @@ pub fn finish_upload(id: u64) -> i32 {
         let mut guard = registry().lock().expect("registry poisoned");
         match guard.remove(&id) {
             Some(TransferHandle::Upload(h)) => h,
-            _ => return -1,
+            _ => return ERR_TRANSPORT,
         }
     };
     // Close sender so the H3 task finishes the stream and reads the HTTP status.
@@ -401,23 +583,28 @@ pub fn finish_upload(id: u64) -> i32 {
         .expect("res_rx mutex poisoned")
         .take();
     let Some(res_rx) = res_rx else {
-        return -1;
+        return ERR_TRANSPORT;
     };
-    shared_runtime().block_on(res_rx).unwrap_or(-1)
+    shared_runtime().block_on(res_rx).unwrap_or(ERR_TRANSPORT)
 }
 
-/// Opens a streaming HTTP/3 GET download. Returns `(handle_id, http_status)` (`(0, -1)` on transport failure).
+/// Opens a streaming HTTP/3 GET download.
+/// Returns `(handle_id, http_status)`:
+/// - `(handle > 0, 200..=299)` on success
+/// - `(0, -2)` (`ERR_CERT_PIN_MISMATCH`) on TLS certificate pin mismatch
+/// - `(0, -1)` (`ERR_TRANSPORT`) on transport failure
+/// - `(0, status)` on non-2xx HTTP responses
 pub fn open_download(ip: &str, port: u16, path_and_query: &str) -> (u64, i32) {
     let authority = format_authority(ip, port);
     let uri_str = format!("https://{authority}{path_and_query}");
     let Ok(uri) = uri_str.parse::<Uri>() else {
-        return (0, -1);
+        return (0, ERR_TRANSPORT);
     };
 
     let rt = shared_runtime();
     let ip_owned = ip.to_string();
     let (tx, rx) = mpsc::channel::<Result<Bytes, String>>(STREAM_CHANNEL_CAPACITY);
-    let (header_tx, header_rx) = oneshot::channel::<Result<i32, String>>();
+    let (header_tx, header_rx) = oneshot::channel::<Result<i32, ConnectError>>();
     let cancelled = Arc::new(AtomicBool::new(false));
     let cancelled_task = Arc::clone(&cancelled);
 
@@ -439,14 +626,18 @@ pub fn open_download(ip: &str, port: u16, path_and_query: &str) -> (u64, i32) {
         };
 
         if let Err(e) = stream.finish().await {
-            let _ = header_tx.send(Err(format!("H3 GET finish failed: {e}")));
+            let _ = header_tx.send(Err(ConnectError::Transport(format!(
+                "H3 GET finish failed: {e}"
+            ))));
             return;
         }
 
         let resp = match stream.recv_response().await {
             Ok(r) => r,
             Err(e) => {
-                let _ = header_tx.send(Err(format!("H3 GET recv_response failed: {e}")));
+                let _ = header_tx.send(Err(ConnectError::Transport(format!(
+                    "H3 GET recv_response failed: {e}"
+                ))));
                 return;
             }
         };
@@ -504,9 +695,19 @@ pub fn open_download(ip: &str, port: u16, path_and_query: &str) -> (u64, i32) {
                 .insert(id, TransferHandle::Download(handle));
             (id, status)
         }
-        _ => {
+        Ok(Err(ConnectError::CertPinMismatch)) => {
+            record_error("TLS certificate pin mismatch");
             task.abort();
-            (0, -1)
+            (0, ERR_CERT_PIN_MISMATCH)
+        }
+        Ok(Err(ConnectError::Transport(msg))) => {
+            record_error(msg);
+            task.abort();
+            (0, ERR_TRANSPORT)
+        }
+        Err(_) => {
+            task.abort();
+            (0, ERR_TRANSPORT)
         }
     }
 }
@@ -518,11 +719,11 @@ pub fn read_download_chunk(id: u64, out: &mut [u8]) -> i32 {
         let guard = registry().lock().expect("registry poisoned");
         match guard.get(&id) {
             Some(TransferHandle::Download(h)) => Arc::clone(h),
-            _ => return -1,
+            _ => return ERR_TRANSPORT,
         }
     };
     if handle.cancelled.load(Ordering::Acquire) {
-        return -1;
+        return ERR_TRANSPORT;
     }
 
     // Drain leftover bytes from a previous larger H3 frame first.
@@ -549,7 +750,7 @@ pub fn read_download_chunk(id: u64, out: &mut [u8]) -> i32 {
             }
             n as i32
         }
-        Some(Err(_)) => -1,
+        Some(Err(_)) => ERR_TRANSPORT,
         None => 0,
     }
 }

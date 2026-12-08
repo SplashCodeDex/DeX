@@ -32,6 +32,7 @@ class UploadWorkRequestFactoryTest {
         val input = request.workSpec.input
         assertEquals("192.168.1.50", input.getString(TransferWorkKeys.IP))
         assertEquals(48424, input.getInt(TransferWorkKeys.PORT, 0))
+        assertEquals(48423, input.getInt(TransferWorkKeys.QUIC_PORT, 0))
         assertNull(input.getString(TransferWorkKeys.URIS))
         assertTrue(input.getBoolean(TransferWorkKeys.URI_MANIFEST, false))
         assertEquals("fp_test", input.getString(TransferWorkKeys.TARGET_FINGERPRINT))
@@ -46,7 +47,7 @@ class UploadWorkRequestFactoryTest {
         info = RegisterDto(
             alias = "Laptop", version = "2.0", deviceModel = "Windows PC",
             deviceType = "desktop", fingerprint = "fp_laptop", port = 8443,
-            protocol = "https", download = false, identityHash = "id_hash",
+            quicPort = 48499, protocol = "https", download = false, identityHash = "id_hash",
         ),
     )
 
@@ -63,6 +64,7 @@ class UploadWorkRequestFactoryTest {
             assertEquals("fp_laptop", work.workSpec.input.getString(TransferWorkKeys.TARGET_FINGERPRINT))
         }
         assertEquals(8443, request.workSpec.input.getInt(TransferWorkKeys.PORT, 0))
+        assertEquals(48499, request.workSpec.input.getInt(TransferWorkKeys.QUIC_PORT, 0))
         assertEquals("Laptop", request.workSpec.input.getString(TransferWorkKeys.TARGET_ALIAS))
     }
 

@@ -344,7 +344,7 @@ class DesktopFileSendService(
                                         input, file.length(), onProgress = onBytes,
                                     )
                                 }
-                                if (quicOutcome.ok || quicOutcome.httpStatus > 0) {
+                                if (quicOutcome.ok || quicOutcome.httpStatus > 0 || quicOutcome.httpStatus == com.dexstudios.dex.core.network.quic.NativeQuicBridge.ERR_CERT_PIN_MISMATCH) {
                                     outcome = quicOutcome
                                 } else {
                                     // Reset progress delta from aborted QUIC attempt before HTTPS fallback.
@@ -393,8 +393,10 @@ class DesktopFileSendService(
         }
 
         val failed = outcomes.filter { !it.second.ok }
+        val pinMismatchCode = com.dexstudios.dex.core.network.quic.NativeQuicBridge.ERR_CERT_PIN_MISMATCH
+        val anySecurityError = failed.any { it.second.httpStatus == pinMismatchCode }
         val anyHttpError = failed.any { it.second.httpStatus > 0 }
-        val transportAllFailed = failed.isNotEmpty() && failed.size == outcomes.size && !anyHttpError
+        val transportAllFailed = failed.isNotEmpty() && failed.size == outcomes.size && !anyHttpError && !anySecurityError
         val deliveredAny = outcomes.any { it.second.ok }
 
         if (sessionCancelled) {
@@ -409,7 +411,11 @@ class DesktopFileSendService(
 
         clientEngine.finishUpload(doneCount.get(), fileData.size)
 
-        if (failed.isNotEmpty() && failed.all { it.second.httpStatus == 403 }) {
+        if (anySecurityError) {
+            clientEngine.updateUploadState(
+                clientEngine.uploadState.value.copy(error = "Peer certificate changed — re-pair device", isUploading = false),
+            )
+        } else if (failed.isNotEmpty() && failed.all { it.second.httpStatus == 403 }) {
             // Sharper than the generic all-failed message when the cause is unreadable files
             clientEngine.updateUploadState(
                 clientEngine.uploadState.value.copy(error = "Cannot read one or more files", isUploading = false),

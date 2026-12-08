@@ -133,10 +133,8 @@ dependencies {
   // OkHttp (WebSocket client & HTTP pull/relay)
   implementation(libs.okhttp)
 
-  // Cronet (HTTP/3 + QUIC) — backed by Google Play Services system Chromium engine (-15MB APK size)
-  implementation(libs.play.services.cronet) {
-      exclude(group = "org.chromium.net", module = "cronet-shared")
-  }
+  // HTTP/3 (QUIC) is provided natively by unified Rust `dex_quic` (`jniLibs/<abi>/libdex_quic.so`)
+  // built with Android NDK r28 (16 KB ELF page-aligned) via `scripts/build-android-quic.sh`.
 
     // Storage
     implementation(libs.androidx.datastore.preferences)

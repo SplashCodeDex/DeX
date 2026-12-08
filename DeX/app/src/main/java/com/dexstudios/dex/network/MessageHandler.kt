@@ -110,6 +110,7 @@ class MessageHandler(private val deviceConfig: DeviceConfig, private val context
             dirUri,
             fingerprint = uploadReq.info.fingerprint,
             sourceAlias = uploadReq.info.alias,
+            quicPort = uploadReq.info.quicPort,
         )
     }
 

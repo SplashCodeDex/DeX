@@ -75,12 +75,23 @@ object TcpDownloadService {
      * [files] concurrently (QUIC streams) and reports aggregate progress, so a cancel
      * stops the entire session instead of just the last file.
      *
-     * @param httpsPort the PC's advertised HTTPS port (serves /download over HTTP/1.1 and, via Alt-Svc, HTTP/3)
-     * @param tcpPort the legacy raw-TCP pull server port used as fallback
+     * @param httpsPort the PC's advertised HTTPS port
+     * @param tcpPort the plain-HTTP pull server port used as fallback on transient transport failure
      * @param fingerprint the fingerprint of the source device (for UI sorting/tracking)
      * @param sourceAlias the display name of the source device
+     * @param quicPort the PC's advertised UDP HTTP/3 (QUIC) port (default 48423)
      */
-    fun downloadBatch(context: Context, ip: String, httpsPort: Int, tcpPort: Int, files: List<PullFileDto>, destDirUri: Uri?, fingerprint: String? = null, sourceAlias: String? = null) {
+    fun downloadBatch(
+        context: Context,
+        ip: String,
+        httpsPort: Int,
+        tcpPort: Int,
+        files: List<PullFileDto>,
+        destDirUri: Uri?,
+        fingerprint: String? = null,
+        sourceAlias: String? = null,
+        quicPort: Int = com.dexstudios.dex.core.network.DeXPorts.QUIC,
+    ) {
         lastContext = context.applicationContext
         val totalBytes = files.sumOf { it.size }
         _downloadState.value = DownloadState(
@@ -94,6 +105,7 @@ object TcpDownloadService {
         val inputData = Data.Builder()
             .putString(TransferWorkKeys.IP, ip)
             .putInt(TransferWorkKeys.HTTPS_PORT, httpsPort)
+            .putInt(TransferWorkKeys.QUIC_PORT, quicPort)
             .putInt(TransferWorkKeys.PORT, tcpPort)
             .putString(TransferWorkKeys.FILES, Json.encodeToString(files))
             .putLong(TransferWorkKeys.TOTAL_BYTES, totalBytes)

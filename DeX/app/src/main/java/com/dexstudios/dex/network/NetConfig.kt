@@ -45,6 +45,7 @@ object TransferWorkKeys {
     const val IP = "ip"
     const val PORT = "port"
     const val HTTPS_PORT = "httpsPort"
+    const val QUIC_PORT = "quicPort"
     const val URIS = "uris"
     const val URI_MANIFEST = "uriManifest"
     const val FILES = "files"

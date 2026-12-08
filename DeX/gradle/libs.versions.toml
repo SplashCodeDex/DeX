@@ -26,7 +26,6 @@ backdrop = "2.0.1"
 datastore = "1.2.1"
 timber = "5.0.1"
 okhttp = "5.5.0"
-playServicesCronet = "18.1.1"
 coil = "3.6.3"
 profileinstaller = "1.4.1"
 kermit = "2.1.0"
@@ -85,7 +84,6 @@ backdrop = { module = "io.github.kyant0:backdrop", version.ref = "backdrop" }
 androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
 timber = { module = "com.jakewharton.timber:timber", version.ref = "timber" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
-play-services-cronet = { module = "com.google.android.gms:play-services-cronet", version.ref = "playServicesCronet" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-video = { module = "io.coil-kt.coil3:coil-video", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }

@@ -206,8 +206,9 @@ class ClientEngine(engine: HttpClientEngine? = null, private val quicClient: Qui
     fun quicAvailable(): Boolean = quicClient?.available() == true
 
     /**
-     * HTTP/3 (QUIC) upload via Cronet, with the same contract and progress semantics as
-     * [uploadFile]. httpStatus of -1 means the transport failed.
+     * HTTP/3 (QUIC) upload via the unified Rust `dex_quic` engine, with the same contract
+     * and progress semantics as [uploadFile]. `httpStatus` of -1 means transport failure,
+     * and -2 means TLS certificate pin mismatch (terminal security error, never fall back).
      */
     suspend fun uploadFileQuic(
         ip: String,
@@ -233,19 +234,17 @@ class ClientEngine(engine: HttpClientEngine? = null, private val quicClient: Qui
                 if (!cont.isCancelled) cont.resume(UploadOutcome(false, -1))
             } else {
                 cont.invokeOnCancellation {
-                    try {
-                        request.javaClass.getMethod("cancel").invoke(request)
-                    } catch (e: Exception) {}
+                    runCatching { request.cancel() }
                 }
             }
         }
     }
 
     /**
-     * HTTP/3 (QUIC) download from the PC via Cronet. Streams GET /download/{fileId} into
-     * [output] and reports received bytes. Returns a [DownloadOutcome]; httpStatus of -1
-     * means the transport failed (e.g. Cronet engine unavailable). protocol is the
-     * negotiated ALPN ("h3", "http/1.1", ...) and is empty when unknown.
+     * HTTP/3 (QUIC) download from the PC via the unified Rust `dex_quic` engine. Streams
+     * GET /download/{fileId} into [output] and reports received bytes. Returns a
+     * [DownloadOutcome]; `httpStatus` of -1 means transport failure, -2 means TLS
+     * certificate pin mismatch (terminal security error). `protocol` is `"h3"` when known.
      */
     suspend fun downloadFileQuic(ip: String, port: Int, fileId: String, token: String?, output: java.nio.channels.WritableByteChannel, onProgress: (Long) -> Unit = {}): DownloadOutcome {
         val qc = quicClient ?: return DownloadOutcome(false, -1)
@@ -265,9 +264,7 @@ class ClientEngine(engine: HttpClientEngine? = null, private val quicClient: Qui
                 if (!cont.isCancelled) cont.resume(DownloadOutcome(false, -1, ""))
             } else {
                 cont.invokeOnCancellation {
-                    try {
-                        request.javaClass.getMethod("cancel").invoke(request)
-                    } catch (e: Exception) {}
+                    runCatching { request.cancel() }
                 }
             }
         }
