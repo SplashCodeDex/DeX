@@ -6,27 +6,27 @@ const arrowRight =
 ---
 
 <div id="sticky-cta" class="sticky-cta">
-  <div class="pointer-events-auto flex items-center justify-between rounded-full border border-black/10 bg-background/80 px-6 py-3 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-black/60">
-    <a href="/" class="flex items-center gap-3">
+  <div class="pointer-events-auto flex items-center justify-between rounded-full border border-black/10 bg-background/80 px-5 py-3 shadow-2xl backdrop-blur-xl dark:border-white/10 dark:bg-black/60 sm:px-6">
+    <a id="sticky-logo-link" href="/" class="flex items-center gap-3" aria-label="DeX home">
       <img
         src="/assets/logos/dex-dark.png"
         alt="DeX"
-        width="1000"
-        height="1000"
+        width="480"
+        height="480"
         loading="lazy"
         class="h-10 w-auto dark:hidden"
       />
       <img
         src="/assets/logos/dex-light.png"
         alt="DeX"
-        width="1000"
-        height="1000"
+        width="480"
+        height="480"
         loading="lazy"
         class="hidden h-10 w-auto dark:block"
       />
     </a>
 
-    <div class="flex items-center gap-4">
+    <div class="flex items-center gap-2 sm:gap-4">
       <a href="#how" class="hidden text-sm font-medium text-muted-foreground transition-colors hover:text-foreground md:block">
         How it works
       </a>
@@ -41,6 +41,7 @@ const arrowRight =
       </a>
       <div class="hidden h-4 w-px bg-border md:block"></div>
       <button
+        id="sticky-theme-toggle"
         type="button"
         aria-label="Toggle theme"
         data-theme-toggle
@@ -66,6 +67,7 @@ const arrowRight =
         </span>
       </button>
       <a
+        id="sticky-download-cta"
         href={site.downloadPage}
         class="group relative inline-flex h-10 items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium text-white shadow-lg shadow-primary-500/20 transition-all duration-200 hover:shadow-primary-500/30 focus-visible:ring-2 focus-visible:ring-primary-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none active:scale-[0.98] [&_svg]:size-4 [&_svg]:shrink-0 hover:shadow-md bg-gradient-to-r from-primary-600 to-primary-500 hover:from-primary-700 hover:to-primary-600 dark:from-primary-500 dark:to-primary-400 dark:hover:from-primary-600 dark:hover:to-primary-500 cursor-pointer"
       >
@@ -75,6 +77,33 @@ const arrowRight =
           <Fragment set:html={arrowRight} />
         </svg>
       </a>
+      <button
+        id="sticky-mobile-menu-toggle"
+        type="button"
+        aria-label="Open navigation menu"
+        aria-expanded="false"
+        aria-controls="sticky-mobile-menu"
+        data-mobile-menu-toggle
+        class="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl text-foreground/80 transition-colors hover:bg-black/5 hover:text-foreground dark:hover:bg-white/5 md:hidden"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5">
+          <line x1="4" x2="20" y1="6" y2="6"></line>
+          <line x1="4" x2="20" y1="12" y2="12"></line>
+          <line x1="4" x2="20" y1="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div
+    id="sticky-mobile-menu"
+    class="glass-card pointer-events-auto mt-2 hidden rounded-2xl p-3 shadow-xl md:hidden"
+  >
+    <div class="flex flex-col gap-1">
+      <a href="#how" class="rounded-xl px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted">How it works</a>
+      <a href="#features" class="rounded-xl px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted">Features</a>
+      <a href="#faq" class="rounded-xl px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted">FAQ</a>
+      <a href={site.pricingPage} class="rounded-xl px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted">Pricing</a>
     </div>
   </div>
 </div>

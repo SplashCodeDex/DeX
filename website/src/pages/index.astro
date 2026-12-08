@@ -4,7 +4,6 @@ import LandingLayout from '../layouts/LandingLayout.astro';
 import Hero from '../components/landing/Hero.astro';
 import HowItWorks from '../components/landing/HowItWorks.astro';
 import BentoFeatures from '../components/landing/BentoFeatures.astro';
-import SplineBot from '../components/landing/SplineBot.astro';
 import Compare from '../components/landing/Compare.astro';
 import Security from '../components/landing/Security.astro';
 import Faq from '../components/landing/Faq.astro';
@@ -13,16 +12,17 @@ import StickyCta from '../components/landing/StickyCta.astro';
 import SiteFooter from '../components/landing/SiteFooter.astro';
 ---
 
-<LandingLayout title={`${site.name} — Phone to PC transfers that feel instant`} description={site.description}>
-  <div id="main-content" class="relative flex min-h-screen flex-col overflow-x-hidden">
-    <Hero />
-    <HowItWorks />
-    <BentoFeatures />
-    <SplineBot />
-    <Compare />
-    <Security />
-    <Faq />
-    <FinalCta />
+<LandingLayout title={`${site.name} — Phone to PC transfers that feel instant`} description={site.description} preloadMorph={true}>
+  <div class="relative flex min-h-screen flex-col overflow-x-hidden">
+    <main id="main-content" class="flex-1">
+      <Hero />
+      <HowItWorks />
+      <BentoFeatures />
+      <Compare />
+      <Security />
+      <Faq />
+      <FinalCta />
+    </main>
     <StickyCta />
     <SiteFooter />
   </div>
