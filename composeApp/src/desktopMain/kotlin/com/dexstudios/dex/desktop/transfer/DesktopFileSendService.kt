@@ -285,49 +285,72 @@ class DesktopFileSendService(
                                 return@launch
                             }
 
-                            val stream = try {
-                                FileInputStream(file)
-                            } catch (_: Exception) {
-                                // Not a transport failure: never retry a file we cannot read
-                                outcomes.add(id to UploadOutcome(false, 403))
-                                return@launch
-                            }
-
-                            stream.use { input ->
-                                val perFile = AtomicLong(0L)
-                                val onBytes: (Long) -> Unit = { bytes ->
-                                    val delta = bytes - perFile.getAndSet(bytes)
-                                    reportProgress(
-                                        doneCount.get(),
-                                        fileData.size,
-                                        totalSent.addAndGet(delta),
-                                        totalBatchSize,
-                                        file.name,
-                                        peerName,
-                                        target.info.fingerprint,
-                                    )
-                                }
-
-                                // The desktop build has no QUIC engine; uploads ride the CIO
-                                // HTTP/1.1 stack. (Phones prefer Cronet HTTP/3.)
-                                val outcome = clientEngine.uploadFile(
-                                    target.ip, target.info.port, response.sessionId, id, file.name, fileToken,
-                                    input, file.length(), onProgress = onBytes,
+                            val perFile = AtomicLong(0L)
+                            val onBytes: (Long) -> Unit = { bytes ->
+                                val delta = bytes - perFile.getAndSet(bytes)
+                                reportProgress(
+                                    doneCount.get(),
+                                    fileData.size,
+                                    totalSent.addAndGet(delta),
+                                    totalBatchSize,
+                                    file.name,
+                                    peerName,
+                                    target.info.fingerprint,
                                 )
+                            }
 
-                                if (outcome.ok) {
-                                    doneCount.incrementAndGet()
-                                    logSent(file, peerName)
-                                } else {
-                                    com.dexstudios.dex.core.network.TransferHistoryRecorder.recordFailed(
-                                        name = file.name,
-                                        size = file.length(),
-                                        direction = com.dexstudios.dex.core.domain.transfer.TransferUseCase.DIRECTION_SENT,
-                                        peerDevice = peerName,
+                            var outcome: UploadOutcome? = null
+                            if (clientEngine.quicAvailable() && target.info.quicPort > 0) {
+                                val quicStream = try {
+                                    FileInputStream(file)
+                                } catch (_: Exception) {
+                                    outcomes.add(id to UploadOutcome(false, 403))
+                                    return@launch
+                                }
+                                val quicOutcome = quicStream.use { input ->
+                                    clientEngine.uploadFileQuic(
+                                        target.ip, target.info.quicPort, response.sessionId, id, file.name, fileToken,
+                                        input, file.length(), onProgress = onBytes,
                                     )
                                 }
-                                outcomes.add(id to outcome)
+                                if (quicOutcome.ok || quicOutcome.httpStatus > 0) {
+                                    outcome = quicOutcome
+                                } else {
+                                    // Reset progress delta from aborted QUIC attempt before HTTPS fallback.
+                                    val prev = perFile.getAndSet(0L)
+                                    if (prev > 0L) totalSent.addAndGet(-prev)
+                                }
                             }
+
+                            if (outcome == null) {
+                                val stream = try {
+                                    FileInputStream(file)
+                                } catch (_: Exception) {
+                                    // Not a transport failure: never retry a file we cannot read
+                                    outcomes.add(id to UploadOutcome(false, 403))
+                                    return@launch
+                                }
+                                outcome = stream.use { input ->
+                                    clientEngine.uploadFile(
+                                        target.ip, target.info.port, response.sessionId, id, file.name, fileToken,
+                                        input, file.length(), onProgress = onBytes,
+                                    )
+                                }
+                            }
+
+                            val finalOutcome = outcome
+                            if (finalOutcome.ok) {
+                                doneCount.incrementAndGet()
+                                logSent(file, peerName)
+                            } else {
+                                com.dexstudios.dex.core.network.TransferHistoryRecorder.recordFailed(
+                                    name = file.name,
+                                    size = file.length(),
+                                    direction = com.dexstudios.dex.core.domain.transfer.TransferUseCase.DIRECTION_SENT,
+                                    peerDevice = peerName,
+                                )
+                            }
+                            outcomes.add(id to finalOutcome)
                         } finally {
                             semaphore.release()
                         }

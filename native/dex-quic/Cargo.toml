@@ -1,0 +1,31 @@
+[package]
+name = "dex-quic"
+version = "1.0.0"
+edition = "2024"
+description = "HTTP/3 (QUIC) native client and server engine for DeX Desktop (JNI)"
+
+[lib]
+name = "dex_quic"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+bytes = "1"
+futures-util = "0.3"
+h3 = "0.0.8"
+h3-quinn = "0.0.10"
+http = "1"
+jni = "0.21"
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
+reqwest = { version = "0.12", default-features = false, features = ["stream", "rustls-tls"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "macros"] }
+tokio-stream = "0.1"
+
+[dev-dependencies]
+axum = "0.8"
+rcgen = "0.13"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

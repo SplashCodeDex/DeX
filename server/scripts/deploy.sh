@@ -53,15 +53,15 @@ echo "Deploying for domain: ${DEX_DOMAIN:-localhost}"
 export DEX_SERVER_BUILD_TARGET="${1:-${DEX_SERVER_BUILD_TARGET:-runtime}}"
 case "${DEX_SERVER_BUILD_TARGET}" in
     runtime)
-        if [ ! -f "../gradlew" ] || [ ! -d "../core" ]; then
-            echo "ERROR: Source deployment requires a complete repository checkout."
+        if [ ! -f "rust/Cargo.toml" ]; then
+            echo "ERROR: Source deployment requires server/rust/Cargo.toml."
             echo "For the CI bundle, use: bash scripts/deploy.sh prebuilt"
             exit 1
         fi
         ;;
     prebuilt)
-        if [ ! -s "build/libs/dex-server-all.jar" ]; then
-            echo "ERROR: Prebuilt deployment requires build/libs/dex-server-all.jar from CI."
+        if [ ! -x "rust/target/release/dex-server" ]; then
+            echo "ERROR: Prebuilt deployment requires server/rust/target/release/dex-server from CI."
             exit 1
         fi
         ;;

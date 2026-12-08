@@ -125,7 +125,19 @@ object DeXServer {
                 // engine never reads `keyStorePath`, so none is set — a path pointing at
                 // %TEMP%\dex_cert.jks used to live here and silently mislead readers.
             }
-        }, module = baseModule).start(wait = false)
+        }, module = {
+            install(
+                createApplicationPlugin("DexQuicAltSvc") {
+                    onCall { call ->
+                        val quicPort = com.dexstudios.dex.core.network.quic.RustQuicServer.boundPort
+                        if (quicPort > 0) {
+                            call.response.headers.append("Alt-Svc", """h3=":$quicPort"; ma=86400""")
+                        }
+                    }
+                },
+            )
+            baseModule()
+        }).start(wait = false)
 
         // Loopback control plane: core protocol surface PLUS the account settings routes,
         // which mutate identity/trust state and must never face the LAN (plan 021).
@@ -150,6 +162,22 @@ object DeXServer {
                 oauthCallbackRoutes()
             }
         }).start(wait = false)
+
+        // Embedded Rust HTTP/3 (QUIC) data-plane listener on UDP 48423 (degrades gracefully
+        // when the native dex_quic shared library is absent in dev/CI).
+        val quicBoundPort = runCatching {
+            com.dexstudios.dex.core.network.quic.RustQuicServer.start(
+                bindHost = "0.0.0.0",
+                port = DeXPorts.QUIC,
+                keyStore = keyStore,
+                keyAlias = "dex",
+                keyPassword = CertificateGenerator.getPassword().toCharArray(),
+                upstreamBaseUrl = "http://127.0.0.1:${DeXPorts.LOOPBACK_CONTROL}",
+            )
+        }.getOrElse { e ->
+            Logger.w("[DeXServer] Rust HTTP/3 QUIC listener skipped: ${e.message}")
+            0
+        }
 
         runCatching {
             getKoin().getOrNull<com.dexstudios.dex.core.network.services.DesktopWallpaperWatcherService>()?.start()
@@ -190,8 +218,9 @@ object DeXServer {
             co.touchlab.kermit.Logger.i("Sync scheduler skipped: ${it.message}")
         }
 
+        val quicStatus = if (quicBoundPort > 0) ", QUIC/HTTP3 UDP $quicBoundPort" else ""
         Logger.i(
-            "DeXServer started on HTTPS port 48424, HTTP 28425 (loopback), HTTP 48426 " +
+            "DeXServer started on HTTPS port 48424$quicStatus, HTTP 28425 (loopback), HTTP 48426 " +
                 "(pull fallback, downloads only), HTTP 48425 (loopback OAuth callback)",
         )
     }
@@ -201,6 +230,9 @@ object DeXServer {
      * `stop(1000, 2000)` per server blocked Quit for up to ~9s with live connections.
      */
     fun stop(gracePeriodMillis: Long = 500L, timeoutMillis: Long = 1_500L) {
+        runCatching {
+            com.dexstudios.dex.core.network.quic.RustQuicServer.stop()
+        }
         runCatching {
             getKoin().getOrNull<com.dexstudios.dex.core.network.services.DesktopWallpaperWatcherService>()?.stop()
         }

@@ -1,0 +1,100 @@
+//! DeX cloud peer binary (plan 032): streaming E2EE relay + NAT-punch rendezvous + sync host.
+//!
+//! Environment contract (1:1 parity with `server/src/main/kotlin/com/dexstudios/dex/server/Main.kt`):
+//!   DEX_PORT               — listen port (default 8443; falls back to PORT if set)
+//!   DEX_HOST               — bind host (default 0.0.0.0)
+//!   DEX_GOOGLE_CLIENT_ID   — OAuth audience for Google ID-token verification (REQUIRED in prod)
+//!   DEX_FIXTURE_AUTH       — "1" enables the fixture verifier when DEX_DEV="1" is also set
+//!   DEX_DEV                — "1" required alongside DEX_FIXTURE_AUTH="1"
+//!   DEX_FIXTURE_TOKENS     — dev-only comma-separated `token=sub` pairs
+
+use std::net::SocketAddr;
+use std::process::ExitCode;
+use std::sync::Arc;
+
+use dex_server::auth::{
+    FixtureIdTokenVerifier, GoogleIdTokenVerifier, IdTokenVerifier, parse_fixture_tokens,
+};
+use dex_server::build_app;
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let port: u16 = std::env::var("DEX_PORT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .or_else(|| std::env::var("PORT").ok().and_then(|v| v.parse().ok()))
+        .unwrap_or(8443);
+
+    let host = std::env::var("DEX_HOST")
+        .ok()
+        .filter(|h| !h.trim().is_empty())
+        .unwrap_or_else(|| "0.0.0.0".to_string());
+
+    let client_id = std::env::var("DEX_GOOGLE_CLIENT_ID").unwrap_or_default();
+    let fixture_auth = std::env::var("DEX_FIXTURE_AUTH").unwrap_or_default();
+    let dev_flag = std::env::var("DEX_DEV").unwrap_or_default();
+
+    let verifier: Arc<dyn IdTokenVerifier> = if !client_id.trim().is_empty() {
+        Arc::new(GoogleIdTokenVerifier::new(client_id.trim().to_string()))
+    } else if fixture_auth == "1" && dev_flag == "1" {
+        let raw = std::env::var("DEX_FIXTURE_TOKENS").ok();
+        Arc::new(FixtureIdTokenVerifier::new(parse_fixture_tokens(
+            raw.as_deref(),
+        )))
+    } else {
+        eprintln!(
+            "FATAL: DEX_GOOGLE_CLIENT_ID is required (or DEX_FIXTURE_AUTH=1 + DEX_DEV=1 for local runs)"
+        );
+        return ExitCode::from(2);
+    };
+
+    let addr: SocketAddr = match format!("{host}:{port}").parse() {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("FATAL: invalid bind address '{host}:{port}': {e}");
+            return ExitCode::from(2);
+        }
+    };
+
+    let listener = match tokio::net::TcpListener::bind(addr).await {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("FATAL: failed to bind {addr}: {e}");
+            return ExitCode::from(1);
+        }
+    };
+
+    let app = build_app(verifier);
+    if let Err(e) = axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+    {
+        eprintln!("FATAL: server error: {e}");
+        return ExitCode::from(1);
+    }
+
+    ExitCode::SUCCESS
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        if let Ok(mut sig) =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
+            sig.recv().await;
+        }
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {}
+        _ = terminate => {}
+    }
+}

@@ -1,13 +1,11 @@
-# DeX server build + deploy (plan 032, Option A: single canonical deploy path).
-# Builds and tests the fat JAR in CI, ships the JAR + server source bundle to the
-# Hetzner VPS over SSH, and invokes server/scripts/deploy.sh — the SAME compose + Caddy
-# stack the manual runbook uses (docs/SERVER_DEPLOY.md). TLS termination, health
-# probing and rollback semantics therefore never diverge between CI and manual deploys.
+# DeX server build + deploy (plan 032 — Rust dex-server binary, Option A canonical deploy path).
+# Builds, lints, and tests the Rust server binary in CI (including wire-lockstep and live loadtest),
+# ships the compiled binary + server bundle to the Hetzner VPS over SSH, and invokes
+# server/scripts/deploy.sh prebuilt — the SAME compose + Caddy stack used by manual deploys.
 #
 # Secrets law (plan 032): only SSH credentials live in GitHub secrets. Server config
 # (DEX_GOOGLE_CLIENT_ID, DEX_DOMAIN) lives ONLY in /opt/dex/server/.env on the VPS —
-# it is excluded from the bundle and never overwritten by CI. One-time provisioning:
-# see docs/SERVER_DEPLOY.md.
+# it is excluded from the bundle and never overwritten by CI.
 name: server-deploy
 
 on:
@@ -17,36 +15,48 @@ on:
       - "server/**"
       - "core/protocol/**"
       - "core/sync/**"
-      - "gradle/libs.versions.toml"
   workflow_dispatch:
 
 jobs:
   build-and-deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up JDK 25
-        uses: actions/setup-java@v4
+      - name: Set up Rust stable
+        uses: dtolnay/rust-toolchain@stable
         with:
-          distribution: temurin
-          java-version: "25"
+          components: clippy, rustfmt
 
-      # Gate: the server contract suite must pass before anything ships.
-      - name: Build fat JAR + run server tests
-        run: sh ./gradlew :server:test :server:shadowJar --no-daemon
+      - name: Test, lint, and build Rust dex-server
+        working-directory: server/rust
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+          cargo build --release --bin dex-server
 
-      # Bundle = server sources only (compose, Dockerfile, Caddyfile, scripts).
-      # Excludes: build outputs (JAR ships separately), and .env — the VPS env file
-      # is provisioned once by hand and is NEVER replaced by CI.
+      - name: Smoke-test compiled binary with loadtest.sh
+        run: |
+          DEX_PORT=18443 DEX_HOST=127.0.0.1 DEX_FIXTURE_AUTH=1 DEX_DEV=1 DEX_FIXTURE_TOKENS="ci-tok=ci-sub" \
+            ./server/rust/target/release/dex-server &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18443/healthz >/dev/null 2>&1; then break; fi
+            sleep 0.2
+          done
+          DEX_HOST=http://127.0.0.1:18443 DEX_BEARER=ci-tok DEX_MB=4 bash server/scripts/loadtest.sh
+
       - name: Create deploy bundle
         run: |
           tar -czf dex-deploy-bundle.tgz \
             --exclude='server/build' \
+            --exclude='server/rust/target' \
             --exclude='server/.env' \
             server/
 
-      - name: Copy bundle and JAR to VPS
+      - name: Copy bundle and binary to VPS
         env:
           DEX_SSH_KEY: ${{ secrets.DEX_SSH_KEY }}
           DEX_VPS_HOST: ${{ secrets.DEX_VPS_HOST }}
@@ -55,12 +65,9 @@ jobs:
           install -m 600 /dev/null key
           printf '%s' "$DEX_SSH_KEY" > key
           scp -i key -o StrictHostKeyChecking=accept-new \
-            dex-deploy-bundle.tgz server/build/libs/dex-server-all.jar \
+            dex-deploy-bundle.tgz server/rust/target/release/dex-server \
             "$DEX_VPS_USER@$DEX_VPS_HOST":/tmp/
 
-      # The remote script runs the canonical deploy.sh: compose build + up, Caddy
-      # auto-HTTPS, health-probe loop. Hard-fails on first run if /opt/dex/server/.env
-      # has not been provisioned yet (runbook step 3).
       - name: Deploy on VPS via scripts/deploy.sh
         env:
           DEX_SSH_KEY: ${{ secrets.DEX_SSH_KEY }}
@@ -73,8 +80,9 @@ jobs:
             set -euo pipefail
             mkdir -p /opt/dex
             tar -xzf /tmp/dex-deploy-bundle.tgz -C /opt/dex
-            mkdir -p /opt/dex/server/build/libs
-            mv /tmp/dex-server-all.jar /opt/dex/server/build/libs/dex-server-all.jar
+            mkdir -p /opt/dex/server/rust/target/release
+            mv /tmp/dex-server /opt/dex/server/rust/target/release/dex-server
+            chmod +x /opt/dex/server/rust/target/release/dex-server
             if [ ! -f /opt/dex/server/.env ]; then
               cp /opt/dex/server/.env.example /opt/dex/server/.env
               echo "FIRST-TIME PROVISIONING REQUIRED: edit /opt/dex/server/.env" >&2
@@ -83,5 +91,5 @@ jobs:
             fi
             cd /opt/dex/server
             bash ./scripts/deploy.sh prebuilt
-            rm -f /tmp/dex-deploy-bundle.tgz /tmp/dex-server-all.jar
+            rm -f /tmp/dex-deploy-bundle.tgz /tmp/dex-server
 REMOTE

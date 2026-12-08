@@ -6,10 +6,57 @@ on:
   pull_request:
 
 jobs:
+  validate-rust:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Validate server/rust
+        working-directory: server/rust
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+      - name: Validate native/dex-quic
+        working-directory: native/dex-quic
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+      - name: Validate DeXShareTarget (portable core)
+        working-directory: DeXShareTarget
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
   validate-desktop:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Set up Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Build Windows Rust DeXShareTarget & dex_quic.dll
+        shell: pwsh
+        run: |
+          Push-Location DeXShareTarget
+          cargo clippy --all-targets -- -D warnings
+          cargo build --release
+          Pop-Location
+          Push-Location native/dex-quic
+          cargo build --release
+          Pop-Location
 
       - name: Set up JDK 25
         uses: actions/setup-java@v4

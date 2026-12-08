@@ -11,15 +11,16 @@
 Internet ── 80/443 (Caddy: auto-HTTPS, HTTP/3) ── dex-server:8443 (Ktor/Netty, Docker)
 ```
 
-- `server/Dockerfile` — slim `eclipse-temurin:25-jre-noble`, non-root `dex` user,
-  `dex-server-all.jar` (Shadow fat JAR), unauthenticated `/healthz` probe.
+- `server/Dockerfile` — multi-stage Rust build (`rust:1-bookworm` → `debian:bookworm-slim`),
+  non-root `dex` user, `/app/dex-server` native binary, unauthenticated `/healthz` probe.
 - `server/docker-compose.yml` — two services on `dex-net`: `dex-server` (memory cap
-  1536M) + `caddy:2-alpine` (80/443/443-udp), Caddy waits for server health.
+  512M, reservation 64M) + `caddy:2-alpine` (80/443/443-udp), Caddy waits for server health.
 - `server/Caddyfile` — TLS termination, zero-buffer streaming law (`flush_interval -1`;
   Caddy does not buffer proxy bodies by default), HSTS + hardening headers, JSON logs.
-- `server/scripts/deploy.sh` — CANONICAL deploy path: env validation → Gradle fat JAR →
-  `docker compose up -d --build` → health-probe loop (12 × 3s) → `docker compose ps`.
-- `.github/workflows/server-deploy.yml` — CI path (see "Known discrepancy" below).
+- `server/scripts/deploy.sh` — CANONICAL deploy path: env validation → `runtime` (Docker
+  Rust source build) or `prebuilt` (CI binary) → `docker compose up -d --build` →
+  health-probe loop (12 × 3s) → `docker compose ps`.
+- `.github/workflows/server-deploy.yml` — CI path (Option A below).
 
 ## User decision gate (before anything below can run)
 
@@ -41,12 +42,12 @@ Per the plan ledger, plan 032 cannot complete without these user-provided inputs
 
 1. Provision VPS: install Docker Engine + the Docker Compose plugin; open firewall for
    `22`, `80`, `443` (443/udp for HTTP/3 if the firewall is protocol-aware).
-2. Get the code onto the VPS (`git clone` is enough — the script builds locally).
+2. Get the code onto the VPS (`git clone` is enough — Docker compiles `server/rust` cleanly).
 3. `cd server && cp .env.example .env` and edit:
    - `DEX_DOMAIN=<your domain>` (drives Caddy's site address + auto-HTTPS),
    - `DEX_GOOGLE_CLIENT_ID=<real client id>`,
    - `DEX_FIXTURE_AUTH=0` and `DEX_DEV=0` (never `1` in production).
-4. `./scripts/deploy.sh` — validates env, builds `:server:shadowJar`, brings up the
+4. `./scripts/deploy.sh` — validates env, builds the Rust `dex-server` image, brings up the
    compose stack, and fails loudly if the container never reports `healthy`.
 5. Verify from outside:
    - `curl -f https://<domain>/healthz` → HTTP 200 (proves Caddy TLS + proxy + server),
@@ -57,12 +58,14 @@ Per the plan ledger, plan 032 cannot complete without these user-provided inputs
 
 `.github/workflows/server-deploy.yml` no longer runs a bare `docker run` — it now:
 
-1. Builds `dex-server-all.jar` and runs the `:server:test` contract suite (gate).
-2. Ships only the JAR + a `server/` source bundle over SSH (`DEX_SSH_KEY`,
+1. Runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`
+   (including Kotlin wire-law lockstep & Google RS256 JWKS verification), builds the
+   release `dex-server` binary, and smoke-tests it with `server/scripts/loadtest.sh`.
+2. Ships only the `dex-server` binary + a `server/` source bundle over SSH (`DEX_SSH_KEY`,
    `DEX_VPS_HOST`, `DEX_VPS_USER` GitHub secrets).
-3. On the VPS, extracts to `/opt/dex`, places the JAR, and invokes
-   `server/scripts/deploy.sh` — the SAME compose + Caddy stack as the manual path
-   above. TLS, health probing and rollback semantics can never diverge between
+3. On the VPS, extracts to `/opt/dex`, places `server/rust/target/release/dex-server`, and
+   invokes `server/scripts/deploy.sh prebuilt` — the SAME compose + Caddy stack as the
+   manual path above. TLS, health probing and rollback semantics can never diverge between
    CI and manual deploys.
 
 One-time VPS provisioning for the CI path (in addition to the procedure above):

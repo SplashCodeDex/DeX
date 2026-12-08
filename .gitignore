@@ -69,3 +69,9 @@ server/build/
 # MiMo Desktop agent session state
 /.mimocode/
 
+# Rust Cargo build outputs
+server/rust/target/
+native/dex-quic/target/
+DeXShareTarget/target/
+core/network/src/desktopMain/resources/native/
+

@@ -30,22 +30,40 @@ try {
     Write-Host "Copying Compose payload..." -ForegroundColor Cyan
     Copy-Item -Path "$ComposeOutDir\*" -Destination $PayloadDir -Recurse -Force
 
-    # 2. Build C# Share Target
+    # 2. Build Rust Share Target (zero-.NET WinRT shim)
     $ProjDir = Join-Path $Root "DeXShareTarget"
-    Write-Host "Building C# Project ($Configuration)..." -ForegroundColor Cyan
+    Write-Host "Building Rust Share Target ($Configuration)..." -ForegroundColor Cyan
     Set-Location $ProjDir
-    dotnet build -c $Configuration
+    $CargoArgs = if ($Configuration -eq "Debug") { @("build") } else { @("build", "--release") }
+    & cargo @CargoArgs
     if ($LASTEXITCODE -ne 0) {
-        throw "dotnet build failed (exit code $LASTEXITCODE)."
+        throw "cargo build for DeXShareTarget failed (exit code $LASTEXITCODE)."
     }
 
-    $CsSourceDir = Join-Path $ProjDir "bin\$Configuration\net10.0-windows10.0.22000.0"
-    if (-not (Test-Path $CsSourceDir)) {
-        throw "Build output directory not found: $CsSourceDir"
+    $TargetProfile = if ($Configuration -eq "Debug") { "debug" } else { "release" }
+    $ShareExe = Join-Path $ProjDir "target\$TargetProfile\DeXShareTarget.exe"
+    if (-not (Test-Path $ShareExe)) {
+        throw "Build output executable not found: $ShareExe"
     }
 
-    Write-Host "Copying C# Share Target bridge payload..." -ForegroundColor Cyan
-    Copy-Item -Path "$CsSourceDir\*" -Destination $PayloadDir -Recurse -Force
+    Write-Host "Copying Rust Share Target executable..." -ForegroundColor Cyan
+    Copy-Item -Path $ShareExe -Destination $PayloadDir -Force
+
+    # 2b. Build Rust HTTP/3 QUIC native library (dex_quic.dll)
+    $QuicDir = Join-Path $Root "native\dex-quic"
+    if (Test-Path $QuicDir) {
+        Write-Host "Building Rust HTTP/3 QUIC library (dex_quic.dll)..." -ForegroundColor Cyan
+        Set-Location $QuicDir
+        & cargo build --release
+        if ($LASTEXITCODE -ne 0) {
+            throw "cargo build for native/dex-quic failed (exit code $LASTEXITCODE)."
+        }
+        $QuicDll = Join-Path $QuicDir "target\release\dex_quic.dll"
+        if (Test-Path $QuicDll) {
+            Copy-Item -Path $QuicDll -Destination (Join-Path $PayloadDir "app") -Force
+            Copy-Item -Path $QuicDll -Destination $PayloadDir -Force
+        }
+    }
 
     # 3. Copy Assets
     Write-Host "Copying Assets for MSIX package..." -ForegroundColor Cyan

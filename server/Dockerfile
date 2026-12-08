@@ -1,27 +1,30 @@
-# DeX relay/sync server (plan 032).
+# DeX relay/sync server (plan 032 — pure Rust binary).
 # Source checkout: docker build --target runtime -t dex-server -f server/Dockerfile .
-# CI-tested JAR: docker build --target prebuilt -t dex-server -f server/Dockerfile .
+# CI-tested binary: docker build --target prebuilt -t dex-server -f server/Dockerfile .
 
-FROM eclipse-temurin:25-jdk-noble AS builder
-WORKDIR /workspace
-COPY . .
-RUN sh ./gradlew :server:shadowJar --no-daemon
+FROM rust:1-bookworm AS builder
+WORKDIR /workspace/server/rust
+COPY server/rust/Cargo.toml server/rust/Cargo.lock* ./
+COPY server/rust/src ./src
+RUN cargo build --release --bin dex-server
 
-# Both build paths use the same runtime configuration.
-FROM eclipse-temurin:25-jre-noble AS runtime-base
-RUN groupadd --system dex && useradd --system --gid dex dex
+# Minimal non-root runtime (~80 MB vs ~300 MB JDK 25 JRE image; <15 MB idle RSS).
+FROM debian:bookworm-slim AS runtime-base
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system dex && useradd --system --gid dex dex
 USER dex
 WORKDIR /app
 ENV DEX_PORT=8443
 EXPOSE 8443
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
   CMD curl -fsS "http://127.0.0.1:${DEX_PORT}/healthz" >/dev/null || exit 1
-ENTRYPOINT ["java", "--enable-native-access=ALL-UNNAMED", "-jar", "/app/dex-server.jar"]
+ENTRYPOINT ["/app/dex-server"]
 
-# BuildKit skips the unrelated builder stage when deploying the tested artifact.
+# BuildKit skips the builder stage when deploying the CI-tested binary.
 FROM runtime-base AS prebuilt
-COPY server/build/libs/dex-server-all.jar /app/dex-server.jar
+COPY server/rust/target/release/dex-server /app/dex-server
 
-# Keep a full source build as the default target for existing manual workflows.
+# Default target builds from source for manual VPS checkouts.
 FROM runtime-base AS runtime
-COPY --from=builder /workspace/server/build/libs/dex-server-all.jar /app/dex-server.jar
+COPY --from=builder /workspace/server/rust/target/release/dex-server /app/dex-server
