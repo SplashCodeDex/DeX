@@ -10,23 +10,18 @@ import com.dexstudios.dex.core.network.JvmHardwareTelemetry
 import com.dexstudios.dex.core.network.JvmMirrorEngine
 import com.dexstudios.dex.core.network.engine.DesktopPlatformEngine
 import com.dexstudios.dex.core.network.engine.IPlatformEngine
+import com.dexstudios.dex.core.network.quic.DesktopCertPinStore
 import com.dexstudios.dex.core.network.quic.RustQuicClient
 import com.dexstudios.dex.core.network.services.DesktopUpnpService
 import com.dexstudios.dex.core.network.services.FileExplorerService
 import com.dexstudios.dex.core.network.services.PublicAddressService
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.plugins.websocket.*
-import io.ktor.serialization.kotlinx.json.json
-import kotlinx.serialization.json.Json
 import org.koin.dsl.module
-import kotlin.time.Duration.Companion.seconds
 
 val desktopNetworkModule = module {
     single<IDiscoveryService> { DesktopJmDnsService() }
     single<IDiscoveryService> { DesktopUdpService() }
-    single<IQuicClient> { RustQuicClient() }
+    single { DesktopCertPinStore() }
+    single<IQuicClient> { RustQuicClient(pinStore = get()) }
     single<IPlatformEngine> { DesktopPlatformEngine(get()) }
     single<HardwareTelemetry> { JvmHardwareTelemetry() }
     single<IMirrorEngine> { JvmMirrorEngine() }
@@ -34,8 +29,8 @@ val desktopNetworkModule = module {
 
     // WAN reachability: UPnP port mapping + public-address discovery for same-account phones.
     // Always-on core behavior — no settings surface (plan 023).
-    single { DesktopUpnpService(get()) }
-    single { PublicAddressService(get(), getOrNull()) }
+    single { DesktopUpnpService(get(HttpClientQualifiers.WAN)) }
+    single { PublicAddressService(get(HttpClientQualifiers.WAN), getOrNull()) }
     single { com.dexstudios.dex.core.network.services.DesktopWallpaperWatcherService() }
 
     // Clipboard sync (plan 029): the ONE domain use case instance — AWT clipboard access,
@@ -57,7 +52,7 @@ val desktopNetworkModule = module {
     // server lifecycle (DeXServer) — never a self-starting hidden network loop.
     single {
         com.dexstudios.dex.core.network.sync.HttpSyncTransport(
-            client = get(),
+            client = get(HttpClientQualifiers.WAN),
             baseUrlProvider = { get<com.dexstudios.dex.core.network.DeviceConfig>().syncHostUrl },
             tokenProvider = { com.dexstudios.dex.core.network.auth.GoogleOAuth.currentIdToken() ?: "" },
             deviceIdProvider = { get<com.dexstudios.dex.core.network.DeviceConfig>().fingerprint },

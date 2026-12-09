@@ -72,13 +72,17 @@ class RustQuicIntegrationTest {
         )
         assertTrue(quicPort > 0, "RustQuicServer should bind an ephemeral UDP port")
 
+        val tempPinDir = java.nio.file.Files.createTempDirectory("dex_quic_pin_integration")
+        val pinFile = tempPinDir.resolve("cert_pins.json").toFile()
+
         try {
             val mockHttp = HttpClient(MockEngine { respondOk() })
-            val quicClient = RustQuicClient()
+            val pinStore1 = DesktopCertPinStore(pinFile)
+            val quicClient = RustQuicClient(pinStore1)
             val engine = ClientEngine(client = mockHttp, quicClient = quicClient)
             assertTrue(engine.quicAvailable())
 
-            // 1. Streaming upload over HTTP/3 + TOFU pin recording
+            // 1. Streaming upload over HTTP/3 + TOFU pin recording to RAM and disk
             val sendPayload = ByteArray(384 * 1024) { idx -> ((idx * 13 + 3) and 0xFF).toByte() }
             var uploadProgress = 0L
             val uploadOutcome = engine.uploadFileQuic(
@@ -98,11 +102,18 @@ class RustQuicIntegrationTest {
             assertEquals(sendPayload.size.toLong(), uploadProgress)
             assertContentEquals(sendPayload, uploaded.get())
             assertEquals(expectedPin, NativeQuicBridge.nativeGetHostPin("127.0.0.1"))
+            assertEquals(expectedPin, pinStore1.getPin("127.0.0.1"))
 
-            // 2. Streaming download over HTTP/3
+            // 2. Simulate process restart: wipe Rust RAM pins and reload from disk store
+            NativeQuicBridge.nativeClearAllPins()
+            val pinStore2 = DesktopCertPinStore(pinFile)
+            assertEquals(expectedPin, pinStore2.getPin("127.0.0.1"))
+            val engine2 = ClientEngine(client = mockHttp, quicClient = RustQuicClient(pinStore2))
+
+            // Streaming download over HTTP/3 using reloaded disk pin
             val out = ByteArrayOutputStream()
             var downloadProgress = 0L
-            val downloadOutcome = engine.downloadFileQuic(
+            val downloadOutcome = engine2.downloadFileQuic(
                 ip = "127.0.0.1",
                 port = quicPort,
                 fileId = "test-file",
@@ -115,6 +126,7 @@ class RustQuicIntegrationTest {
             assertEquals("h3", downloadOutcome.protocol)
             assertEquals(downloadPayload.size.toLong(), downloadProgress)
             assertContentEquals(downloadPayload, out.toByteArray())
+            assertEquals(expectedPin, NativeQuicBridge.nativeGetHostPin("127.0.0.1"))
 
             // 3. Plan 021 loopback protection: `/local/*` must be blocked with 403 over QUIC
             val blocked = NativeQuicBridge.nativeOpenDownload("127.0.0.1", quicPort, "/local/settings/secret")
@@ -122,8 +134,11 @@ class RustQuicIntegrationTest {
             assertEquals(403L, blocked[1])
 
             // 4. Cryptographic pin mismatch MUST reject both upload and download with ERR_CERT_PIN_MISMATCH (-2)
-            assertTrue(NativeQuicBridge.nativeSetHostPin("127.0.0.1", "0".repeat(64)))
-            val rejectedUpload = engine.uploadFileQuic(
+            pinStore2.clearHost("127.0.0.1")
+            assertTrue(pinStore2.savePinIfAbsent("127.0.0.1", "0".repeat(64)))
+            NativeQuicBridge.nativeClearAllPins()
+            val mismatchEngine = ClientEngine(client = mockHttp, quicClient = RustQuicClient(DesktopCertPinStore(pinFile)))
+            val rejectedUpload = mismatchEngine.uploadFileQuic(
                 ip = "127.0.0.1",
                 port = quicPort,
                 sessionId = "sess-2",
@@ -136,7 +151,7 @@ class RustQuicIntegrationTest {
             assertFalse(rejectedUpload.ok)
             assertEquals(NativeQuicBridge.ERR_CERT_PIN_MISMATCH, rejectedUpload.httpStatus)
 
-            val rejectedDownload = engine.downloadFileQuic(
+            val rejectedDownload = mismatchEngine.downloadFileQuic(
                 ip = "127.0.0.1",
                 port = quicPort,
                 fileId = "test-file",
@@ -149,6 +164,7 @@ class RustQuicIntegrationTest {
             NativeQuicBridge.nativeClearAllPins()
             RustQuicServer.stop()
             upstream.stop(0)
+            tempPinDir.toFile().deleteRecursively()
         }
     }
 }

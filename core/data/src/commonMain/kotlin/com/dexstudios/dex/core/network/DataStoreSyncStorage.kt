@@ -124,10 +124,21 @@ class DataStoreSyncStorage(private val dataStore: DataStore<Preferences>) : Sync
         }
     }
 
+    override suspend fun loadHostEpoch(): String? = dataStore.data.map { it[KEY_HOST_EPOCH] }.firstOrNull()
+
+    override suspend fun storeHostEpoch(epoch: String) {
+        dataStore.edit { prefs ->
+            prefs[KEY_HOST_EPOCH] = epoch
+        }
+    }
+
     private companion object {
         val KEY_CLOCK = stringPreferencesKey("sync.hlc_clock")
 
         /** Delta-sync cursor: the host sequence this device has fully merged. */
         val KEY_CURSOR = stringPreferencesKey("sync.host_seq_cursor")
+
+        /** Incarnation ID of the sync host store, used to detect server resets. */
+        val KEY_HOST_EPOCH = stringPreferencesKey("sync.host_epoch")
     }
 }

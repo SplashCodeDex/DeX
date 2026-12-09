@@ -25,6 +25,12 @@ data class SyncExchangeRequest(
      * the difference between a 5-minute full-snapshot download and a no-op.
      */
     val sinceHostSeq: Long = 0L,
+    /**
+     * Opaque host store incarnation ID. When a server without durable state restarts,
+     * its epoch changes so clients detect the reset even if seq caught up past their cursor
+     * and can automatically repopulate the rebuilt host from local state.
+     */
+    val hostEpoch: String? = null,
 )
 
 @Serializable
@@ -35,12 +41,17 @@ data class SyncExchangeResponse(
     val hostSeq: Long = 0L,
     /** True when [records] was truncated to the response batch cap; the client should immediately re-exchange with the returned cursor to drain the backlog. */
     val hasMore: Boolean = false,
+    /** The host store's current epoch ID, echoed so clients detect server state wipes. */
+    val hostEpoch: String? = null,
 )
 
 /** Response batch cap shared by the host and every client (law: one definition). */
 object SyncLimits {
     /** Max records in one exchange response — bounds host memory + client parse cost. */
     const val MAX_RECORDS_PER_RESPONSE = 5_000
+
+    /** Max deltas accepted in a single exchange request — clients chunk larger backlogs. */
+    const val MAX_DELTAS_PER_EXCHANGE = 1_000
 }
 
 /** Endpoint paths — law for both sides (host + every peer). */

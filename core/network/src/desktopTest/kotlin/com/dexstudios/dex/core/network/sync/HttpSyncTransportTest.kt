@@ -76,7 +76,7 @@ class HttpSyncTransportTest {
                     call.respondText(
                         json.encodeToString(
                             SyncExchangeResponse.serializer(),
-                            SyncExchangeResponse(records = listOf(hostRecord()), hostSeq = 42L, hasMore = false),
+                            SyncExchangeResponse(records = listOf(hostRecord()), hostSeq = 42L, hasMore = false, hostEpoch = "epoch-2"),
                         ),
                         io.ktor.http.ContentType.Application.Json,
                     )
@@ -93,15 +93,17 @@ class HttpSyncTransportTest {
             deviceIdProvider = { "device-a" },
         )
 
-        val batch = transport.exchange(listOf(sampleDelta()), sinceHostSeq = 7L)
+        val batch = transport.exchange(listOf(sampleDelta()), sinceHostSeq = 7L, hostEpoch = "epoch-1")
 
         assertEquals("Bearer google-id-token", receivedAuth, "auth header must carry the live ID token")
         assertEquals("device-a", receivedRequest?.deviceId)
         assertEquals(1, receivedRequest?.deltas?.size)
         assertEquals(7L, receivedRequest?.sinceHostSeq, "the cursor must ride the request")
+        assertEquals("epoch-1", receivedRequest?.hostEpoch, "the host epoch must ride the request")
         assertEquals(sampleDelta(), receivedRequest?.deltas?.single())
         assertEquals(listOf(hostRecord()), batch.records)
         assertEquals(42L, batch.hostSeq, "the cursor must return for persistence")
+        assertEquals("epoch-2", batch.hostEpoch, "the host epoch must return for persistence")
     }
 
     @Test

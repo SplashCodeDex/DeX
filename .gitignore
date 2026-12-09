@@ -76,3 +76,10 @@ DeXShareTarget/target/
 core/network/src/desktopMain/resources/native/
 DeX/app/src/main/jniLibs/
 
+# Signing certificates and private keys - NEVER commit
+*.pfx
+*.p12
+*.cer
+*.key
+*.jks
+*.keystore

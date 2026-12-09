@@ -3,6 +3,7 @@
 //! Environment contract (1:1 parity with `server/src/main/kotlin/com/dexstudios/dex/server/Main.kt`):
 //!   DEX_PORT               — listen port (default 8443; falls back to PORT if set)
 //!   DEX_HOST               — bind host (default 0.0.0.0)
+//!   DEX_DATA_DIR           — persistent directory for metadata-only sync state (optional; memory-only when unset)
 //!   DEX_GOOGLE_CLIENT_ID   — OAuth audience for Google ID-token verification (REQUIRED in prod)
 //!   DEX_FIXTURE_AUTH       — "1" enables the fixture verifier when DEX_DEV="1" is also set
 //!   DEX_DEV                — "1" required alongside DEX_FIXTURE_AUTH="1"
@@ -51,6 +52,26 @@ async fn main() -> ExitCode {
         return ExitCode::from(2);
     };
 
+    let sync_store = match std::env::var("DEX_DATA_DIR") {
+        Ok(dir) if !dir.trim().is_empty() => match SyncHostStore::open(dir.trim()) {
+            Ok(store) => {
+                eprintln!("INFO: sync store persistence enabled at {}", dir.trim());
+                Arc::new(store)
+            }
+            Err(e) => {
+                eprintln!(
+                    "FATAL: failed to initialize sync store at '{}': {e}",
+                    dir.trim()
+                );
+                return ExitCode::from(1);
+            }
+        },
+        _ => {
+            eprintln!("INFO: DEX_DATA_DIR not set; sync store running in memory-only mode");
+            Arc::new(SyncHostStore::new())
+        }
+    };
+
     let addr: SocketAddr = match format!("{host}:{port}").parse() {
         Ok(a) => a,
         Err(e) => {
@@ -80,7 +101,7 @@ async fn main() -> ExitCode {
 
     let app = build_app_with_stores(
         verifier,
-        Arc::new(SyncHostStore::new()),
+        sync_store,
         Arc::new(PunchTable::new()),
         relay_registry,
     );

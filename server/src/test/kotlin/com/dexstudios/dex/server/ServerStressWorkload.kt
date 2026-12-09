@@ -276,8 +276,9 @@ private fun runRelayPhase(client: HttpClient, baseUrl: String, json: Json): Stri
 
             val tasks = sessions.flatMap { (sid, tok) ->
                 val recvTask = Callable<Long> {
-                    val getReq = HttpRequest.newBuilder(URI.create("$baseUrl/relay/v1/session/$sid/data?streamToken=$tok"))
+                    val getReq = HttpRequest.newBuilder(URI.create("$baseUrl/relay/v1/session/$sid/data"))
                         .timeout(Duration.ofSeconds(30))
+                        .header("X-DeX-Stream-Token", tok)
                         .GET()
                         .build()
                     val resp = client.send(getReq, HttpResponse.BodyHandlers.ofInputStream())

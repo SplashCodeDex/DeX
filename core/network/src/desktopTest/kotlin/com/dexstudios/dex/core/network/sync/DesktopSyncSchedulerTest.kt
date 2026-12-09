@@ -51,7 +51,7 @@ class DesktopSyncSchedulerTest {
     private class RecordingTransport(var behavior: suspend (Int) -> SyncExchangeBatch = { SyncExchangeBatch(emptyList(), 0L, false) }) : SyncTransport {
         val calls = ArrayList<List<SyncRecord>>()
 
-        override suspend fun exchange(deltas: List<SyncRecord>, sinceHostSeq: Long?): SyncExchangeBatch {
+        override suspend fun exchange(deltas: List<SyncRecord>, sinceHostSeq: Long?, hostEpoch: String?): SyncExchangeBatch {
             calls.add(deltas)
             return behavior(calls.size)
         }

@@ -218,9 +218,10 @@ class SyncHostRoutesTest {
 
         assertEquals(3L, store.currentSeq("sub-a"))
         assertEquals(listOf(r2, r1Updated), store.snapshot("sub-a"))
-        val (sinceZero, hasMore) = store.snapshotSince("sub-a", since = 0L)
-        assertEquals(listOf(r2, r1Updated), sinceZero)
-        assertTrue(!hasMore)
+        val page = store.snapshotSince("sub-a", since = 0L)
+        assertEquals(listOf(r2, r1Updated), page.records)
+        assertEquals(3L, page.hostSeq)
+        assertTrue(!page.hasMore)
     }
 
     @Test
@@ -231,25 +232,30 @@ class SyncHostRoutesTest {
         }
         assertEquals(10, store.mergeAll("sub-a", items))
 
-        val (page1, more1) = store.snapshotSince("sub-a", since = 0L, limit = 3)
-        assertEquals(items.subList(0, 3), page1)
-        assertTrue(more1)
+        val page1 = store.snapshotSince("sub-a", since = 0L, limit = 3)
+        assertEquals(items.subList(0, 3), page1.records)
+        assertEquals(3L, page1.hostSeq)
+        assertTrue(page1.hasMore)
 
-        val (page2, more2) = store.snapshotSince("sub-a", since = 3L, limit = 3)
-        assertEquals(items.subList(3, 6), page2)
-        assertTrue(more2)
+        val page2 = store.snapshotSince("sub-a", since = page1.hostSeq, limit = 3)
+        assertEquals(items.subList(3, 6), page2.records)
+        assertEquals(6L, page2.hostSeq)
+        assertTrue(page2.hasMore)
 
-        val (page3, more3) = store.snapshotSince("sub-a", since = 6L, limit = 3)
-        assertEquals(items.subList(6, 9), page3)
-        assertTrue(more3)
+        val page3 = store.snapshotSince("sub-a", since = page2.hostSeq, limit = 3)
+        assertEquals(items.subList(6, 9), page3.records)
+        assertEquals(9L, page3.hostSeq)
+        assertTrue(page3.hasMore)
 
-        val (page4, more4) = store.snapshotSince("sub-a", since = 9L, limit = 3)
-        assertEquals(items.subList(9, 10), page4)
-        assertTrue(!more4)
+        val page4 = store.snapshotSince("sub-a", since = page3.hostSeq, limit = 3)
+        assertEquals(items.subList(9, 10), page4.records)
+        assertEquals(10L, page4.hostSeq)
+        assertTrue(!page4.hasMore)
 
-        val (empty, moreAtTip) = store.snapshotSince("sub-a", since = store.currentSeq("sub-a"), limit = 3)
-        assertTrue(empty.isEmpty())
-        assertTrue(!moreAtTip)
+        val tip = store.snapshotSince("sub-a", since = store.currentSeq("sub-a"), limit = 3)
+        assertTrue(tip.records.isEmpty())
+        assertEquals(10L, tip.hostSeq)
+        assertTrue(!tip.hasMore)
     }
 
     @Test
@@ -300,8 +306,8 @@ class SyncHostRoutesTest {
             val readers = (0 until 2).map {
                 java.util.concurrent.Callable<Unit> {
                     repeat(100) {
-                        val (recs, _) = store.snapshotSince("sub-conc", since = 0L, limit = 250)
-                        assertTrue(recs.size <= 250)
+                        val page = store.snapshotSince("sub-conc", since = 0L, limit = 250)
+                        assertTrue(page.records.size <= 250)
                     }
                 }
             }
@@ -314,5 +320,77 @@ class SyncHostRoutesTest {
         val finalSnap = store.snapshot("sub-conc")
         assertEquals(distinctKeys, finalSnap.size)
         assertEquals(finalSnap.size, finalSnap.map { it.key }.toSet().size)
+    }
+
+    @Test
+    fun `pagination over 5000 records delivers all pages without drops`() = testApplication {
+        val store = SyncHostStore()
+        application { installSync(store) }
+
+        for (batchIdx in 0 until 6) {
+            val count = if (batchIdx < 5) 1_000 else 2
+            val deltas = (0 until count).map { i ->
+                record(collection = SyncCollections.HISTORY, key = "k-$batchIdx-$i", physical = 1_000L + batchIdx, deviceId = "dev-b", alias = "v-$i")
+            }
+            client.push("token-alice", *deltas.toTypedArray())
+        }
+
+        val p1 = json.decodeFromString(SyncExchangeResponse.serializer(), client.pushSince("token-alice", 0L))
+        assertEquals(5_000, p1.records.size)
+        assertTrue(p1.hasMore)
+        assertEquals(5_000L, p1.hostSeq)
+
+        val p2 = json.decodeFromString(SyncExchangeResponse.serializer(), client.pushSince("token-alice", p1.hostSeq))
+        assertEquals(2, p2.records.size)
+        assertTrue(!p2.hasMore)
+        assertEquals(5_002L, p2.hostSeq)
+        assertEquals(5_002, (p1.records + p2.records).map { it.key }.toSet().size)
+    }
+
+    @Test
+    fun `server restart without persistence recovers stale client cursor and epoch mismatch`() {
+        val store1 = SyncHostStore()
+        val epoch1 = store1.epoch
+        val deltas5 = (0 until 5).map { i -> record(key = "s-$i", physical = 1_000L + i, deviceId = "dev-a") }
+        val r1 = store1.exchangeDeltas("sub-alice", deltas5, since = 0L)
+        assertEquals(5L, r1.hostSeq)
+
+        val store2 = SyncHostStore()
+        val deltas2 = (0 until 2).map { i -> record(key = "n-$i", physical = 2_000L + i, deviceId = "dev-b") }
+        store2.exchangeDeltas("sub-alice", deltas2, since = 0L)
+
+        // Legacy client without hostEpoch: since=5 > seq=2 must still return both records.
+        val legacyCatchup = store2.exchangeDeltas("sub-alice", emptyList(), since = 5L)
+        assertEquals(2, legacyCatchup.records.size)
+        assertEquals(2L, legacyCatchup.hostSeq)
+
+        // Even after dev-b pushes 10 more records (seq=12 > 5), stale hostEpoch triggers full catch-up.
+        val deltas10 = (0 until 10).map { i -> record(key = "m-$i", physical = 3_000L + i, deviceId = "dev-b") }
+        store2.exchangeDeltas("sub-alice", deltas10, since = 2L)
+        val epochCatchup = store2.exchangeDeltas("sub-alice", emptyList(), since = 5L, clientEpoch = epoch1)
+        assertEquals(12, epochCatchup.records.size)
+        assertEquals(12L, epochCatchup.hostSeq)
+    }
+
+    @Test
+    fun `persistent SyncHostStore preserves epoch, cursor, and records across reopen`() {
+        val dir = java.nio.file.Files.createTempDirectory("dex_kotlin_sync_persist")
+        try {
+            val store1 = SyncHostStore(dir)
+            val epoch1 = store1.epoch
+            val deltas5 = (0 until 5).map { i -> record(key = "p-$i", physical = 1_000L + i, deviceId = "dev-a") }
+            val r1 = store1.exchangeDeltas("sub-alice", deltas5, since = 0L)
+            assertEquals(5L, r1.hostSeq)
+
+            val store2 = SyncHostStore(dir)
+            assertEquals(epoch1, store2.epoch)
+            val deltas2 = (0 until 2).map { i -> record(key = "q-$i", physical = 2_000L + i, deviceId = "dev-b") }
+            val r2 = store2.exchangeDeltas("sub-alice", deltas2, since = 5L, clientEpoch = epoch1)
+            assertEquals(2, r2.records.size)
+            assertEquals(7L, r2.hostSeq)
+            assertEquals(7, store2.snapshot("sub-alice").size)
+        } finally {
+            dir.toFile().deleteRecursively()
+        }
     }
 }

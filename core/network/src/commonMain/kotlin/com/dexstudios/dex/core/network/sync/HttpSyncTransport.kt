@@ -56,7 +56,7 @@ class HttpSyncTransport(
         const val MAX_RESPONSE_CHARS = 64 * 1024 * 1024
     }
 
-    override suspend fun exchange(deltas: List<SyncRecord>, sinceHostSeq: Long?): com.dexstudios.dex.core.sync.SyncExchangeBatch {
+    override suspend fun exchange(deltas: List<SyncRecord>, sinceHostSeq: Long?, hostEpoch: String?): com.dexstudios.dex.core.sync.SyncExchangeBatch {
         val baseUrl = baseUrlProvider().trim().trimEnd('/')
         if (baseUrl.isBlank()) {
             throw IllegalStateException("No sync host configured — set it in Settings (sync stays disabled until then)")
@@ -77,6 +77,7 @@ class HttpSyncTransport(
                         deviceId = deviceIdProvider(),
                         deltas = deltas,
                         sinceHostSeq = sinceHostSeq ?: 0L,
+                        hostEpoch = hostEpoch,
                     ),
                 ),
             )
@@ -97,6 +98,7 @@ class HttpSyncTransport(
             records = body.records,
             hostSeq = body.hostSeq,
             hasMore = body.hasMore,
+            hostEpoch = body.hostEpoch,
         )
     }
 }

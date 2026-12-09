@@ -158,8 +158,7 @@ fun Route.relayRoutes(verifier: IdTokenVerifier) {
         post("/session/{sessionId}/data") {
             val sessionId = call.parameters["sessionId"]
                 ?: return@post call.respondError(HttpStatusCode.BadRequest, "sessionId required")
-            val streamToken = call.request.header("X-DeX-Stream-Token")
-                ?: call.request.queryParameters[FieldNames.STREAM_TOKEN]
+            val streamToken = call.request.header("X-DeX-Stream-Token")?.trim()?.takeIf { it.isNotEmpty() }
                 ?: return@post call.respondError(HttpStatusCode.BadRequest, "streamToken required")
             val session = try {
                 RelaySessionRegistry.requireOpenSession(sessionId, streamToken)
@@ -182,8 +181,7 @@ fun Route.relayRoutes(verifier: IdTokenVerifier) {
         post("/session/{sessionId}/complete") {
             val sessionId = call.parameters["sessionId"]
                 ?: return@post call.respondError(HttpStatusCode.BadRequest, "sessionId required")
-            val streamToken = call.request.header("X-DeX-Stream-Token")
-                ?: call.request.queryParameters[FieldNames.STREAM_TOKEN]
+            val streamToken = call.request.header("X-DeX-Stream-Token")?.trim()?.takeIf { it.isNotEmpty() }
                 ?: return@post call.respondError(HttpStatusCode.BadRequest, "streamToken required")
             try {
                 RelaySessionRegistry.requireOpenSession(sessionId, streamToken)
@@ -197,8 +195,7 @@ fun Route.relayRoutes(verifier: IdTokenVerifier) {
         post("/session/{sessionId}/close") {
             val sessionId = call.parameters["sessionId"]
                 ?: return@post call.respondError(HttpStatusCode.BadRequest, "sessionId required")
-            val streamToken = call.request.header("X-DeX-Stream-Token")
-                ?: call.request.queryParameters[FieldNames.STREAM_TOKEN]
+            val streamToken = call.request.header("X-DeX-Stream-Token")?.trim()?.takeIf { it.isNotEmpty() }
                 ?: return@post call.respondError(HttpStatusCode.BadRequest, "streamToken required")
             try {
                 RelaySessionRegistry.requireOpenSession(sessionId, streamToken)
@@ -215,8 +212,7 @@ fun Route.relayRoutes(verifier: IdTokenVerifier) {
         get("/session/{sessionId}/data") {
             val sessionId = call.parameters["sessionId"]
                 ?: return@get call.respondError(HttpStatusCode.BadRequest, "sessionId required")
-            val streamToken = call.request.header("X-DeX-Stream-Token")
-                ?: call.request.queryParameters["streamToken"]
+            val streamToken = call.request.header("X-DeX-Stream-Token")?.trim()?.takeIf { it.isNotEmpty() }
                 ?: return@get call.respondError(HttpStatusCode.BadRequest, "streamToken required")
             try {
                 RelaySessionRegistry.requireOpenSession(sessionId, streamToken)

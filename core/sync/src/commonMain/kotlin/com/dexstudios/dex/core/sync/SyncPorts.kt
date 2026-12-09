@@ -31,6 +31,12 @@ interface SyncStorage {
 
     /** Persists the delta-sync cursor (advanced only after a fully-merged response). */
     suspend fun storeCursor(cursor: Long)
+
+    /** Loads the last observed sync host epoch ID, or null before first contact. */
+    suspend fun loadHostEpoch(): String? = null
+
+    /** Persists the sync host epoch ID so server wipes/rebuilds are detected across restarts. */
+    suspend fun storeHostEpoch(epoch: String) {}
 }
 
 /**
@@ -44,11 +50,11 @@ interface SyncTransport {
      * host holds newer than [sinceHostSeq] (absent = full snapshot for first contact).
      * The exchange is idempotent: re-sending a record the host already has is a no-op.
      */
-    suspend fun exchange(deltas: List<SyncRecord>, sinceHostSeq: Long? = null): SyncExchangeBatch
+    suspend fun exchange(deltas: List<SyncRecord>, sinceHostSeq: Long? = null, hostEpoch: String? = null): SyncExchangeBatch
 }
 
 /** One exchange result: the records plus the delta-sync cursor metadata. */
-data class SyncExchangeBatch(val records: List<SyncRecord>, val hostSeq: Long, val hasMore: Boolean)
+data class SyncExchangeBatch(val records: List<SyncRecord>, val hostSeq: Long, val hasMore: Boolean, val hostEpoch: String? = null)
 
 /** Emits local mutations so the engine can queue them for the next exchange. */
 interface SyncChangeSource {

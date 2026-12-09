@@ -116,7 +116,7 @@ if [ "${#OPENED[@]}" -gt 0 ]; then
   pids=()
   for i in "${!OPENED[@]}"; do
     pair="${OPENED[$i]}"; sid="${pair%%|*}"; tok="${pair##*|}"
-    curl -s "$HOST/relay/v1/session/$sid/data?streamToken=$tok" > "$TMP/recv_$i.bin" &
+    curl -s -H "X-DeX-Stream-Token: $tok" "$HOST/relay/v1/session/$sid/data" > "$TMP/recv_$i.bin" &
     pids+=($!)
   done
   sleep 1

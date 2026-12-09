@@ -22,6 +22,7 @@ class SyncEngineTest {
         val records = LinkedHashMap<Pair<String, String>, SyncRecord>()
         var savedClock: HlcTimestamp? = null
         var savedCursor: Long? = null
+        var savedHostEpoch: String? = null
 
         override suspend fun load(collection: String, key: String): SyncRecord? = records[collection to key]
 
@@ -46,15 +47,23 @@ class SyncEngineTest {
         override suspend fun storeCursor(cursor: Long) {
             savedCursor = cursor
         }
+
+        override suspend fun loadHostEpoch(): String? = savedHostEpoch
+
+        override suspend fun storeHostEpoch(epoch: String) {
+            savedHostEpoch = epoch
+        }
     }
 
     private class FakeTransport(var response: SyncExchangeBatch = SyncExchangeBatch(emptyList(), 0L, false)) : SyncTransport {
         var lastExchange: List<SyncRecord> = emptyList()
         var lastSince: Long? = null
+        var lastHostEpoch: String? = null
 
-        override suspend fun exchange(deltas: List<SyncRecord>, sinceHostSeq: Long?): SyncExchangeBatch {
+        override suspend fun exchange(deltas: List<SyncRecord>, sinceHostSeq: Long?, hostEpoch: String?): SyncExchangeBatch {
             lastExchange = deltas
             lastSince = sinceHostSeq
+            lastHostEpoch = hostEpoch
             return response
         }
     }
@@ -194,7 +203,7 @@ class SyncEngineTest {
 
         val failing = object : SyncTransport {
             var calls = 0
-            override suspend fun exchange(deltas: List<SyncRecord>, sinceHostSeq: Long?): SyncExchangeBatch {
+            override suspend fun exchange(deltas: List<SyncRecord>, sinceHostSeq: Long?, hostEpoch: String?): SyncExchangeBatch {
                 calls++
                 throw java.io.IOException("offline")
             }
@@ -223,7 +232,7 @@ class SyncEngineTest {
         sync.mutate(SyncCollections.SETTINGS, "theme", payload("old-value"))
 
         val failing = object : SyncTransport {
-            override suspend fun exchange(deltas: List<SyncRecord>, sinceHostSeq: Long?): SyncExchangeBatch {
+            override suspend fun exchange(deltas: List<SyncRecord>, sinceHostSeq: Long?, hostEpoch: String?): SyncExchangeBatch {
                 // Mid-exchange, the user writes a NEWER value for the same key.
                 sync.mutate(SyncCollections.SETTINGS, "theme", payload("new-value"))
                 throw java.io.IOException("offline")
@@ -437,7 +446,7 @@ class SyncEngineTest {
         }
 
         val failingTransport = object : SyncTransport {
-            override suspend fun exchange(deltas: List<SyncRecord>, sinceHostSeq: Long?): SyncExchangeBatch {
+            override suspend fun exchange(deltas: List<SyncRecord>, sinceHostSeq: Long?, hostEpoch: String?): SyncExchangeBatch {
                 // Simulate 50 newer writes landing mid-flight during failed flush.
                 wall = 5_000L
                 repeat(50) { i ->
@@ -469,5 +478,81 @@ class SyncEngineTest {
             val alias = (byKey["k-$i"]!!.payload as JsonObject)["alias"]?.let { (it as JsonPrimitive).content }
             assertEquals("initial-$i", alias, "initial delta must be preserved for k-$i")
         }
+    }
+
+    @Test
+    fun `flush drains multi-page hasMore responses by chaining page hostSeq`() = kotlinx.coroutines.test.runTest {
+        val storage = MemoryStorage()
+        val sync = engine(storage)
+
+        val page1Records = (1..3).map { i ->
+            SyncRecord(SyncCollections.HISTORY, "h-$i", HlcTimestamp(1_000L + i, 0L), "device-b", payload("item-$i"))
+        }
+        val page2Records = (4..5).map { i ->
+            SyncRecord(SyncCollections.HISTORY, "h-$i", HlcTimestamp(1_000L + i, 0L), "device-b", payload("item-$i"))
+        }
+
+        val seenSinces = ArrayList<Long?>()
+        val transport = object : SyncTransport {
+            override suspend fun exchange(deltas: List<SyncRecord>, sinceHostSeq: Long?, hostEpoch: String?): SyncExchangeBatch {
+                seenSinces.add(sinceHostSeq)
+                return when (sinceHostSeq) {
+                    null -> SyncExchangeBatch(page1Records, hostSeq = 3L, hasMore = true, hostEpoch = "epoch-1")
+                    3L -> SyncExchangeBatch(page2Records, hostSeq = 5L, hasMore = false, hostEpoch = "epoch-1")
+                    else -> error("unexpected sinceHostSeq=$sinceHostSeq")
+                }
+            }
+        }
+
+        sync.flush(transport)
+
+        assertEquals(listOf(null, 3L), seenSinces)
+        assertEquals(5L, storage.savedCursor)
+        assertEquals("epoch-1", storage.savedHostEpoch)
+        assertEquals(5, sync.readAll(SyncCollections.HISTORY).size)
+    }
+
+    @Test
+    fun `flush detects host epoch mismatch and repopulates surviving local records in chunks`() = kotlinx.coroutines.test.runTest {
+        val storage = MemoryStorage()
+        val sync = engine(storage)
+        sync.mutate(SyncCollections.DEVICES, "fp-local", payload("Desktop"))
+        sync.mutate(SyncCollections.SETTINGS, "theme", payload("dark"))
+
+        // Initial sync against epoch-1 establishes cursor=10 and epoch="epoch-1".
+        val initialTransport = FakeTransport(SyncExchangeBatch(emptyList(), hostSeq = 10L, hasMore = false, hostEpoch = "epoch-1"))
+        sync.flush(initialTransport)
+        assertEquals(10L, storage.savedCursor)
+        assertEquals("epoch-1", storage.savedHostEpoch)
+
+        // Host restarts wiped with epoch-2 and one record from device-b (seq=1).
+        val pushedBatches = ArrayList<Pair<List<SyncRecord>, Long?>>()
+        val remoteFromB = SyncRecord(SyncCollections.SETTINGS, "locale", HlcTimestamp(5_000L, 0L), "device-b", payload("en-US"))
+        val recoveryTransport = object : SyncTransport {
+            var call = 0
+            override suspend fun exchange(deltas: List<SyncRecord>, sinceHostSeq: Long?, hostEpoch: String?): SyncExchangeBatch {
+                call++
+                pushedBatches.add(deltas to sinceHostSeq)
+                return if (call == 1) {
+                    assertEquals(10L, sinceHostSeq)
+                    assertEquals("epoch-1", hostEpoch)
+                    SyncExchangeBatch(listOf(remoteFromB), hostSeq = 1L, hasMore = false, hostEpoch = "epoch-2")
+                } else {
+                    assertEquals(1L, sinceHostSeq)
+                    assertEquals("epoch-2", hostEpoch)
+                    SyncExchangeBatch(emptyList(), hostSeq = 3L, hasMore = false, hostEpoch = "epoch-2")
+                }
+            }
+        }
+
+        sync.flush(recoveryTransport)
+
+        assertEquals(2, pushedBatches.size, "first flush pulls wipe epoch + second pushes all local records")
+        assertTrue(pushedBatches[0].first.isEmpty())
+        val recoveredKeys = pushedBatches[1].first.map { it.key }.toSet()
+        assertTrue("fp-local" in recoveredKeys && "theme" in recoveredKeys)
+        assertEquals(3L, storage.savedCursor)
+        assertEquals("epoch-2", storage.savedHostEpoch)
+        assertTrue(sync.read(SyncCollections.SETTINGS, "locale") != null)
     }
 }

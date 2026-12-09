@@ -491,13 +491,16 @@ async fn relay_quota_gate_and_concurrent_streaming_integrity() {
         .map(|i| ((i * 31 + 13) & 0xFF) as u8)
         .collect();
 
-    let dl_url = format!(
-        "{}/relay/v1/session/{sid1}/data?streamToken={tok1}",
-        srv.base_url
-    );
+    let dl_url = format!("{}/relay/v1/session/{sid1}/data", srv.base_url);
     let dl_client = client.clone();
+    let dl_tok = tok1.clone();
     let dl_task = tokio::spawn(async move {
-        let resp = dl_client.get(dl_url).send().await.unwrap();
+        let resp = dl_client
+            .get(dl_url)
+            .header("X-DeX-Stream-Token", dl_tok)
+            .send()
+            .await
+            .unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
         resp.bytes().await.unwrap()
     });
@@ -526,6 +529,17 @@ async fn relay_quota_gate_and_concurrent_streaming_integrity() {
     let received = dl_task.await.unwrap();
     assert_eq!(received.as_ref(), payload.as_slice());
 
+    // Query-string ?streamToken= without X-DeX-Stream-Token header MUST be rejected (400).
+    let query_only = client
+        .get(format!(
+            "{}/relay/v1/session/{sid2}/data?streamToken={tok2}",
+            srv.base_url
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(query_only.status(), StatusCode::BAD_REQUEST);
+
     // Close session 2 and verify quota is completely freed.
     let close2 = client
         .post(format!("{}/relay/v1/session/{sid2}/close", srv.base_url))
@@ -535,4 +549,264 @@ async fn relay_quota_gate_and_concurrent_streaming_integrity() {
         .unwrap();
     assert_eq!(close2.status(), StatusCode::OK);
     assert_eq!(srv.relay_registry.active_sessions_for("sub-quota"), 0);
+}
+
+#[tokio::test]
+async fn sync_pagination_over_5000_records_delivers_all_pages_without_drops() {
+    let srv = spawn_server().await;
+    let client = reqwest::Client::new();
+
+    for batch_idx in 0..6 {
+        let count = if batch_idx < 5 { 1_000 } else { 2 };
+        let deltas: Vec<_> = (0..count)
+            .map(|i| {
+                sample_record(
+                    "history",
+                    &format!("k-{batch_idx}-{i}"),
+                    1_000 + batch_idx as i64,
+                    "dev-b",
+                    &format!("v-{i}"),
+                )
+            })
+            .collect();
+        let resp = client
+            .post(format!("{}/sync/v1/exchange", srv.base_url))
+            .header("Authorization", "Bearer token-alice")
+            .json(&json!({ "deviceId": "dev-b", "deltas": deltas, "sinceHostSeq": 0 }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+    }
+
+    let p1 = client
+        .post(format!("{}/sync/v1/exchange", srv.base_url))
+        .header("Authorization", "Bearer token-alice")
+        .json(&json!({ "deviceId": "dev-a", "deltas": [], "sinceHostSeq": 0 }))
+        .send()
+        .await
+        .unwrap()
+        .json::<SyncExchangeResponse>()
+        .await
+        .unwrap();
+    assert_eq!(p1.records.len(), 5_000);
+    assert!(p1.has_more);
+    assert_eq!(p1.host_seq, 5_000);
+
+    let p2 = client
+        .post(format!("{}/sync/v1/exchange", srv.base_url))
+        .header("Authorization", "Bearer token-alice")
+        .json(&json!({
+            "deviceId": "dev-a",
+            "deltas": [],
+            "sinceHostSeq": p1.host_seq,
+            "hostEpoch": p1.host_epoch,
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json::<SyncExchangeResponse>()
+        .await
+        .unwrap();
+    assert_eq!(p2.records.len(), 2);
+    assert!(!p2.has_more);
+    assert_eq!(p2.host_seq, 5_002);
+
+    let keys: std::collections::HashSet<_> = p1
+        .records
+        .iter()
+        .chain(p2.records.iter())
+        .map(|r| r.key.clone())
+        .collect();
+    assert_eq!(keys.len(), 5_002);
+}
+
+#[tokio::test]
+async fn sync_restart_without_persistence_recovers_stale_client_cursor_and_epoch_mismatch() {
+    let client = reqwest::Client::new();
+
+    let (dev_a_cursor, old_epoch) = {
+        let srv1 = spawn_server().await;
+        let deltas5: Vec<_> = (0..5)
+            .map(|i| sample_record("settings", &format!("s-{i}"), 1_000 + i, "dev-a", "v"))
+            .collect();
+        let r = client
+            .post(format!("{}/sync/v1/exchange", srv1.base_url))
+            .header("Authorization", "Bearer token-alice")
+            .json(&json!({ "deviceId": "dev-a", "deltas": deltas5, "sinceHostSeq": 0 }))
+            .send()
+            .await
+            .unwrap()
+            .json::<SyncExchangeResponse>()
+            .await
+            .unwrap();
+        assert_eq!(r.host_seq, 5);
+        (r.host_seq, r.host_epoch.unwrap())
+    };
+
+    // New server without shared persistence: dev-b pushes 2 records (seq=2 < dev_a_cursor=5).
+    let srv2 = spawn_server().await;
+    let deltas2: Vec<_> = (0..2)
+        .map(|i| sample_record("settings", &format!("new-{i}"), 2_000 + i, "dev-b", "v"))
+        .collect();
+    let rb = client
+        .post(format!("{}/sync/v1/exchange", srv2.base_url))
+        .header("Authorization", "Bearer token-alice")
+        .json(&json!({ "deviceId": "dev-b", "deltas": deltas2, "sinceHostSeq": 0 }))
+        .send()
+        .await
+        .unwrap()
+        .json::<SyncExchangeResponse>()
+        .await
+        .unwrap();
+    assert_eq!(rb.host_seq, 2);
+    let new_epoch = rb.host_epoch.unwrap();
+    assert_ne!(new_epoch, old_epoch);
+
+    // Older client without hostEpoch: since=5 > seq=2 must still return all 2 records.
+    let ra_legacy = client
+        .post(format!("{}/sync/v1/exchange", srv2.base_url))
+        .header("Authorization", "Bearer token-alice")
+        .json(&json!({ "deviceId": "dev-a", "deltas": [], "sinceHostSeq": dev_a_cursor }))
+        .send()
+        .await
+        .unwrap()
+        .json::<SyncExchangeResponse>()
+        .await
+        .unwrap();
+    assert_eq!(ra_legacy.records.len(), 2);
+    assert_eq!(ra_legacy.host_seq, 2);
+
+    // Even after dev-b pushes 10 more records (seq=12 > dev_a_cursor=5), stale hostEpoch triggers full catch-up!
+    let deltas10: Vec<_> = (0..10)
+        .map(|i| sample_record("settings", &format!("more-{i}"), 3_000 + i, "dev-b", "v"))
+        .collect();
+    let _ = client
+        .post(format!("{}/sync/v1/exchange", srv2.base_url))
+        .header("Authorization", "Bearer token-alice")
+        .json(&json!({ "deviceId": "dev-b", "deltas": deltas10, "sinceHostSeq": 2 }))
+        .send()
+        .await
+        .unwrap();
+
+    let ra_epoch = client
+        .post(format!("{}/sync/v1/exchange", srv2.base_url))
+        .header("Authorization", "Bearer token-alice")
+        .json(&json!({
+            "deviceId": "dev-a",
+            "deltas": [],
+            "sinceHostSeq": dev_a_cursor,
+            "hostEpoch": old_epoch,
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json::<SyncExchangeResponse>()
+        .await
+        .unwrap();
+    assert_eq!(ra_epoch.records.len(), 12);
+    assert_eq!(ra_epoch.host_seq, 12);
+    assert_eq!(ra_epoch.host_epoch.as_deref(), Some(new_epoch.as_str()));
+}
+
+async fn spawn_persistent_server(data_dir: &std::path::Path) -> TestServer {
+    let mut tokens = HashMap::new();
+    tokens.insert("token-alice".to_string(), "sub-alice".to_string());
+    let verifier = Arc::new(FixtureIdTokenVerifier::new(tokens));
+    let sync_store = Arc::new(SyncHostStore::open(data_dir).unwrap());
+    let punch_table = Arc::new(PunchTable::new());
+    let relay_registry = Arc::new(RelaySessionRegistry::new());
+    let app = build_app_with_stores(
+        verifier,
+        Arc::clone(&sync_store),
+        punch_table,
+        Arc::clone(&relay_registry),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let handle = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    TestServer {
+        base_url: format!("http://{addr}"),
+        sync_store,
+        relay_registry,
+        handle,
+    }
+}
+
+#[tokio::test]
+async fn sync_persistent_store_preserves_epoch_cursor_and_deltas_across_restarts() {
+    let dir = std::env::temp_dir().join(format!("dex_contract_persist_{}", uuid::Uuid::new_v4()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let client = reqwest::Client::new();
+
+    let (cursor_before, epoch_before) = {
+        let srv1 = spawn_persistent_server(&dir).await;
+        let deltas5: Vec<_> = (0..5)
+            .map(|i| sample_record("settings", &format!("p-{i}"), 1_000 + i, "dev-a", "v"))
+            .collect();
+        let r = client
+            .post(format!("{}/sync/v1/exchange", srv1.base_url))
+            .header("Authorization", "Bearer token-alice")
+            .json(&json!({ "deviceId": "dev-a", "deltas": deltas5, "sinceHostSeq": 0 }))
+            .send()
+            .await
+            .unwrap()
+            .json::<SyncExchangeResponse>()
+            .await
+            .unwrap();
+        assert_eq!(r.host_seq, 5);
+        (r.host_seq, r.host_epoch.unwrap())
+    };
+
+    let srv2 = spawn_persistent_server(&dir).await;
+    let deltas2: Vec<_> = (0..2)
+        .map(|i| sample_record("settings", &format!("q-{i}"), 2_000 + i, "dev-b", "v"))
+        .collect();
+    let rb = client
+        .post(format!("{}/sync/v1/exchange", srv2.base_url))
+        .header("Authorization", "Bearer token-alice")
+        .json(&json!({ "deviceId": "dev-b", "deltas": deltas2, "sinceHostSeq": 0 }))
+        .send()
+        .await
+        .unwrap()
+        .json::<SyncExchangeResponse>()
+        .await
+        .unwrap();
+    assert_eq!(rb.host_seq, 7);
+    assert_eq!(rb.host_epoch.as_deref(), Some(epoch_before.as_str()));
+
+    let ra = client
+        .post(format!("{}/sync/v1/exchange", srv2.base_url))
+        .header("Authorization", "Bearer token-alice")
+        .json(&json!({
+            "deviceId": "dev-a",
+            "deltas": [],
+            "sinceHostSeq": cursor_before,
+            "hostEpoch": epoch_before,
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json::<SyncExchangeResponse>()
+        .await
+        .unwrap();
+    assert_eq!(ra.records.len(), 2);
+    assert_eq!(ra.host_seq, 7);
+
+    let full = client
+        .post(format!("{}/sync/v1/exchange", srv2.base_url))
+        .header("Authorization", "Bearer token-alice")
+        .json(&json!({ "deviceId": "dev-fresh", "deltas": [], "sinceHostSeq": 0 }))
+        .send()
+        .await
+        .unwrap()
+        .json::<SyncExchangeResponse>()
+        .await
+        .unwrap();
+    assert_eq!(full.records.len(), 7);
+
+    drop(srv2);
+    let _ = std::fs::remove_dir_all(&dir);
 }
