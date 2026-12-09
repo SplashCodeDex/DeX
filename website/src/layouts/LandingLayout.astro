@@ -1,6 +1,6 @@
 ---
 import '../styles/global.css';
-import { withBase } from '../data/site';
+import { site, withBase } from '../data/site';
 
 interface Props {
   title: string;
@@ -20,6 +20,7 @@ const ogImageUrl = Astro.site ? new URL(ogImagePath, Astro.site).toString() : og
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    {!site.indexingEnabled && <meta name="robots" content="noindex, nofollow" />}
     {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="en_US" />

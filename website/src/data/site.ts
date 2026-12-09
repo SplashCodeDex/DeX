@@ -20,14 +20,35 @@ function readDesktopVersion(): string {
   return '1.0.0';
 }
 
+interface DesktopPlatform {
+  readonly id: string;
+  readonly name: string;
+  readonly requirement: string;
+  readonly available: boolean;
+  readonly icon: string;
+}
+
+interface MobilePlatform {
+  readonly id: string;
+  readonly name: string;
+  readonly requirement: string;
+  readonly icon: string;
+  readonly iconDark?: string;
+  readonly badge: string;
+  readonly badgeAlt: string;
+  readonly available: boolean;
+}
+
 export const site = {
   name: 'DeX',
   studio: 'Dex Studios',
   description:
     'DeX moves files straight between your devices over Wi-Fi. No cables, no accounts — scan once and send.',
+  /** Flip to true (and update public/robots.txt) once placeholder Lorem ipsum copy is replaced. */
+  indexingEnabled: false as boolean,
   homePage: withBase('/'),
-  downloadPage: withBase('/download'),
-  pricingPage: withBase('/pricing'),
+  downloadPage: withBase('/download/'),
+  pricingPage: withBase('/pricing/'),
   latestVersion: readDesktopVersion(),
   receivedFolder: '~/Downloads/DeX',
   /**
@@ -36,10 +57,11 @@ export const site = {
    */
   releaseUrl: 'https://github.com/SplashCodeDex/DeX/releases/latest',
   desktop: [
-    { id: 'windows', name: 'Windows', requirement: 'Windows 10+', available: true, icon: withBase('/assets/platform/win.png') },
-    { id: 'macos', name: 'macOS', requirement: 'macOS 12+', available: true, icon: withBase('/assets/platform/mac.png') },
+    // Flip available -> true once the first new Compose+Rust desktop release tag supersedes legacy v1.6.5.
+    { id: 'windows', name: 'Windows', requirement: 'Windows 10+', available: false, icon: withBase('/assets/platform/win.png') },
+    { id: 'macos', name: 'macOS', requirement: 'macOS 12+', available: false, icon: withBase('/assets/platform/mac.png') },
     { id: 'linux', name: 'Linux', requirement: 'Coming soon', available: false, icon: withBase('/assets/platform/linux.png') },
-  ],
+  ] satisfies readonly DesktopPlatform[],
   mobile: [
     {
       id: 'ios',
@@ -60,7 +82,7 @@ export const site = {
       badgeAlt: 'Get it on Google Play',
       available: false,
     },
-  ],
+  ] satisfies readonly MobilePlatform[],
   pricing: {
     free: {
       price: '$0',
