@@ -10,8 +10,8 @@ import kotlinx.coroutines.runBlocking
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import java.net.InetSocketAddress
+import java.security.GeneralSecurityException
 import java.security.SecureRandom
-import java.security.cert.CertificateException
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLException
@@ -78,7 +78,7 @@ class NetworkModuleTlsIsolationTest {
     private fun hasTlsCause(t: Throwable): Boolean {
         var cur: Throwable? = t
         while (cur != null) {
-            if (cur is CertificateException || cur is SSLException) return true
+            if (cur is GeneralSecurityException || cur is SSLException) return true
             cur = cur.cause
         }
         return false
