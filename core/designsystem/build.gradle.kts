@@ -58,6 +58,10 @@ kotlin {
         commonTest.dependencies {
             implementation(kotlin("test"))
         }
+        getByName("desktopTest").dependencies {
+            implementation(libs.coroutines)
+            implementation(compose.desktop.currentOs)
+        }
     }
 }
 

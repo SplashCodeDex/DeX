@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.dexstudios.dex.core.domain.pairing.PairingEngine
 import com.dexstudios.dex.platform.DisplayCoordinateSpace
 import com.dexstudios.dex.platform.DockCardMetrics
+import com.dexstudios.dex.window.components.FileIconLibraryWarmup
 import org.koin.compose.koinInject
 import kotlin.math.abs
 
@@ -117,6 +118,10 @@ fun FloatingDockCard(
                 }
             },
     ) {
+        // Pre-warm the 4 File Explorer Fluent SVG painters at t=0 startup so FileGridItemCard
+        // never renders FallbackIconPainter and never re-reads jars mid-session.
+        FileIconLibraryWarmup()
+
         // The actual card container, anchored strictly to TopEnd with the metric margin
         DockCardContent(
             controller = controller,
