@@ -37,10 +37,20 @@
         -Server
     }
 
-    # Access logging
+    # Access logging — redact credentials from headers and any stray query strings
     log {
         output stdout
-        format json
+        format filter {
+            wrap json
+            fields {
+                request>headers>Authorization delete
+                request>headers>X-Dex-Stream-Token delete
+                request>uri query {
+                    replace streamToken REDACTED
+                    replace token REDACTED
+                }
+            }
+        }
         level INFO
     }
 }

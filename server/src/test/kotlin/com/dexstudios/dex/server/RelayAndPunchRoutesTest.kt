@@ -359,12 +359,26 @@ class RelayAndPunchRoutesTest {
         // Complete the session so receiver finishes cleanly
         RelaySessionRegistry.completeSession(sessionId)
 
-        // Receiver pulls data endpoint
-        val response = client.get("/relay/v1/session/$sessionId/data?streamToken=$streamToken")
+        // Receiver pulls data endpoint with header token
+        val response = client.get("/relay/v1/session/$sessionId/data") {
+            header("X-DeX-Stream-Token", streamToken)
+        }
         assertEquals(HttpStatusCode.OK, response.status)
 
         // After receiver completes, the finally block MUST have closed the session
         assertEquals(0, RelaySessionRegistry.activeSessionsFor("sub-alice"), "tenant quota must be 0 after receiver finishes")
+    }
+
+    @Test
+    fun `data endpoint rejects query-string streamToken without X-DeX-Stream-Token header`() = testApplication {
+        application { installRelay() }
+        val (sessionId, streamToken) = openSession(client, "token-alice")
+        try {
+            val response = client.get("/relay/v1/session/$sessionId/data?streamToken=$streamToken")
+            assertEquals(HttpStatusCode.BadRequest, response.status)
+        } finally {
+            RelaySessionRegistry.close(sessionId)
+        }
     }
 
     // `isClosedForSend` is marked `@DelicateCoroutinesApi` in kotlinx-coroutines 1.11: opted

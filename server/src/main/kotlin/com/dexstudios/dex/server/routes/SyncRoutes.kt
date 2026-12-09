@@ -3,6 +3,7 @@ package com.dexstudios.dex.server.routes
 import com.dexstudios.dex.core.sync.SyncEndpoints
 import com.dexstudios.dex.core.sync.SyncExchangeRequest
 import com.dexstudios.dex.core.sync.SyncExchangeResponse
+import com.dexstudios.dex.core.sync.SyncLimits
 import com.dexstudios.dex.server.auth.IdTokenVerifier
 import com.dexstudios.dex.server.sync.SyncHostStore
 import io.ktor.http.ContentType
@@ -25,7 +26,7 @@ private const val MAX_EXCHANGE_BODY_BYTES = 8L * 1024 * 1024
 private const val MAX_EXCHANGE_BODY_CHARS = 8 * 1024 * 1024
 
 /** Delta batch bound: the engine coalesces per key; huge batches are hostile. */
-private const val MAX_DELTAS_PER_EXCHANGE = 1_000
+private const val MAX_DELTAS_PER_EXCHANGE = SyncLimits.MAX_DELTAS_PER_EXCHANGE
 
 /** Advisory field bound: deviceIds are fingerprints (short by construction). */
 private const val MAX_DEVICE_ID_LENGTH = 256
@@ -89,21 +90,27 @@ fun Route.syncRoutes(verifier: IdTokenVerifier, store: SyncHostStore) {
                 return@post
             }
 
-            // deviceId is advisory metadata on the wire; the tenant boundary comes from
-            // the token alone. Deltas outside legal collections are dropped by the store.
-            store.mergeAll(tenant, request.deltas)
+            val page = try {
+                store.exchangeDeltas(
+                    tenant = tenant,
+                    deltas = request.deltas,
+                    since = request.sinceHostSeq,
+                    clientEpoch = request.hostEpoch,
+                )
+            } catch (e: Exception) {
+                System.err.println("ERROR: failed to persist sync state: ${e.message}")
+                call.respondText("sync persistence failed", status = HttpStatusCode.InternalServerError)
+                return@post
+            }
 
-            // Delta window: only records newer than the caller's cursor. since=0 (first
-            // contact / cursor loss) yields the full snapshot — backward compatible with
-            // every deployed client, which simply never sends a cursor.
-            val (records, hasMore) = store.snapshotSince(tenant, request.sinceHostSeq)
             call.respondText(
                 json.encodeToString(
                     SyncExchangeResponse.serializer(),
                     SyncExchangeResponse(
-                        records = records,
-                        hostSeq = store.currentSeq(tenant),
-                        hasMore = hasMore,
+                        records = page.records,
+                        hostSeq = page.hostSeq,
+                        hasMore = page.hasMore,
+                        hostEpoch = store.epoch,
                     ),
                 ),
                 ContentType.Application.Json,

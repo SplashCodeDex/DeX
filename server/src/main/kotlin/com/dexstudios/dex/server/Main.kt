@@ -23,6 +23,7 @@ import kotlinx.serialization.json.Json
  * on the self-hosted VPS. Configuration is environment-only (never secrets in git):
  *
  *   DEX_PORT               — listen port            (default 8443)
+ *   DEX_DATA_DIR           — persistent directory for metadata-only sync state (optional)
  *   DEX_GOOGLE_CLIENT_ID   — OAuth audience for ID token verification (REQUIRED in prod)
  *   DEX_FIXTURE_AUTH       — "1" enables the fixture verifier; refused unless a dev flag
  *                           is also set. Tests inject their own verifier directly.
@@ -32,6 +33,7 @@ import kotlinx.serialization.json.Json
 fun main() {
     val port = System.getenv("DEX_PORT")?.toIntOrNull() ?: 8443
     val clientId = System.getenv("DEX_GOOGLE_CLIENT_ID").orEmpty()
+    val dataDir = System.getenv("DEX_DATA_DIR")?.trim()?.takeIf { it.isNotEmpty() }?.let { java.nio.file.Paths.get(it) }
 
     val verifier: IdTokenVerifier = when {
         clientId.isNotBlank() -> GoogleIdTokenVerifierAdapter(clientId)
@@ -47,8 +49,9 @@ fun main() {
         }
     }
 
+    val store = SyncHostStore(dataDir)
     embeddedServer(Netty, port = port, host = "0.0.0.0") {
-        configureDeXServer(verifier)
+        configureDeXServer(verifier, store)
     }.start(wait = true)
 }
 

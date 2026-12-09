@@ -63,7 +63,11 @@ class DesktopPlatformEngine(private val deviceConfig: DeviceConfig? = null) : IP
         // (cross-network relay pushes). Prefers HTTP/3 (QUIC) when available, with
         // automatic HTTPS and plain-HTTP fallback.
         val koin = runCatching { org.koin.core.context.GlobalContext.get() }.getOrNull()
-        val httpClient = runCatching { koin?.get<io.ktor.client.HttpClient>() }.getOrNull()
+        val httpClient = runCatching {
+            koin?.get<io.ktor.client.HttpClient>(
+                com.dexstudios.dex.core.network.di.HttpClientQualifiers.PEER_LAN,
+            )
+        }.getOrNull()
         if (httpClient == null) {
             Logger.i("[DesktopPlatformEngine] Cannot receive pulled files: HttpClient unavailable")
             return
@@ -79,7 +83,9 @@ class DesktopPlatformEngine(private val deviceConfig: DeviceConfig? = null) : IP
             return
         }
         val httpClient = runCatching {
-            org.koin.core.context.GlobalContext.get().get<io.ktor.client.HttpClient>()
+            org.koin.core.context.GlobalContext.get().get<io.ktor.client.HttpClient>(
+                com.dexstudios.dex.core.network.di.HttpClientQualifiers.WAN,
+            )
         }.getOrNull()
         if (httpClient == null) {
             Logger.i("[DesktopPlatformEngine] Cannot receive WAN relay files: HttpClient unavailable")

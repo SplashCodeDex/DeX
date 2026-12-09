@@ -172,14 +172,23 @@ async fn sync_exchange(State(state): State<AppState>, headers: HeaderMap, body: 
         return text_response(StatusCode::PAYLOAD_TOO_LARGE, "deviceId too long");
     }
 
-    state.sync_store.merge_all(&tenant, request.deltas);
-    let (records, has_more) = state
-        .sync_store
-        .snapshot_since_default(&tenant, request.since_host_seq);
+    let page = match state.sync_store.exchange_deltas_default(
+        &tenant,
+        request.deltas,
+        request.since_host_seq,
+        request.host_epoch.as_deref(),
+    ) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("ERROR: failed to persist sync state: {e}");
+            return text_response(StatusCode::INTERNAL_SERVER_ERROR, "sync persistence failed");
+        }
+    };
     let response = SyncExchangeResponse {
-        records,
-        host_seq: state.sync_store.current_seq(&tenant),
-        has_more,
+        records: page.records,
+        host_seq: page.host_seq,
+        has_more: page.has_more,
+        host_epoch: Some(state.sync_store.epoch().to_string()),
     };
 
     match serde_json::to_string(&response) {
@@ -319,24 +328,22 @@ async fn relay_open_session(
     }
 }
 
-fn extract_stream_token(headers: &HeaderMap, params: &HashMap<String, String>) -> Option<String> {
-    if let Some(val) = headers
+fn extract_stream_token(headers: &HeaderMap) -> Option<String> {
+    headers
         .get("X-DeX-Stream-Token")
         .and_then(|v| v.to_str().ok())
-    {
-        return Some(val.to_string());
-    }
-    params.get("streamToken").cloned()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_string)
 }
 
 async fn relay_upload_data(
     State(state): State<AppState>,
     Path(session_id): Path<String>,
     headers: HeaderMap,
-    Query(params): Query<HashMap<String, String>>,
     body: Body,
 ) -> Response {
-    let Some(stream_token) = extract_stream_token(&headers, &params) else {
+    let Some(stream_token) = extract_stream_token(&headers) else {
         return text_response(StatusCode::BAD_REQUEST, "streamToken required");
     };
 
@@ -394,9 +401,8 @@ async fn relay_complete_session(
     State(state): State<AppState>,
     Path(session_id): Path<String>,
     headers: HeaderMap,
-    Query(params): Query<HashMap<String, String>>,
 ) -> Response {
-    let Some(stream_token) = extract_stream_token(&headers, &params) else {
+    let Some(stream_token) = extract_stream_token(&headers) else {
         return text_response(StatusCode::BAD_REQUEST, "streamToken required");
     };
 
@@ -415,9 +421,8 @@ async fn relay_close_session(
     State(state): State<AppState>,
     Path(session_id): Path<String>,
     headers: HeaderMap,
-    Query(params): Query<HashMap<String, String>>,
 ) -> Response {
-    let Some(stream_token) = extract_stream_token(&headers, &params) else {
+    let Some(stream_token) = extract_stream_token(&headers) else {
         return text_response(StatusCode::BAD_REQUEST, "streamToken required");
     };
 
@@ -456,9 +461,8 @@ async fn relay_download_data(
     State(state): State<AppState>,
     Path(session_id): Path<String>,
     headers: HeaderMap,
-    Query(params): Query<HashMap<String, String>>,
 ) -> Response {
-    let Some(stream_token) = extract_stream_token(&headers, &params) else {
+    let Some(stream_token) = extract_stream_token(&headers) else {
         return text_response(StatusCode::BAD_REQUEST, "streamToken required");
     };
 

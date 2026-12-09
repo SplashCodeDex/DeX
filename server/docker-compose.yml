@@ -9,9 +9,12 @@ services:
     restart: unless-stopped
     environment:
       - DEX_PORT=8443
+      - DEX_DATA_DIR=/var/lib/dex
       - DEX_GOOGLE_CLIENT_ID=${DEX_GOOGLE_CLIENT_ID:-}
       - DEX_FIXTURE_AUTH=${DEX_FIXTURE_AUTH:-0}
       - DEX_DEV=${DEX_DEV:-0}
+    volumes:
+      - dex_data:/var/lib/dex
     deploy:
       resources:
         limits:
@@ -53,5 +56,6 @@ networks:
     driver: bridge
 
 volumes:
+  dex_data:
   caddy_data:
   caddy_config:

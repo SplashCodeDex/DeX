@@ -544,7 +544,9 @@ class DesktopFileSendService(
         val relayUrl = deviceConfig.syncHostUrl.trim().trimEnd('/')
         if (relayUrl.isEmpty()) return false
         val httpClient = runCatching {
-            org.koin.core.context.GlobalContext.get().get<io.ktor.client.HttpClient>()
+            org.koin.core.context.GlobalContext.get().get<io.ktor.client.HttpClient>(
+                com.dexstudios.dex.core.network.di.HttpClientQualifiers.WAN,
+            )
         }.getOrNull() ?: return false
 
         val pairedToken = AuthState.pairedTokens.value[targetFingerprint]

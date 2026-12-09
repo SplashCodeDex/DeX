@@ -98,7 +98,7 @@ class WanDownloadWorker(private val context: Context, params: WorkerParameters) 
         try {
             val key = RelayCrypto.deriveSessionKey(pairedToken, sessionId)
             val base = relayUrl.trim().trimEnd('/')
-            val streamEndpoint = "$base/relay/v1/session/$sessionId/data?streamToken=$streamToken"
+            val streamEndpoint = "$base/relay/v1/session/$sessionId/data"
 
             val request = Request.Builder()
                 .url(streamEndpoint)

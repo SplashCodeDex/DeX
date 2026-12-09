@@ -24,9 +24,32 @@ object NativeQuicBridge {
      */
     const val ERR_CERT_PIN_MISMATCH = -2
 
+    @Volatile
+    private var loadedSuccessfully: Boolean = false
+
     private val loaded: Boolean by lazy { loadNativeLibrary() }
 
     fun isAvailable(): Boolean = loaded
+
+    /** Clears a single host pin in Rust if the native library is already loaded (no-op in unit tests). */
+    fun clearHostPinIfLoaded(host: String) {
+        if (loadedSuccessfully) {
+            runCatching { nativeClearHostPin(host) }
+        }
+    }
+
+    /** Clears all host pins in Rust if the native library is already loaded (no-op in unit tests). */
+    fun clearAllPinsIfLoaded() {
+        if (loadedSuccessfully) {
+            runCatching { nativeClearAllPins() }
+        }
+    }
+
+    /** Sets a single host pin in Rust if the native library is already loaded. */
+    fun setHostPinIfLoaded(host: String, sha256Hex: String): Boolean {
+        if (!loadedSuccessfully) return false
+        return runCatching { nativeSetHostPin(host, sha256Hex) }.getOrDefault(false)
+    }
 
     private fun platformDirAndLibName(): Pair<String, String> {
         val os = System.getProperty("os.name", "").lowercase()
@@ -58,7 +81,10 @@ object NativeQuicBridge {
         // 2. Standard java.library.path
         try {
             System.loadLibrary("dex_quic")
-            if (nativePing()) return true
+            if (nativePing()) {
+                loadedSuccessfully = true
+                return true
+            }
         } catch (_: UnsatisfiedLinkError) {
             // Fall through to classpath / workspace lookups.
         }
@@ -100,7 +126,9 @@ object NativeQuicBridge {
 
     private fun tryLoadFile(file: File): Boolean = try {
         System.load(file.absolutePath)
-        nativePing()
+        val ok = nativePing()
+        if (ok) loadedSuccessfully = true
+        ok
     } catch (t: Throwable) {
         Logger.w("[$TAG] Failed to load ${file.absolutePath}: ${t.message}")
         false

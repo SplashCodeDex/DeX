@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicLong
  * SHA-256 certificate pinning semantics, progress callbacks, and cancellation contract
  * with Android's Rust `QuicClient`.
  */
-class RustQuicClient : IQuicClient {
+class RustQuicClient(private val pinStore: DesktopCertPinStore = DesktopCertPinStore()) : IQuicClient {
 
     companion object {
         private const val CHUNK_SIZE = 256 * 1024
@@ -86,6 +86,7 @@ class RustQuicClient : IQuicClient {
                     onResult(false, NativeQuicBridge.ERR_TRANSPORT)
                     return@execute
                 }
+                val hadStoredPin = syncStoredPinToNative(ip)
                 nativeId = NativeQuicBridge.nativeOpenUpload(ip, port, pathAndQuery, fileSize)
                 if (nativeId == NativeQuicBridge.ERR_CERT_PIN_MISMATCH.toLong()) {
                     onResult(false, NativeQuicBridge.ERR_CERT_PIN_MISMATCH)
@@ -96,6 +97,13 @@ class RustQuicClient : IQuicClient {
                     return@execute
                 }
                 transferHandle.bind(nativeId)
+
+                if (!hadStoredPin && !persistTofuPinFromNative(ip)) {
+                    NativeQuicBridge.nativeCancelTransfer(nativeId)
+                    nativeId = 0L
+                    onResult(false, NativeQuicBridge.ERR_CERT_PIN_MISMATCH)
+                    return@execute
+                }
 
                 val buffer = ByteArray(CHUNK_SIZE)
                 var sent = 0L
@@ -149,6 +157,7 @@ class RustQuicClient : IQuicClient {
                     onResult(false, -1, "")
                     return@execute
                 }
+                val hadStoredPin = syncStoredPinToNative(ip)
                 val openResult = NativeQuicBridge.nativeOpenDownload(ip, port, pathAndQuery)
                 if (openResult.size < 2) {
                     onResult(false, -1, "")
@@ -156,11 +165,22 @@ class RustQuicClient : IQuicClient {
                 }
                 nativeId = openResult[0]
                 val status = openResult[1].toInt()
+                if (status == NativeQuicBridge.ERR_CERT_PIN_MISMATCH) {
+                    onResult(false, NativeQuicBridge.ERR_CERT_PIN_MISMATCH, "")
+                    return@execute
+                }
                 if (nativeId <= 0L || status !in 200..299) {
                     onResult(false, status, if (status > 0) H3_PROTOCOL else "")
                     return@execute
                 }
                 transferHandle.bind(nativeId)
+
+                if (!hadStoredPin && !persistTofuPinFromNative(ip)) {
+                    NativeQuicBridge.nativeCancelTransfer(nativeId)
+                    nativeId = 0L
+                    onResult(false, NativeQuicBridge.ERR_CERT_PIN_MISMATCH, "")
+                    return@execute
+                }
 
                 val buffer = ByteArray(CHUNK_SIZE)
                 var received = 0L
@@ -197,6 +217,21 @@ class RustQuicClient : IQuicClient {
             }
         }
         return transferHandle
+    }
+
+    private fun syncStoredPinToNative(ip: String): Boolean {
+        val storedPin = pinStore.getPin(ip) ?: return false
+        NativeQuicBridge.nativeSetHostPin(ip, storedPin)
+        return true
+    }
+
+    private fun persistTofuPinFromNative(ip: String): Boolean {
+        val observed = NativeQuicBridge.nativeGetHostPin(ip) ?: return true
+        val saved = pinStore.savePinIfAbsent(ip, observed)
+        if (!saved) {
+            pinStore.getPin(ip)?.let { NativeQuicBridge.nativeSetHostPin(ip, it) }
+        }
+        return saved
     }
 
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")

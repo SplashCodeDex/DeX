@@ -184,7 +184,8 @@ class WanRelayClient(private val client: HttpClient, private val baseUrlProvider
         require(pairedToken.isNotBlank()) { "paired token required — unpaired devices cannot relay" }
         val key = RelayCrypto.deriveSessionKey(pairedToken, session.sessionId)
         val base = baseUrlProvider().trim().trimEnd('/')
-        val response = client.get("$base/relay/v1/session/${session.sessionId}/data?streamToken=${session.streamToken}") {
+        val response = client.get("$base/relay/v1/session/${session.sessionId}/data") {
+            header("X-DeX-Stream-Token", session.streamToken)
             // Streaming guards: connect + inactivity only (a multi-GB pull can legally
             // run for hours; a whole-request timeout here would kill it mid-stream).
             timeout {

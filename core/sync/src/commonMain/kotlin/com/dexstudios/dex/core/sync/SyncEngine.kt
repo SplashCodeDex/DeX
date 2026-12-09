@@ -150,23 +150,79 @@ class SyncEngine(
         try {
             // The persisted cursor makes an up-to-date client's exchange a no-op pull;
             // absent cursor (first contact) yields the full snapshot server-side.
-            val cursor = storage.loadCursor()
-            var batch = transport.exchange(deltas, sinceHostSeq = cursor)
-            // Bounded drain: hasMore pages are fetched immediately until caught up. The
-            // page cap keeps any single batch bounded; the loop count is bounded by the
-            // tenant record cap (20k/5k = 4 worst case).
-            var pages = 0
-            while (true) {
-                batch.records.forEach { mergeIncoming(it) }
-                if (!batch.hasMore) break
-                if (++pages > MAX_EXCHANGE_PAGES) {
-                    // Absurd page count implies a hostile/buggy host — stop draining but
-                    // still ADVANCE the cursor to what we merged; next flush re-checks.
-                    break
-                }
-                batch = transport.exchange(emptyList(), sinceHostSeq = batch.hostSeq)
+            val savedCursor = storage.loadCursor()
+            val savedEpoch = storage.loadHostEpoch()
+            var cursor = savedCursor
+            var epoch = savedEpoch
+            var hostResetDetected = false
+
+            val chunks = if (deltas.isEmpty()) {
+                listOf(emptyList())
+            } else {
+                deltas.chunked(SyncLimits.MAX_DELTAS_PER_EXCHANGE)
             }
-            storage.storeCursor(batch.hostSeq)
+            for (chunk in chunks) {
+                var batch = transport.exchange(chunk, sinceHostSeq = cursor, hostEpoch = epoch)
+                if ((savedEpoch != null && !batch.hostEpoch.isNullOrBlank() && batch.hostEpoch != savedEpoch) ||
+                    (cursor != null && batch.hostSeq < cursor)
+                ) {
+                    hostResetDetected = true
+                }
+                if (!batch.hostEpoch.isNullOrBlank()) {
+                    epoch = batch.hostEpoch
+                }
+                // Bounded drain: hasMore pages are fetched immediately until caught up. The
+                // page cap keeps any single batch bounded; the loop count is bounded by the
+                // tenant record cap (20k/5k = 4 worst case).
+                var pages = 0
+                while (true) {
+                    batch.records.forEach { mergeIncoming(it) }
+                    cursor = batch.hostSeq
+                    if (!batch.hasMore) break
+                    if (++pages > MAX_EXCHANGE_PAGES) {
+                        // Absurd page count implies a hostile/buggy host — stop draining but
+                        // still ADVANCE the cursor to what we merged; next flush re-checks.
+                        break
+                    }
+                    batch = transport.exchange(emptyList(), sinceHostSeq = batch.hostSeq, hostEpoch = epoch)
+                    if ((epoch != null && !batch.hostEpoch.isNullOrBlank() && batch.hostEpoch != epoch) ||
+                        (cursor != null && batch.hostSeq < cursor)
+                    ) {
+                        hostResetDetected = true
+                    }
+                    if (!batch.hostEpoch.isNullOrBlank()) {
+                        epoch = batch.hostEpoch
+                    }
+                }
+            }
+
+            if (hostResetDetected) {
+                val allLocal = LEGAL_COLLECTIONS.flatMap { storage.loadAll(it) }
+                if (allLocal.isNotEmpty()) {
+                    for (recoveryChunk in allLocal.chunked(SyncLimits.MAX_DELTAS_PER_EXCHANGE)) {
+                        var batch = transport.exchange(recoveryChunk, sinceHostSeq = cursor, hostEpoch = epoch)
+                        if (!batch.hostEpoch.isNullOrBlank()) {
+                            epoch = batch.hostEpoch
+                        }
+                        var pages = 0
+                        while (true) {
+                            batch.records.forEach { mergeIncoming(it) }
+                            cursor = batch.hostSeq
+                            if (!batch.hasMore) break
+                            if (++pages > MAX_EXCHANGE_PAGES) {
+                                break
+                            }
+                            batch = transport.exchange(emptyList(), sinceHostSeq = batch.hostSeq, hostEpoch = epoch)
+                            if (!batch.hostEpoch.isNullOrBlank()) {
+                                epoch = batch.hostEpoch
+                            }
+                        }
+                    }
+                }
+            }
+
+            cursor?.let { storage.storeCursor(it) }
+            epoch?.takeIf { it.isNotBlank() }?.let { storage.storeHostEpoch(it) }
             _state.value = SyncState.IDLE
         } catch (e: kotlinx.coroutines.CancellationException) {
             requeueDrained(deltas)

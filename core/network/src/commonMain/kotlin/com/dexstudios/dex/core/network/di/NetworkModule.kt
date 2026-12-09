@@ -18,11 +18,47 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.websocket.*
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
+import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import kotlin.time.Duration.Companion.seconds
 
+object HttpClientQualifiers {
+    /** Strict system-CA TLS client for WAN/cloud endpoints (sync host, WAN relay, public IP echo). */
+    val WAN = named("wan")
+
+    /**
+     * Peer-to-peer client for DeX devices serving ephemeral self-signed certs on LAN/direct links.
+     * NEVER inject this into WAN/cloud callers carrying Google ID tokens or talking to public hosts.
+     */
+    val PEER_LAN = named("peer_lan")
+}
+
 val commonNetworkModule = module {
-    single<HttpClientEngine> {
+    single<HttpClientEngine>(HttpClientQualifiers.WAN) {
+        CIO.create {}
+    }
+
+    single<HttpClient>(HttpClientQualifiers.WAN) {
+        HttpClient(get<HttpClientEngine>(HttpClientQualifiers.WAN)) {
+            install(HttpTimeout) {
+                connectTimeoutMillis = 10.seconds.inWholeMilliseconds
+            }
+            install(ContentNegotiation) {
+                json(
+                    Json {
+                        ignoreUnknownKeys = true
+                        encodeDefaults = true
+                    },
+                )
+            }
+        }
+    }
+
+    // Secure-by-default unqualified aliases resolve to the strict system-CA WAN client.
+    single<HttpClientEngine> { get(HttpClientQualifiers.WAN) }
+    single<HttpClient> { get(HttpClientQualifiers.WAN) }
+
+    single<HttpClientEngine>(HttpClientQualifiers.PEER_LAN) {
         CIO.create {
             https {
                 // The PC serves wss:// with an ephemeral self-signed certificate, so we trust all certs on the LAN
@@ -37,8 +73,8 @@ val commonNetworkModule = module {
         }
     }
 
-    single {
-        HttpClient(get<HttpClientEngine>()) {
+    single<HttpClient>(HttpClientQualifiers.PEER_LAN) {
+        HttpClient(get<HttpClientEngine>(HttpClientQualifiers.PEER_LAN)) {
             // Bound only at the connect stage: no global request timeout, because this
             // client also streams multi-GB file uploads (ClientEngine.uploadFile).
             // Short-lived calls (e.g. the manual discovery probe) override per-request.
@@ -60,9 +96,18 @@ val commonNetworkModule = module {
     }
 
     single { MessageHandler(get(), get()) }
-    single { DiscoveryEngine(deviceConfig = get(), discoveryServices = getAll(), httpClient = get()) }
-    single { ClientEngine(client = get(), quicClient = getOrNull(), deviceConfig = get()) }
-    single { WebSocketEngine(client = get(), deviceConfig = get(), discoveryEngine = get(), messageHandler = get(), hardwareTelemetry = get(), mirrorEngine = get()) }
+    single { DiscoveryEngine(deviceConfig = get(), discoveryServices = getAll(), httpClient = get(HttpClientQualifiers.PEER_LAN)) }
+    single { ClientEngine(client = get(HttpClientQualifiers.PEER_LAN), quicClient = getOrNull(), deviceConfig = get()) }
+    single {
+        WebSocketEngine(
+            client = get(HttpClientQualifiers.PEER_LAN),
+            deviceConfig = get(),
+            discoveryEngine = get(),
+            messageHandler = get(),
+            hardwareTelemetry = get(),
+            mirrorEngine = get(),
+        )
+    }
     single<PairingGrantStore> { DeviceManagerPairingGrantStore() }
     single { PairingEngine(grantStore = get()) }
     single {
