@@ -155,10 +155,8 @@ class DesktopCertPinStore(private val storageFile: File = DEFAULT_PIN_FILE) {
         val DEFAULT_PIN_FILE: File
             get() = File(File(System.getProperty("user.home"), ".dex/security"), "cert_pins.json")
 
-        internal fun normalizeHost(host: String): String =
-            host.trim().removePrefix("[").removeSuffix("]").lowercase()
+        internal fun normalizeHost(host: String): String = host.trim().removePrefix("[").removeSuffix("]").lowercase()
 
-        internal fun isValidSha256Hex(hex: String): Boolean =
-            hex.length == 64 && hex.all { it in '0'..'9' || it in 'a'..'f' }
+        internal fun isValidSha256Hex(hex: String): Boolean = hex.length == 64 && hex.all { it in '0'..'9' || it in 'a'..'f' }
     }
 }
