@@ -204,13 +204,7 @@ class SyncHostStore(dataDir: Path? = null) {
      * Atomically merges [deltas], detects host reset / cursor desync against `preMergeSeq`
      * and [clientEpoch], persists durable updates when configured, and returns one bounded page.
      */
-    fun exchangeDeltas(
-        tenant: String,
-        deltas: List<SyncRecord>,
-        since: Long,
-        clientEpoch: String? = null,
-        limit: Int = SyncLimits.MAX_RECORDS_PER_RESPONSE,
-    ): SnapshotPage {
+    fun exchangeDeltas(tenant: String, deltas: List<SyncRecord>, since: Long, clientEpoch: String? = null, limit: Int = SyncLimits.MAX_RECORDS_PER_RESPONSE): SnapshotPage {
         val epochMismatch = !clientEpoch.isNullOrBlank() && clientEpoch != epoch
         val hasLegal = deltas.any { it.collection in legalCollections }
         if (!hasLegal) {
