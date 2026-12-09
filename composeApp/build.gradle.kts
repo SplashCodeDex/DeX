@@ -65,10 +65,8 @@ kotlin {
             implementation(libs.compose.material3)
             implementation(libs.compose.ui)
             implementation(libs.compose.components.resources)
-            implementation(libs.compose.components.uiToolingPreview)
 
             implementation(libs.androidx.lifecycle.viewmodel.compose.multiplatform)
-            implementation(libs.androidx.navigation.compose)
             implementation(libs.androidx.datastore.preferences)
 
             implementation(project(":core:network"))
@@ -77,27 +75,18 @@ kotlin {
             implementation(project(":core:domain"))
             implementation(project.dependencies.platform(libs.koin.bom))
             implementation(libs.koin.compose)
-            implementation(libs.koin.compose.viewmodel)
 
             implementation(libs.ktor.client.core)
-            implementation(libs.ktor.client.content.negotiation)
-            implementation(libs.ktor.serialization.kotlinx.json)
 
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.qrcode.kotlin)
             implementation(libs.coil.compose)
-            implementation(libs.compottie)
         }
 
         desktopMain.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(libs.compose.native.tray)
             implementation(libs.coroutines.swing)
-            implementation(libs.ktor.client.cio)
-            implementation(libs.ktor.server.core)
-            implementation(libs.ktor.server.netty)
-            implementation(libs.ktor.server.websockets)
-            implementation(libs.ktor.server.content.negotiation)
             implementation(libs.jna)
             implementation(libs.jna.platform)
             // SLF4J API for the Kermit bridge; Ktor/jmDNS logs route through it.

@@ -39,7 +39,6 @@ import co.touchlab.kermit.Logger
 import com.dexstudios.dex.auth.AuthState
 import com.dexstudios.dex.core.designsystem.components.overlay.ToastVariant
 import com.dexstudios.dex.core.designsystem.generated.resources.Res
-import com.dexstudios.dex.core.designsystem.generated.resources.joe_avatar
 import com.dexstudios.dex.core.network.ClientEngine
 import com.dexstudios.dex.core.network.DeXPorts
 import com.dexstudios.dex.core.network.DeviceConfig

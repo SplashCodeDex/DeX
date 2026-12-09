@@ -51,7 +51,7 @@ impl IdTokenVerifier for FixtureIdTokenVerifier {
     }
 }
 
-/// Parses `DEX_FIXTURE_TOKENS` (`tok-a=sub-a, tok-b=sub=b`), matching `Main.kt` verbatim.
+/// Parses `DEX_FIXTURE_TOKENS` (`tok-a=sub-a, tok-b=sub-b`).
 pub fn parse_fixture_tokens(raw: Option<&str>) -> HashMap<String, String> {
     let mut tokens = HashMap::new();
     let Some(raw) = raw else {

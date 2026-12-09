@@ -8,7 +8,7 @@
 ## Topology (what runs where)
 
 ```
-Internet ── 80/443 (Caddy: auto-HTTPS, HTTP/3) ── dex-server:8443 (Ktor/Netty, Docker)
+Internet ── 80/443 (Caddy: auto-HTTPS, HTTP/3) ── dex-server:8443 (Rust/Axum, Docker)
 ```
 
 - `server/Dockerfile` — multi-stage Rust build (`rust:1-bookworm` → `debian:bookworm-slim`),

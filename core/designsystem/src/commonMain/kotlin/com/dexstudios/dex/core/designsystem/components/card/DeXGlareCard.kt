@@ -19,10 +19,10 @@ import com.kyant.backdrop.drawBackdrop
 /**
  * A card surface with a directional glare rim and a solid fill, replicating the "Scan" card style.
  *
- * This is the cheap counterpart to [com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPanel]:
+ * This is a lightweight glass card surface:
  * it borrows the shared glass highlight and drops the blur, the lens and the refraction, so it can
  * sit on a large surface or inside a scroll without the shader cost. When a surface is small enough
- * that a real backdrop is affordable, prefer the glass panel.
+ * that a real backdrop is affordable, prefer a full backdrop panel.
  *
  * Samples [LocalBackdrop] when one is provided — which [com.dexstudios.dex.core.designsystem.components.overlay.DeXDialogHost]
  * and the app's screen-level backdrops both do — and degrades to a plain fill when it is not, so

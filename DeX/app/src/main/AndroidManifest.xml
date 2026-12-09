@@ -76,12 +76,6 @@
             </intent-filter>
         </receiver>
 
-        <receiver android:name=".network.ClipboardReceiver" android:exported="false">
-            <intent-filter>
-                <action android:name="com.dexstudios.dex.SET_CLIPBOARD" />
-            </intent-filter>
-        </receiver>
-
         <activity
             android:name=".ShareTargetActivity"
             android:excludeFromRecents="true"

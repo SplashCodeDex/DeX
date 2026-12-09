@@ -1,6 +1,4 @@
-//! NAT-punch rendezvous table for WAN peers (plan 032).
-//!
-//! Mirrors `server/src/main/kotlin/com/dexstudios/dex/server/routes/PunchRoutes.kt`:
+//! NAT-punch rendezvous table for WAN peers (plan 032):
 //! account-isolated endpoints, 5-minute TTL, per-tenant cap (64), global cap
 //! (10,000), throttled 1s sweeps, read-time TTL eviction, and forced reclaim
 //! before returning 429.

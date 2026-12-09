@@ -107,41 +107,6 @@ object AdbManager {
     }
 
     /**
-     * Fires a broadcast at a connected device over ADB with the SAME executable resolution
-     * as [connect]/[disconnect] (bundled platform-tools, not a bare PATH hope).
-     * Bounded: a hung adb process is destroyed after [timeoutMillis] instead of leaking.
-     * Returns true only when adb itself reported success — callers must treat this as
-     * best-effort transport, never as delivery proof.
-     */
-    suspend fun broadcast(action: String, extras: Map<String, String>, timeoutMillis: Long = 5_000L): Boolean = withContext(Dispatchers.IO) {
-        try {
-            val args = buildList {
-                add(getAdbExecutable())
-                addAll(arrayOf("shell", "am", "broadcast", "-a", action))
-                extras.forEach { (key, value) ->
-                    addAll(arrayOf("-e", key, value))
-                }
-            }
-            val process = ProcessBuilder(args).start()
-            val finished = runCatching { process.waitFor(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS) }
-                .getOrDefault(false)
-            if (!finished) {
-                process.destroyForcibly()
-                Logger.i("ADB broadcast '$action' timed out after ${timeoutMillis}ms and was destroyed")
-                return@withContext false
-            }
-            val exitCode = process.exitValue()
-            if (exitCode != 0) {
-                Logger.i("ADB broadcast '$action' failed (exit $exitCode)")
-            }
-            exitCode == 0
-        } catch (e: Exception) {
-            Logger.i("ADB broadcast '$action' error: ${e.message}")
-            false
-        }
-    }
-
-    /**
      * Pre-checks port 5555 using a 400ms TCP ping to avoid indefinite adb hang on offline devices.
      */
     private suspend fun isAdbPortOpen(ip: String): Boolean = withContext(Dispatchers.IO) {

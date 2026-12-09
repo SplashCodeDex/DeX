@@ -1,30 +1,19 @@
 plugins {
-  alias(libs.plugins.android.application) apply false
   alias(libs.plugins.compose.compiler) apply false
   alias(libs.plugins.kotlin.serialization) apply false
   alias(libs.plugins.kotlin.multiplatform) apply false
   alias(libs.plugins.compose.multiplatform) apply false
-  alias(libs.plugins.android.library) apply false
   alias(libs.plugins.android.multiplatform.library) apply false
   alias(libs.plugins.spotless) apply false
 }
 
 allprojects {
     // Aggregate convenience: make a bare `test` invocation route to this project's real
-    // test task. KMP modules have no built-in `test`, so a router is registered there;
-    // JVM modules (e.g. server) already own `test` from the Java plugin and are left
-    // untouched — registering a second `test` breaks plugin application outright.
+    // test task (KMP modules have no built-in `test`, so a router is registered there).
     plugins.withId("org.jetbrains.kotlin.multiplatform") {
         if (tasks.none { it.name == "test" }) {
             tasks.register("test") {
                 dependsOn(tasks.matching { it.name == "allTests" || it.name == "desktopTest" || it.name == "jvmTest" })
-            }
-        }
-    }
-    plugins.withId("com.android.application") {
-        if (tasks.none { it.name == "test" }) {
-            tasks.register("test") {
-                dependsOn(tasks.matching { it.name == "testDebugUnitTest" })
             }
         }
     }

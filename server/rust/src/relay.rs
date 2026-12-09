@@ -21,7 +21,7 @@ pub const MAX_SESSION_BYTES: u64 = 2 * 1024 * 1024 * 1024; // 2 GiB
 pub const IDLE_TIMEOUT_MS: i64 = 10 * 60 * 1_000;
 pub const SESSION_TTL_MS: i64 = 60 * 60 * 1_000;
 pub const FRAME_BUFFER: usize = 64;
-/// Matches `RelayRoutes.kt` `256 KiB + 1 KiB` so a single framed E2EE chunk passes intact.
+/// Sized `256 KiB + 1 KiB` so a single framed E2EE chunk passes intact.
 pub const RELAY_CHUNK_SIZE: usize = 256 * 1024 + 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,7 +1,7 @@
 //! DeX cloud peer binary (plan 032): streaming E2EE relay + NAT-punch rendezvous + sync host.
 //!
-//! Environment contract (1:1 parity with `server/src/main/kotlin/com/dexstudios/dex/server/Main.kt`):
-//!   DEX_PORT               — listen port (default 8443; falls back to PORT if set)
+//! Environment contract:
+//!   DEX_PORT               — listen port (default 8443; falls back to PORT if set; 0 picks ephemeral port)
 //!   DEX_HOST               — bind host (default 0.0.0.0)
 //!   DEX_DATA_DIR           — persistent directory for metadata-only sync state (optional; memory-only when unset)
 //!   DEX_GOOGLE_CLIENT_ID   — OAuth audience for Google ID-token verification (REQUIRED in prod)
@@ -87,6 +87,9 @@ async fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    if let Ok(local_addr) = listener.local_addr() {
+        eprintln!("INFO: dex-server listening on {local_addr}");
+    }
 
     let relay_registry = Arc::new(RelaySessionRegistry::new());
     let reaper_registry = Arc::clone(&relay_registry);

@@ -49,7 +49,7 @@ jobs:
         with:
           components: clippy
 
-      - name: Build Windows Rust DeXShareTarget & dex_quic.dll
+      - name: Build Windows Rust DeXShareTarget, dex_quic.dll & dex-server
         shell: pwsh
         run: |
           Push-Location DeXShareTarget
@@ -58,6 +58,9 @@ jobs:
           Pop-Location
           Push-Location native/dex-quic
           cargo build --release
+          Pop-Location
+          Push-Location server/rust
+          cargo build --release --bin dex-server
           Pop-Location
 
       - name: Set up JDK 25

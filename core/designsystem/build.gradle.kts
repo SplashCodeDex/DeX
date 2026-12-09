@@ -53,12 +53,7 @@ kotlin {
             implementation(libs.compose.ui)
             implementation(libs.backdrop)
             api(libs.compose.components.resources)
-            implementation(libs.androidx.lifecycle.viewmodel.compose.multiplatform)
-            implementation(project.dependencies.platform(libs.koin.bom))
-            implementation(libs.koin.compose)
-            implementation(libs.koin.compose.viewmodel)
             api(libs.compottie)
-            api(libs.coil.compose)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
