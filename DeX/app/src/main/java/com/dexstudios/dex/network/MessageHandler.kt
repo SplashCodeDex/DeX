@@ -32,6 +32,9 @@ class MessageHandler(private val deviceConfig: DeviceConfig, private val context
             pairingCoordinator = createPairingCoordinator()
         }
 
+    /** Callback wired by [CallMonitorManager] to execute desktop-initiated call actions. */
+    var onCallAction: ((callId: String, action: com.dexstudios.dex.core.domain.call.CallAction) -> Unit)? = null
+
     private var pairingCoordinator: PairingCoordinator = createPairingCoordinator()
 
     private fun createPairingCoordinator(): PairingCoordinator = PairingCoordinator(
@@ -81,6 +84,8 @@ class MessageHandler(private val deviceConfig: DeviceConfig, private val context
 
                 MessageTypes.WALLPAPER_UPDATED -> WallpaperState.notifyUpdated()
 
+                MessageTypes.CALL_ACTION -> handleCallAction(dataElement)
+
                 MessageTypes.LIST_SHARED_FOLDERS, MessageTypes.BROWSE_FOLDER, MessageTypes.PULL_FILES, MessageTypes.PULL_CANCEL, MessageTypes.GRANT_SHARED_FOLDER ->
                     fileShareManager.handleRequest(type, dataElement as? JsonObject ?: JsonObject(emptyMap()))
 
@@ -91,6 +96,16 @@ class MessageHandler(private val deviceConfig: DeviceConfig, private val context
         } catch (e: Exception) {
             Timber.e(e, "Failed to parse WebSocket message")
         }
+    }
+
+    private fun handleCallAction(dataElement: JsonElement) {
+        val obj = dataElement as? JsonObject ?: return
+        val callId = obj[FieldNames.CALL_ID]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return
+        val action = com.dexstudios.dex.core.domain.call.CallAction.fromWire(
+            obj[FieldNames.CALL_ACTION]?.jsonPrimitive?.contentOrNull,
+        ) ?: return
+        Timber.i("Dispatching remote call-action [$action] for callId=$callId")
+        onCallAction?.invoke(callId, action)
     }
 
     private fun handlePrepareUpload(dataElement: JsonElement, senderIp: String) {

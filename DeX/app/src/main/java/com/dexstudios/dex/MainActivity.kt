@@ -144,6 +144,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Activate call monitoring right away if the user just granted READ_PHONE_STATE in Settings
+        runCatching {
+            org.koin.core.context.GlobalContext.getOrNull()
+                ?.getOrNull<com.dexstudios.dex.network.CallMonitorManager>()
+                ?.refreshPermissions()
+        }
         // Refresh the keep-alive window: the phone stays reachable for 6h after the last app use
         getSharedPreferences(KeepAliveWorker.PREFS, MODE_PRIVATE)
             .edit {

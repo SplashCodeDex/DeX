@@ -17,7 +17,7 @@
 - Connections are keyed by the `fingerprint` query parameter (`WebSocketConnectionManager`).
 - Unverified sockets are allowed to connect so they can pair; verified sockets present a token.
 - Frames: JSON text (`{"type": "...", "data": {...}}`) for control, binary for mirror video.
-- INBOUND trust gate: `set-clipboard`, `pull-progress`, `telemetry`, the `*-reply` family,
+- INBOUND trust gate: `set-clipboard`, `pull-progress`, `telemetry`, `call-state`, the `*-reply` family,
   `device-roster`, `peer-endpoint` and `relay-transfer` are accepted ONLY from a session that
   PROVED trust (paired token, same-account `identity-proof`, or PIN pairing). An untrusted socket
   may run the pairing/identity handshake and nothing else; anything else is dropped and logged
@@ -56,6 +56,8 @@ Direction is from the **desktop server** perspective. `→` = received by deskto
 | `mirror-start` / `mirror-stop` | ← | — | PAUSED in this release — dropped at the boundary (`PausedFeatures.SCREEN_MIRROR`); binary frames would follow on the same socket |
 | `list-shared-folders` / `browse-folder` / `pull-files` / `grant-shared-folder` | ← | request-scoped; replies carry `requestId` and resolve via `DexRequestStore` | File explorer over WS |
 | `telemetry` | → | optional `battery`, `wifiSsid`, `wifiRssi` | Periodic device telemetry |
+| `call-state` | → | `callId`, `callState` (`ringing`/`active`/`ended`), optional `callerName`, `callerNumber`, `callerPhotoBase64`, `audioRoute` (`phone`/`bluetooth_pc`), `timestampMs` | Trusted phone reports live call lifecycle transitions to the PC overlay |
+| `call-action` | ← | `callId`, `action` (`answer`/`decline`/`silence`/`end`) | Desktop instructs the trusted phone to answer, decline, silence, or end the specified call |
 
 ## Pairing sequences
 

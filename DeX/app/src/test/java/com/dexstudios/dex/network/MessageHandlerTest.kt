@@ -300,4 +300,24 @@ class MessageHandlerTest {
             unmockkObject(TcpDownloadService)
         }
     }
+
+    @Test
+    fun `call-action dispatches valid answer and decline commands to onCallAction`() = runTest(testDispatcher) {
+        val handler = MessageHandler(mockk<DeviceConfig>(relaxed = true), mockContext, notificationHelper, fileShareManager)
+        val received = mutableListOf<Pair<String, com.dexstudios.dex.core.domain.call.CallAction>>()
+        handler.onCallAction = { callId, action -> received.add(callId to action) }
+
+        handler.handleMessage("""{"type":"call-action","data":{"callId":"call-7","action":"answer"}}""", "192.168.1.10", DeXPorts.HTTPS)
+        handler.handleMessage("""{"type":"call-action","data":{"callId":"call-7","action":"decline"}}""", "192.168.1.10", DeXPorts.HTTPS)
+        handler.handleMessage("""{"type":"call-action","data":{"callId":"call-7","action":"unknown"}}""", "192.168.1.10", DeXPorts.HTTPS)
+        handler.handleMessage("""{"type":"call-action","data":{"callId":"","action":"end"}}""", "192.168.1.10", DeXPorts.HTTPS)
+
+        assertEquals(
+            listOf(
+                "call-7" to com.dexstudios.dex.core.domain.call.CallAction.ANSWER,
+                "call-7" to com.dexstudios.dex.core.domain.call.CallAction.DECLINE,
+            ),
+            received,
+        )
+    }
 }

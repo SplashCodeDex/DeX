@@ -39,6 +39,13 @@ jobs:
           cargo clippy --all-targets -- -D warnings
           cargo test
 
+      - name: Validate native/dex-call-probe (portable core)
+        working-directory: native/dex-call-probe
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
   validate-desktop:
     runs-on: windows-latest
     steps:
@@ -49,10 +56,14 @@ jobs:
         with:
           components: clippy
 
-      - name: Build Windows Rust DeXShareTarget, dex_quic.dll & dex-server
+      - name: Build Windows Rust DeXShareTarget, dex-call-probe, dex_quic.dll & dex-server
         shell: pwsh
         run: |
           Push-Location DeXShareTarget
+          cargo clippy --all-targets -- -D warnings
+          cargo build --release
+          Pop-Location
+          Push-Location native/dex-call-probe
           cargo clippy --all-targets -- -D warnings
           cargo build --release
           Pop-Location

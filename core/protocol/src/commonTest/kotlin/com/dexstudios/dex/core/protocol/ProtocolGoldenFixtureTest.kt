@@ -172,6 +172,72 @@ class ProtocolGoldenFixtureTest {
         assertEquals("grant-shared-folder-reply", MessageTypes.GRANT_SHARED_FOLDER_REPLY)
         assertEquals("grant-reply", MessageTypes.GRANT_REPLY)
         assertEquals("reply", MessageTypes.REPLY)
+        assertEquals("call-state", MessageTypes.CALL_STATE)
+        assertEquals("call-action", MessageTypes.CALL_ACTION)
+    }
+
+    @Test
+    fun call_state_envelope_is_canonical() {
+        val ringing = ProtocolEnvelope.envelopeOf(MessageTypes.CALL_STATE) {
+            put(FieldNames.CALL_ID, "call-42")
+            put(FieldNames.CALL_STATE, FieldNames.CALL_STATE_RINGING)
+            put(FieldNames.CALLER_NAME, "Ada Lovelace")
+            put(FieldNames.CALLER_NUMBER, "+15550199")
+            put(FieldNames.AUDIO_ROUTE, FieldNames.AUDIO_ROUTE_PHONE)
+            put(FieldNames.TIMESTAMP_MS, 1733770000000L)
+        }
+        assertEquals(
+            """{"type":"call-state","data":{"callId":"call-42","callState":"ringing","callerName":"Ada Lovelace","callerNumber":"+15550199","audioRoute":"phone","timestampMs":1733770000000}}""",
+            ringing,
+        )
+
+        val ended = ProtocolEnvelope.envelopeOf(MessageTypes.CALL_STATE) {
+            put(FieldNames.CALL_ID, "call-42")
+            put(FieldNames.CALL_STATE, FieldNames.CALL_STATE_ENDED)
+        }
+        assertEquals(
+            """{"type":"call-state","data":{"callId":"call-42","callState":"ended"}}""",
+            ended,
+        )
+    }
+
+    @Test
+    fun call_action_envelope_is_canonical() {
+        val answer = ProtocolEnvelope.envelopeOf(MessageTypes.CALL_ACTION) {
+            put(FieldNames.CALL_ID, "call-42")
+            put(FieldNames.CALL_ACTION, FieldNames.CALL_ACTION_ANSWER)
+        }
+        assertEquals(
+            """{"type":"call-action","data":{"callId":"call-42","action":"answer"}}""",
+            answer,
+        )
+
+        val decline = ProtocolEnvelope.envelopeOf(MessageTypes.CALL_ACTION) {
+            put(FieldNames.CALL_ID, "call-42")
+            put(FieldNames.CALL_ACTION, FieldNames.CALL_ACTION_DECLINE)
+        }
+        assertEquals(
+            """{"type":"call-action","data":{"callId":"call-42","action":"decline"}}""",
+            decline,
+        )
+
+        val silence = ProtocolEnvelope.envelopeOf(MessageTypes.CALL_ACTION) {
+            put(FieldNames.CALL_ID, "call-42")
+            put(FieldNames.CALL_ACTION, FieldNames.CALL_ACTION_SILENCE)
+        }
+        assertEquals(
+            """{"type":"call-action","data":{"callId":"call-42","action":"silence"}}""",
+            silence,
+        )
+
+        val end = ProtocolEnvelope.envelopeOf(MessageTypes.CALL_ACTION) {
+            put(FieldNames.CALL_ID, "call-42")
+            put(FieldNames.CALL_ACTION, FieldNames.CALL_ACTION_END)
+        }
+        assertEquals(
+            """{"type":"call-action","data":{"callId":"call-42","action":"end"}}""",
+            end,
+        )
     }
 
     @Test

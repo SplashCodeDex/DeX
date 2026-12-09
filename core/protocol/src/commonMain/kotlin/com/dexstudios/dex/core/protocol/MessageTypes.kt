@@ -67,6 +67,10 @@ object MessageTypes {
 
     /** Generic request-scoped reply carrier used by several explorer flows. */
     const val REPLY = "reply"
+
+    // ---- Phone call notifications & remote controls ----
+    const val CALL_STATE = "call-state"
+    const val CALL_ACTION = "call-action"
 }
 
 /**
@@ -128,4 +132,23 @@ object FieldNames {
     const val WIDTH = "width"
     const val HEIGHT = "height"
     const val FPS = "fps"
+
+    // Phone call notifications & remote controls
+    const val CALL_ID = "callId"
+    const val CALL_STATE = "callState"
+    const val CALL_STATE_RINGING = "ringing"
+    const val CALL_STATE_ACTIVE = "active"
+    const val CALL_STATE_ENDED = "ended"
+    const val CALLER_NAME = "callerName"
+    const val CALLER_NUMBER = "callerNumber"
+    const val CALLER_PHOTO_BASE64 = "callerPhotoBase64"
+    const val CALL_ACTION = "action"
+    const val CALL_ACTION_ANSWER = "answer"
+    const val CALL_ACTION_DECLINE = "decline"
+    const val CALL_ACTION_SILENCE = "silence"
+    const val CALL_ACTION_END = "end"
+    const val AUDIO_ROUTE = "audioRoute"
+    const val AUDIO_ROUTE_PHONE = "phone"
+    const val AUDIO_ROUTE_BLUETOOTH_PC = "bluetooth_pc"
+    const val TIMESTAMP_MS = "timestampMs"
 }

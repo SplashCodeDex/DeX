@@ -35,10 +35,12 @@ object DesktopShutdownCoordinator {
 
         val koin = GlobalContext.getOrNull()
 
-        // 1. JNA input services — cheap synchronous cancels/unhooks.
+        // 1. JNA input services & active call audio — cheap synchronous cancels/unhooks.
         runCatching { WiggleToOpenService.stop() }
         runCatching { ClipboardSyncService.stop() }
         runCatching { GlobalShortcutService.stop() }
+        runCatching { koin?.getOrNull<com.dexstudios.dex.overlay.CallOverlayBridge>()?.stop() }
+        runCatching { koin?.getOrNull<com.dexstudios.dex.overlay.OverlaySoundService>()?.stopRingtone() }
 
         // 2. UPnP mapping release runs in parallel with the network teardown below;
         //    joined with a deadline so a slow router can never stall Quit.

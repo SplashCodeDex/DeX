@@ -18,6 +18,7 @@ class DexService : Service() {
     private val notificationHelper: NotificationHelper by inject()
     private val punchSession: PunchSession by inject()
     private val clipboardSyncManager: ClipboardSyncManager by inject()
+    private val callMonitorManager: CallMonitorManager by inject()
 
     private var multicastLock: WifiManager.MulticastLock? = null
 
@@ -52,6 +53,8 @@ class DexService : Service() {
         punchSession.start()
         // Auto-push clipboard changes to the connected PC (2-way sync)
         clipboardSyncManager.start()
+        // Push incoming phone call state to the connected PC and handle remote actions
+        callMonitorManager.start()
 
         _isRunning.value = true
         notifyTileUpdate(applicationContext)
@@ -62,6 +65,7 @@ class DexService : Service() {
         _isRunning.value = false
         notifyTileUpdate(applicationContext)
 
+        callMonitorManager.stop()
         clipboardSyncManager.stop()
         webSocketClientService.stop()
         discoveryEngine.stopDiscovery()

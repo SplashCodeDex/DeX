@@ -37,6 +37,8 @@ oauth.local.json
 # Rust Cargo build outputs
 server/rust/target/
 native/dex-quic/target/
+native/dex-call-probe/target/
+native/dex-call-probe/MSIX_CallProbe_Payload/
 DeXShareTarget/target/
 core/network/src/desktopMain/resources/native/
 DeX/app/src/main/jniLibs/

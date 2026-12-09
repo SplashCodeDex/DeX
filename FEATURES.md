@@ -167,8 +167,11 @@ Additional transfer features:
 - **Global shortcut** — `Win+Shift+D` toggles the dock card (`GlobalShortcutService`,
   `WH_KEYBOARD_LL` hook, single-hook guard, Windows only).
 - **Corner overlay host** — `CornerOverlayHost` + `OverlayManager`: notification banners, message
-  toasts, transfer overlays, overlay sound service (`OverlaySoundService`), with Do-Not-Disturb
-  semantics (DND suppresses; full silence means closing the app).
+  toasts, transfer overlays, live incoming phone call alerts (`CallOverlayBridge` +
+  `CallSyncState` + `call-state`/`call-action` over trusted `/ws` with Decline, Answer, Silence,
+  End, looping in-memory ringtone, and DND mute semantics), overlay sound service
+  (`OverlaySoundService`), with Do-Not-Disturb semantics (DND suppresses; full silence means
+  closing the app).
 - **In-app panels** — Main Menu Column, Top Actions Panel, Quick Action Bar, Device List Panel
   (animated connect sequence), Device Status Panel, Bottom Dock Panel, drag pill handle.
 - **Inbound pairing dialog** — AirDrop-style modal alert with Decline/Accept pills.

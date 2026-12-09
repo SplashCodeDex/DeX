@@ -2,12 +2,17 @@ package com.dexstudios.dex.core.network.server.routes
 
 import co.touchlab.kermit.Logger
 import com.dexstudios.dex.auth.AuthState
+import com.dexstudios.dex.core.domain.call.CallAudioRoute
+import com.dexstudios.dex.core.domain.call.CallLifecycleState
+import com.dexstudios.dex.core.domain.call.CallStateUpdate
+import com.dexstudios.dex.core.network.CallSyncState
 import com.dexstudios.dex.core.network.DeviceManager
 import com.dexstudios.dex.core.network.EndpointInfoDto
 import com.dexstudios.dex.core.network.IMirrorEngine
 import com.dexstudios.dex.core.network.PausedFeatures
 import com.dexstudios.dex.core.network.RosterDeviceDto
 import com.dexstudios.dex.core.network.RosterDto
+import com.dexstudios.dex.core.network.server.DesktopCallActionSender
 import com.dexstudios.dex.core.network.server.DexRequestStore
 import com.dexstudios.dex.core.network.server.WebSocketConnectionManager
 import com.dexstudios.dex.core.network.services.PublicAddressService
@@ -90,8 +95,8 @@ private suspend fun grantPairing(fingerprint: String): String {
  *   [com.dexstudios.dex.core.domain.pairing.PairingEngine]), `identity-proof`, `trust-check`
  *   (the peer only learns its own trust state) and `unpair` (a peer may only revoke ITSELF).
  * - Trusted sessions only — anything that mutates desktop state, settles requests we opened,
- *   or moves data toward a third device: `set-clipboard`, `pull-progress`, `telemetry`, the
- *   `*-reply` family, `device-roster`, `peer-endpoint`, `relay-transfer`
+ *   or moves data toward a third device: `set-clipboard`, `pull-progress`, `telemetry`,
+ *   `call-state`, the `*-reply` family, `device-roster`, `peer-endpoint`, `relay-transfer`
  *   (`resolve-endpoint` gates inside its own handler).
  * - Paused — screen mirroring messages and binary frames are dropped at the boundary; see
  *   [PausedFeatures.SCREEN_MIRROR].
@@ -104,6 +109,9 @@ private fun logIgnored(type: String, fingerprint: String?) {
 }
 
 fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.PairingEngine, mirrorEngine: IMirrorEngine, publicAddressService: PublicAddressService? = null) {
+    if (CallSyncState.actionSender == null) {
+        CallSyncState.actionSender = DesktopCallActionSender
+    }
     webSocket("/ws") {
         val fingerprint = call.request.queryParameters["fingerprint"]
         val token = call.request.queryParameters["token"]
@@ -492,6 +500,40 @@ fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.
                                 }
                             }
 
+                            MessageTypes.CALL_STATE -> {
+                                // Incoming call alerts trigger critical overlays and ringtones on
+                                // the desktop — strictly restricted to sessions that proved trust.
+                                if (!isTrustedSession(fingerprint)) {
+                                    logIgnored(type, fingerprint)
+                                    return@consumeEach
+                                }
+                                val fp = fingerprint ?: return@consumeEach
+                                val callId = dataObj?.get(FieldNames.CALL_ID)?.jsonPrimitive?.contentOrNull
+                                val callState = CallLifecycleState.fromWire(
+                                    dataObj?.get(FieldNames.CALL_STATE)?.jsonPrimitive?.contentOrNull,
+                                )
+                                if (!callId.isNullOrBlank() && callState != null) {
+                                    val peerAlias = org.koin.core.context.GlobalContext.getOrNull()
+                                        ?.getOrNull<com.dexstudios.dex.core.network.DiscoveryEngine>()
+                                        ?.devices?.value?.get(fp)?.info?.alias?.takeIf { it.isNotBlank() }
+                                        ?: alias?.takeIf { it.isNotBlank() }
+                                        ?: "Phone"
+                                    val update = CallStateUpdate(
+                                        callId = callId,
+                                        state = callState,
+                                        callerName = dataObj[FieldNames.CALLER_NAME]?.jsonPrimitive?.contentOrNull,
+                                        callerNumber = dataObj[FieldNames.CALLER_NUMBER]?.jsonPrimitive?.contentOrNull,
+                                        callerPhotoBase64 = dataObj[FieldNames.CALLER_PHOTO_BASE64]?.jsonPrimitive?.contentOrNull,
+                                        audioRoute = CallAudioRoute.fromWire(
+                                            dataObj[FieldNames.AUDIO_ROUTE]?.jsonPrimitive?.contentOrNull,
+                                        ),
+                                        timestampMs = dataObj[FieldNames.TIMESTAMP_MS]?.jsonPrimitive?.longOrNull,
+                                    )
+                                    CallSyncState.onRemoteCallState(fp, peerAlias, update)
+                                    Logger.i("Call state [$callState] synced from trusted peer $fp (callId=$callId)")
+                                }
+                            }
+
                             else -> {
                                 Logger.i("Unhandled WS message type: $type from FP: $fingerprint")
                             }
@@ -524,6 +566,9 @@ fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.
                 // Ownership-checked: a delayed cleanup from a superseded connection must not
                 // evict the newer connection that took this fingerprint's slot.
                 WebSocketConnectionManager.unregister(fingerprint, this)
+                if (!WebSocketConnectionManager.isConnected(fingerprint)) {
+                    CallSyncState.onDeviceDisconnected(fingerprint)
+                }
             }
             Logger.i("WebSocket connection closed: ${call.request.local.remoteHost} (FP: $fingerprint)")
         }
