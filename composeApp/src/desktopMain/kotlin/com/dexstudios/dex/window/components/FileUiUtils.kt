@@ -22,9 +22,7 @@ import com.dexstudios.dex.core.designsystem.theme.fileTypeColor
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import java.awt.Desktop
-import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
-import java.awt.datatransfer.StringSelection
 import java.awt.datatransfer.Transferable
 import java.awt.datatransfer.UnsupportedFlavorException
 import java.awt.image.BufferedImage
@@ -202,18 +200,6 @@ fun openFolderAndSelectNative(filePath: String) {
 fun getDeXDownloadDirectory(): String = com.dexstudios.dex.core.network.server.ReceiveStorage.downloadsDir().absolutePath
 
 /**
- * Copy plain text (such as file or folder path) to the system clipboard.
- */
-fun copyTextToClipboard(text: String) {
-    try {
-        val selection = StringSelection(text)
-        Toolkit.getDefaultToolkit().systemClipboard.setContents(selection, selection)
-    } catch (e: Exception) {
-        Logger.w("Failed to copy text to clipboard: ${e.message}")
-    }
-}
-
-/**
  * AWT Transferable wrapper for a list of physical files (DataFlavor.javaFileListFlavor),
  * supporting native Drag-and-Drop and clipboard transfers to OS Explorer / Finder / desktop apps.
  */
@@ -226,21 +212,6 @@ class FileListTransferable(val files: List<File>) : Transferable {
         DataFlavor.javaFileListFlavor -> files
         DataFlavor.stringFlavor -> files.joinToString("\n") { it.absolutePath }
         else -> throw UnsupportedFlavorException(flavor)
-    }
-}
-
-/**
- * Copy a physical file to the system clipboard as a file-list payload (DataFlavor.javaFileListFlavor),
- * enabling direct Ctrl+V / Cmd+V paste into OS directories or desktop apps.
- */
-fun copyFileToClipboard(filePath: String) {
-    try {
-        val file = File(filePath)
-        if (!file.exists()) return
-        val transferable = FileListTransferable(listOf(file))
-        Toolkit.getDefaultToolkit().systemClipboard.setContents(transferable, null)
-    } catch (e: Exception) {
-        Logger.w("Failed to copy file to clipboard: ${e.message}")
     }
 }
 

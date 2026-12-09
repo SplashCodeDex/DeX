@@ -34,9 +34,9 @@ val desktopNetworkModule = module {
     single { com.dexstudios.dex.core.network.services.DesktopWallpaperWatcherService() }
 
     // Clipboard sync (plan 029): the ONE domain use case instance — AWT clipboard access,
-    // WS-broadcast sender (ADB fallback stays in the composeApp sender), enable policy
-    // read live from DeviceConfig. Wired into ClipboardSyncState so BOTH the server
-    // receive path and the AWT change listener consult the same echo guard.
+    // WS-broadcast sender, and enable policy read live from DeviceConfig. Wired into
+    // ClipboardSyncState so BOTH the server receive path and the AWT change listener consult
+    // the same echo guard.
     single {
         com.dexstudios.dex.core.domain.clipboard.ClipboardSyncUseCase(
             access = com.dexstudios.dex.core.network.sync.DesktopClipboardPorts.awtAccess(),

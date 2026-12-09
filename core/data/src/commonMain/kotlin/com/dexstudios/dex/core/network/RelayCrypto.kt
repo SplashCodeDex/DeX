@@ -1,8 +1,5 @@
 package com.dexstudios.dex.core.network
 
-import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
-
 /**
  * End-to-end encryption for WAN relay sessions (plan 032): the relay forwards OPAQUE
  * bytes only — session keys live on the peers, derived here from the shared pairing
@@ -83,11 +80,6 @@ object RelayCrypto {
 
 /** Sealed-chunk integrity failure: wrong key, tamper, or truncation. */
 class RelayCryptoException(message: String) : Exception(message)
-
-// The Base64 helper below is used by tests/verification utilities, not the wire path
-// (the relay moves raw opaque bytes; base64 only appears in UI/diagnostics).
-@OptIn(ExperimentalEncodingApi::class)
-fun encodeBase64(bytes: ByteArray): String = Base64.encode(bytes)
 
 expect fun actualDeriveRelaySessionKey(ikm: String, salt: String, info: String): ByteArray
 expect fun actualRelaySeal(key: ByteArray, plaintext: ByteArray): ByteArray

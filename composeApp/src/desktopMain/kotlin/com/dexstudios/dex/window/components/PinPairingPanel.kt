@@ -77,7 +77,6 @@ import com.dexstudios.dex.core.designsystem.components.island.DynamicMotionConfi
 import com.dexstudios.dex.core.designsystem.components.island.transientContentBlur
 import com.dexstudios.dex.core.designsystem.generated.resources.Res
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_check
-import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_qr_code
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_warning
 import com.dexstudios.dex.core.domain.pairing.PairingEngine
 import com.dexstudios.dex.core.domain.pairing.PairingState

@@ -10,7 +10,6 @@ HSPLcom/dexstudios/dex/ui/main/MainScreenKt;->MainScreen(Landroidx/compose/ui/Mo
 HSPLcom/dexstudios/dex/ui/history/HistoryScreenKt;->HistoryScreen(Landroidx/compose/ui/Modifier;Landroidx/compose/foundation/lazy/LazyListState;Landroidx/compose/runtime/Composer;II)V
 
 # Shared Liquid Glass & Design System
-HSPLcom/dexstudios/dex/core/designsystem/components/glass/LiquidGlassPanelKt;->LiquidGlassPanel**
 HSPLcom/dexstudios/dex/core/designsystem/components/glass/LiquidGlassIconButtonKt;->LiquidGlassIconButton**
 HSPLcom/dexstudios/dex/core/designsystem/components/buttons/DeXButtonKt;->DeXButton**
 

@@ -13,7 +13,7 @@
 | DeX Desktop (Compose Multiplatform, Windows + macOS) | `composeApp/`, `core/*`, `native/dex-quic/` | Active — shared KMP desktop + Rust HTTP/3 QUIC engine |
 | DeX Android app | `DeX/`, `native/dex-quic/` | Active — unified Rust HTTP/3 QUIC client (`libdex_quic.so`, 16 KB aligned) + shared SHA-256 TOFU pinning |
 | DeXShareTarget (Rust `windows-rs` MSIX Share Target shim) | `DeXShareTarget/` | Active — zero-.NET native WinRT shim |
-| DeX Cloud Relay & Sync Host (Rust `axum`/`tokio`) | `server/rust/` (Kotlin reference in `server/src/`) | Active — streaming E2EE relay, punch rendezvous, HLC sync |
+| DeX Cloud Relay & Sync Host (Rust `axum`/`tokio`) | `server/rust/` | Active — streaming E2EE relay, punch rendezvous, HLC sync |
 | Legacy WPF/C#/PowerShell implementation | `Archived_Legacy_WPF/` | Retired, read-only archive |
 
 ## Network surface
@@ -209,7 +209,7 @@ Additional transfer features:
 ## 15. Platform layer (`composeApp/.../platform`)
 
 - `DesktopEnvironment` — centralized OS detection (Windows / macOS).
-- `ScreenBoundsHelper`, `DisplayCoordinateSpace`, `DockCardMetrics`, `TaskbarWorkAreaProvider` —
+- `DisplayCoordinateSpace`, `DockCardMetrics`, `TaskbarWorkAreaProvider` —
   multi-display geometry and dock placement.
 - `GlobalMouseButtonHook` (WH_MOUSE_LL), `MouseInputProvider`, `ShiftKeyState` — native input.
 - `KermitSlf4jBridge` — logging (Kermit over slf4j).

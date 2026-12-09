@@ -30,8 +30,7 @@ object ClipboardSyncService {
         started = true
         this.deviceConfig = config
         // The process-wide instance is wired by NetworkModule (NetworkModule.jvm) — the
-        // SAME one the server receive path consults, so the echo guard is shared. The
-        // composeApp sender (WS broadcast + ADB fallback) replaces the WS-only one.
+        // SAME one the server receive path consults, so the echo guard is shared.
         this.useCase = com.dexstudios.dex.core.network.ClipboardSyncState.useCase
 
         // The domain echo guard now owns suppression; this observer exists only to keep
@@ -62,7 +61,7 @@ object ClipboardSyncService {
         CoroutineScope(Dispatchers.IO).launch {
             runCatching {
                 // The use case applies the enable gate, reads the clipboard, runs the
-                // echo guard, and delivers (WS broadcast + ADB fallback inside the sender).
+                // echo guard, and delivers over WebSocket.
                 val sent = sync.onLocalClipboardChanged()
                 if (sent) {
                     co.touchlab.kermit.Logger.i("ClipboardSyncService: pushed clipboard change to peer")

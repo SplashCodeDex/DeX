@@ -1,7 +1,6 @@
 //! Durable or in-memory tenant store for the sync host surface (plan 032).
 //!
-//! Mirrors `server/src/main/kotlin/com/dexstudios/dex/server/sync/SyncHostStore.kt`
-//! and `core/sync/SyncRecord.kt`: deterministic HLC-LWW merge, legal collections
+//! Matches `core/sync/SyncRecord.kt`: deterministic HLC-LWW merge, legal collections
 //! enforced at the door, monotonic per-tenant delta sequence, and per-tenant
 //! record cap that rejects new distinct keys without wedging existing updates.
 
