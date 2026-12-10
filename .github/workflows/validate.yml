@@ -23,6 +23,13 @@ jobs:
           cargo clippy --all-targets -- -D warnings
           cargo test
 
+      - name: Validate native/ workspace (dex-media, dex-store, dex-win-bridge)
+        working-directory: native
+        run: |
+          cargo fmt --check
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+
       - name: Validate native/dex-quic
         working-directory: native/dex-quic
         run: |
@@ -39,6 +46,18 @@ jobs:
           cargo clippy --all-targets -- -D warnings
           cargo test
 
+  validate-mac-bridge:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate native/dex-mac-bridge (Swift)
+        working-directory: native/dex-mac-bridge
+        run: |
+          swift --version
+          swift build
+          swift test
+
   validate-desktop:
     runs-on: windows-latest
     steps:
@@ -49,12 +68,16 @@ jobs:
         with:
           components: clippy
 
-      - name: Build Windows Rust DeXShareTarget, dex_quic.dll & dex-server
+      - name: Build & test Windows Rust crates (DeXShareTarget, native/ workspace, dex_quic.dll & dex-server)
         shell: pwsh
         run: |
           Push-Location DeXShareTarget
           cargo clippy --all-targets -- -D warnings
           cargo build --release
+          Pop-Location
+          Push-Location native
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
           Pop-Location
           Push-Location native/dex-quic
           cargo build --release
@@ -74,7 +97,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v3
 
       - name: Formatting gate
-        run: ./gradlew.bat spotlessCheck --console=plain
+        run: ./gradlew.bat spotlessCheck --no-configuration-cache --console=plain
 
       - name: Build desktop app
         run: ./gradlew.bat :composeApp:desktopJar --console=plain
@@ -131,6 +154,9 @@ jobs:
       - name: Build and test Android app (standalone project in DeX/)
         working-directory: DeX
         run: sh ./gradlew :app:assembleDebug :app:testDebugUnitTest --console=plain
+
+      - name: Run Play Store pre-flight audit
+        run: bash scripts/play_preflight.sh --apk DeX/app/build/outputs/apk/debug/app-debug.apk
 
   validate-website:
     runs-on: ubuntu-24.04

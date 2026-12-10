@@ -71,9 +71,9 @@ Each phase is independently testable and ships clean value without blocking late
 
 ### Phase 0 — Play Store Hygiene & Shared Foundation
 - [x] Remove `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` and `SYSTEM_ALERT_WINDOW` from `DeX/app/src/main/AndroidManifest.xml`, retire `ShareOverlayWindow.kt`, and standardize `ShareTargetActivity` on the translucent bottom sheet.
-- [ ] Add `hello-caps` capability negotiation to `core/protocol` + golden-fixture tests + `WebSocketRoutes` trust gate.
-- [ ] Add a clean `FeatureGate` / entitlement interface in `core/domain` (`Free` vs `Pro`) so every Pro feature checks one central policy rather than scattering paywall logic across UI files.
-- [ ] Set up a Cargo workspace under `native/` (`dex-quic`, `dex-media`, `dex-store`, `dex-win-bridge`) + `native/dex-mac-bridge` Swift package stub in CI.
+- [x] Add `hello-caps` capability negotiation to `core/protocol` + golden-fixture tests + `WebSocketRoutes` trust gate.
+- [x] Add a clean `FeatureGate` / entitlement interface in `core/domain` (`Free` vs `Pro`) so every Pro feature checks one central policy rather than scattering paywall logic across UI files.
+- [x] Set up a Cargo workspace under `native/` (`dex-quic`, `dex-media`, `dex-store`, `dex-win-bridge`) + `native/dex-mac-bridge` Swift package stub in CI.
 
 ### Phase 1 — Connection Doctor & True Multi-Device Parity (PC-to-PC + Phone-to-Phone)
 - **Connection Doctor:**

@@ -1,33 +1,44 @@
 # DeX — Feature Reference
 
-> Source of truth for the product's feature surface. Every fact here was verified against the
-> live codebase (master @ `60c306e`, 2026-08-28). Companions to this file:
+> Source of truth for the product's feature surface. Verified against the live shared core,
+> native Rust/Swift crates, cloud server, and documentation (master @ `f9f51c4` + Phase 0/9
+> audit). Companions to this file: [ROADMAP.md](docs/ROADMAP.md) (product blueprint & Free/Pro
+> split), [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) (phased build plan),
 > [ARCHITECTURE.md](docs/ARCHITECTURE.md) (module graph, ports, trust model, pairing state
-> machine) and [PROTOCOL.md](docs/PROTOCOL.md) (WebSocket wire contract). If code and this
+> machine), and [PROTOCOL.md](docs/PROTOCOL.md) (WebSocket wire contract). If code and this
 > document disagree, **the code wins** — update this file.
 
 ## Product scope
 
 | Component | Location | Status |
 |-----------|----------|--------|
-| DeX Desktop (Compose Multiplatform, Windows + macOS) | `composeApp/`, `core/*`, `native/dex-quic/` | Active — shared KMP desktop + Rust HTTP/3 QUIC engine |
-| DeX Android app | `DeX/`, `native/dex-quic/` | Active — unified Rust HTTP/3 QUIC client (`libdex_quic.so`, 16 KB aligned) + shared SHA-256 TOFU pinning |
+| Shared KMP Core (`protocol`, `domain`, `data`, `sync`, `network`, `designsystem`) | `core/*` | Active — wire contract, `FeatureGate`, domain use cases, DataStore stores, Ktor/QUIC services, shared Compose UI tokens |
+| DeX Desktop (Compose Multiplatform, Windows + macOS) | `composeApp/` | Active — floating glass dock UI & desktop platform adapters (Wave 3 UI integration tracked separately) |
+| DeX Android app | `DeX/` | Active — Play-Store-safe companion app + `scripts/play_preflight.sh` gate (Wave 3 UI integration tracked separately) |
+| Native Rust Crates (`dex-quic`, `dex-media`, `dex-store`, `dex-win-bridge`) | `native/` | Active — HTTP/3 QUIC (`dex-quic`), BLAKE3/NAL/jitter pacer/MP4 muxer (`dex-media`), AEAD WAL+FTS5 store (`dex-store`), Win32/WinRT bridge (`dex-win-bridge`) |
+| macOS Native Bridge (Swift `.dylib` C ABI) | `native/dex-mac-bridge/` | Active — AppKit pasteboard privacy, CoreBluetooth rotating beacon, IOKit battery, ScreenCaptureKit, Network/Firewall probes |
 | DeXShareTarget (Rust `windows-rs` MSIX Share Target shim) | `DeXShareTarget/` | Active — zero-.NET native WinRT shim |
-| DeX Cloud Relay & Sync Host (Rust `axum`/`tokio`) | `server/rust/` | Active — streaming E2EE relay, punch rendezvous, HLC sync |
+| DeX Cloud Relay & Sync Host (Rust `axum`/`tokio`) | `server/rust/` | Active — streaming E2EE relay, E2EE offline mailbox, punch rendezvous, multi-device roster, HLC sync, entitlement checks |
+| Product Website (Astro static site) | `website/` | Active — aligned with `docs/ROADMAP.md` (`$0` Free vs `$29` one-time Pro) |
 | Legacy WPF/C#/PowerShell implementation | `Archived_Legacy_WPF/` | Retired, read-only archive |
 
 ## Network surface
 
 | Port | Protocol | Binding | Purpose |
 |------|----------|---------|---------|
-| 48424 | HTTPS + WSS (`/ws`) | 0.0.0.0 | Primary: discovery info, LocalSend v2 control/fallback transfers, WebSocket control channel (`Alt-Svc` advertises HTTP/3 on 48423) |
-| 48423 | HTTP/3 (QUIC) | 0.0.0.0 | High-speed transfer streams (`DeXPorts.QUIC`, unified Rust `dex-quic` `quinn`+`h3`+`rustls` with SHA-256 leaf-cert TOFU pinning on both Desktop & Android, allowlisted LAN routes only) |
+| 48424 | HTTPS + WSS (`/ws`) | 0.0.0.0 | Primary: discovery info, LocalSend v2 control/fallback transfers, authenticated media range streaming (`/api/dex/media/stream/{token}`), WebSocket control channel (`Alt-Svc` advertises HTTP/3 on 48423) |
+| 48423 | HTTP/3 (QUIC) | 0.0.0.0 | High-speed transfer, thumbnail batch, and media streams (`DeXPorts.QUIC`, unified Rust `dex-quic` `quinn`+`h3`+`rustls` with SHA-256 leaf-cert TOFU pinning on Desktop & Android, allowlisted LAN routes only) |
 | 48426 | HTTP | 0.0.0.0 | TCP fallback pull — downloads only on transient transport failure, never downgraded on TLS pin mismatch (`DeXPorts.PULL`) |
 | 48425 | HTTP | 127.0.0.1 | Loopback-only: Google OAuth browser-redirect listener + control plane (`DeXPorts.OAUTH_CALLBACK`) |
-| 28425 | HTTP | 127.0.0.1 | Loopback-only control endpoints (settings/sign-in triggers from the UI process) |
+| 28425 | HTTP | 127.0.0.1 | Loopback-only control endpoints (settings/sign-in triggers and Share Target intake on `/local/*`) |
 
 Server wiring: `core/network/src/desktopMain/.../server/DeXServer.kt`; route groups under
-`server/routes/` (device, share, control, webSocket, fileExplorer, clipboard, settings).
+`server/routes/` (`device`, `share`, `control`, `webSocket`, `fileExplorer`, `clipboard`,
+`settings`, `wallpaper`, `mediaStream`).
+
+Cloud host endpoints (`server/rust/`): `GET /healthz`, `POST /sync/v1/exchange`,
+`GET /punch/register` & `GET /punch/resolve`, `POST/GET /relay/v1/session/...` (Pro-gated),
+`POST/GET/DELETE /mailbox/v1/*` (Pro-gated E2EE offline queue), and `/roster/v1/*`.
 
 ---
 
@@ -137,16 +148,30 @@ Additional transfer features:
 - **Reverse pull** — the desktop can request the phone to push specified files back via standard
   LocalSend upload; progress surfaces in `PullProgressDock`.
 
-## 8. Screen mirroring
+## 8. Screen mirroring (view-only, Play-Store-safe)
 
-- `mirror-start` / `mirror-stop` over the WebSocket; binary frames follow on the same socket.
-- `MirrorWindow` — portrait/landscape rotation toggle; incoming frames are decoded off the UI
-  thread (a malformed frame keeps the last good bitmap instead of crashing composition).
+- `mirror-start` / `mirror-config` / `mirror-stop` over `/ws` (strictly trust-gated;
+  `PausedFeatures.SCREEN_MIRROR_ENABLED = true`); video/audio payload metadata advertises QUIC
+  port (`48423`), H.264/HEVC codec, and Opus audio, while binary `/ws` frames enforce
+  `IMirrorEngine.MAX_MIRROR_FRAME_BYTES`.
+- `native/dex-media` supplies H.264/HEVC NAL depacketization, adaptive frame pacing/jitter
+  buffering, and zero-copy MP4 muxing for local recordings.
+- `MirrorWindow` — portrait/landscape rotation toggle; incoming frames decode off the UI
+  thread (malformed frames keep the last good bitmap instead of crashing composition).
 
-## 9. Clipboard sync
+## 9. Clipboard Hub & Privacy Guard
 
-- `set-clipboard` WebSocket push; the receiver remembers its own last push to avoid echo loops.
-- Desktop-side native interop via `ClipboardSyncService` (JNA).
+- `clipboard-push` v2 (text + `imageTransferId` image clips up to 15 MB) and backward-compatible
+  `set-clipboard` in `ClipboardHubService` + `ClipboardHistoryEngine`.
+- **Automatic privacy guard** (`ClipboardPrivacyPolicy`, `OtpDetector`): blocks syncing/saving
+  password-manager sensitive flags (`ExcludeClipboardContentFromMonitorProcessing` /
+  `CanIncludeInClipboardHistory` on Windows via `dex-win-bridge`, `org.nspasteboard.ConcealedType`
+  / `TransientType` on macOS via `dex-mac-bridge`, `EXTRA_IS_SENSITIVE` on Android 13+),
+  never saves 6–8 digit OTP codes in history, supports per-app exclusions, Incognito pause,
+  content-hash + TTL echo loop prevention, and `SmartContextChipParser` (URLs, addresses/`geo:`,
+  emails, UPS/FedEx/USPS/DHL tracking).
+- **Tier split** (`FeatureGate`): Free retains up to 10 recent local clips; Pro unlocks unlimited
+  searchable history and pinned clips.
 
 ## 10. Google account (desktop)
 
@@ -196,15 +221,39 @@ Additional transfer features:
 - Fluent icon set (generated from `scripts/fluent_icons.json`) and Lottie device-connected
   animations (`device_connected.json`, `watch_connected.json`).
 
-## 14. Persistence (`core/data`, DataStore)
+## 14. Persistence (`core/data`, DataStore) & Shared Domain (`core/domain`, `core/network`)
 
 - `DeviceConfig` — identity (fingerprint, email, googleSub, identity hash rotation), DND state.
 - `DeviceManager` — paired fingerprints, tokens (`TokenCodec`), first-pair times.
-- `TransferHistory` — transfer records.
-- `PcMemory` — last PC fingerprint/IP/ports.
-- `WallpaperState` — shared wallpaper revision state. NOTE: no desktop-side consumer is wired yet;
-  the live wallpaper watcher/apply services live in the C# `DeXShareTarget/` companion.
-- `PunchState`, `TransferState`, `ProtocolDto`, `DeXPorts`, `HashUtils`.
+- `TransferHistory`, `PcMemory`, `WallpaperState` (consumed by `DesktopWallpaperService` /
+  `DesktopWallpaperWatcherService` in `core/network`), `PunchState`, `TransferState`, `ProtocolDto`,
+  `DeXPorts`, `HashUtils`.
+- **Wave 1–2 DataStores & Native Bindings**: `BatteryAlertPrefsStore`, `ClipboardHistoryDataStore`,
+  `DataStoreEntitlementStorage`, `DataStoreOfflineQueueStorage`, `DataStorePhotoBackupIndexStorage`,
+  `HandoffHistoryStore`, `NotificationPrefsStore`, `RotatingBleBeacon` (HMAC-SHA256 rotating UUID),
+  and `NativeBridgeBindings` (`dex-media`, `dex-store`, `dex-win-bridge`, `dex-mac-bridge` with
+  pure-Kotlin/JVM fallbacks).
+- **Capability Negotiation & Entitlements**: `hello-caps` (`Capabilities` in `core/protocol`,
+  `CapabilityRegistry` in `core/domain`) and single-policy `FeatureGate` (`FREE` `$0` vs `PRO`
+  `$29` one-time aligned with `docs/ROADMAP.md` Section 4).
+- **Shared Continuity Services (`core/domain` + `core/network`)**:
+  - `ConnectionDoctorEngine` / `ConnectionDoctorService` (firewall, VPN, network profile, local
+    network/mDNS diagnostics).
+  - `MultiDevicePolicy` (PC-to-PC and Phone-to-Phone parity; Free allows 1 active pair, Pro unlocks
+    unlimited pairs and PC-to-PC).
+  - `OfflineQueueEngine` / `OfflineQueueCoordinator` (dual CONTROL/DATA lanes, 24h link / 7d file
+    expiry, mtime+size integrity checks, LAN auto-drain in Free vs E2EE WAN relay in Pro).
+  - `HandoffParser` / `HandoffService` (web/map/video timestamp extraction with strict
+    `http`/`https`/`geo` scheme allowlist) & `TimelineAggregator` / `TimelineRepository`.
+  - `BatteryAlertEngine` / `BatteryMonitorService` (two-way low-battery & unplug-target hysteresis
+    alerts + quiet hours).
+  - `NotificationMirrorEngine` / `NotificationMirrorService` (per-app mute, 1–30d dismissed
+    retention, call-ring auto-pause, rotating BLE / LAN proximity hold state).
+  - `PhotoGalleryService`, `PhotoBackupPlanner` / `PhotoBackupService` /
+    `DesktopPhotoBackupFileWriter` (BLAKE3 dedup index + `YYYY/MM` backup storage, Wi-Fi-only
+    toggle, Pro-gated).
+  - `PlayOnPhoneRouter` / `MediaContinuityService` / `MediaStreamRegistry` / `MediaStreamRoutes`
+    (two-way Now Playing transport control + 3-path Pro Play on Phone routing).
 
 ## 15. Platform layer (`composeApp/.../platform`)
 
@@ -220,37 +269,71 @@ Additional transfer features:
 
 - TLS certificate generation for the HTTPS listener (`core/network/.../security`).
 - Punch rendezvous restricted to trusted sessions; constant-time token and nonce comparisons.
-- Loopback-only control plane: `/local/settings/*` and sign-in triggers are served only on
+- Every Wave 1–2 WebSocket message (`hello-caps`, `clipboard-push`, `handoff-open`, `notif-*`,
+  `proximity-state`, `photos-*`, `media-*`, `play-on-phone-*`, `mirror-*`) is trust-gated in
+  `WebSocketRoutes` and `MessageHandler`.
+- Loopback-only control plane: `/local/settings/*` and `/local/share-target` are served only on
   `127.0.0.1` (28425/48425), never on the LAN-facing listener.
-- Plaintext HTTP fallback (48426) serves downloads only — never the full application surface.
+- Authenticated `/api/dex/media/stream/{token}` serves only token-registered files with canonical
+  path confinement; plaintext HTTP fallback (48426) serves downloads only.
 - Session maps bounded against unbounded-growth DoS (advisor-plan hardening, all DONE).
 
-## 17. Companion projects (not part of the desktop codebase)
+## 17. Companion projects & native crates
 
-- **DeX Android app** (`DeX/app`) — LocalSend-compatible receiver, discovery (NSD + UDP multicast),
-  WebSocket client, background upload/download workers, NAT punch send worker, screen-mirroring
-  capture (media projection), Google Credential Manager sign-in, wallpaper preview, share-target
-  activity, onboarding and permission flows.
-- **DeXShareTarget** (C#/.NET, Windows) — Windows share-target integration, wallpaper watcher /
-  wallpaper service, Google OAuth through its Kestrel localhost API. A second, retired copy lives
-  in the read-only `Archived_Legacy_WPF/` archive.
+- **DeX Android app** (`DeX/app`) — standalone Gradle build (`DeX/`), LocalSend-compatible receiver,
+  discovery (NSD + UDP multicast), WebSocket client, background upload/download/punch workers,
+  view-only `MediaProjection` + `AudioPlaybackCapture` screen mirroring, Google Credential Manager
+  sign-in, share target + `PROCESS_TEXT`, prominent disclosures (Notification Access, Photo/Video),
+  and Play Store pre-flight gate (`scripts/play_preflight.sh` — zero banned permissions, 16 KB `.so`).
+- **DeXShareTarget** (`DeXShareTarget/`, Rust `windows-rs`) — zero-.NET Windows WinRT Share Target
+  executable (`ShareTargetActivatedEventArgs` -> loopback `POST 127.0.0.1:28425/local/share-target`).
+  The retired C#/.NET implementation lives read-only in `Archived_Legacy_WPF/`.
+- **Native Rust & Swift crates** (`native/`, `native/dex-quic/`, `native/dex-mac-bridge/`) —
+  `dex-quic` (HTTP/3 QUIC transport + media/thumbnail codecs), `dex-media` (BLAKE3, NAL framing,
+  jitter pacer, MP4 muxer), `dex-store` (AEAD WAL + FTS5 index), `dex-win-bridge`, and
+  `dex-mac-bridge` (Swift package validated on `macos-14` CI).
+- **Cloud Relay & Sync Host** (`server/rust/`) — Rust `axum`/`tokio` service (`dex-server`)
+  implementing HLC delta sync, punch rendezvous, E2EE streaming relay, E2EE offline mailbox, and
+  multi-device roster presence.
+- **Website** (`website/`) — Astro + Tailwind static site aligned with `docs/ROADMAP.md`.
 
 ## 18. Engineering
 
-- Kotlin Multiplatform modules with a single JVM target named `desktop` (`jvm("desktop")`);
-  source sets are only `commonMain`, `desktopMain`, `desktopTest`.
-- Quality gates: `spotlessCheck` formatting, desktop test suites (`:composeApp:desktopTest`,
-  `:core:network:desktopTest`), pre-commit hooks (`.githooks`).
-- Packaging: MSIX build + signing pipeline for Windows (`composeApp/packaging/windows/`).
-- Process: `advisor-plans/` ledger for risky changes, `docs/` references, `CHANGELOG.md` entries
-  with `[fix]` / `[minor]` / `[major]` tags.
+- `core/*` modules are Kotlin Multiplatform (`jvm("desktop")` + `android` targets); `composeApp` is
+  `jvm("desktop")`; `DeX/` is the standalone Android Gradle build (`ANDROID_HOME`).
+- Quality gates: `spotlessCheck` formatting, Kotlin desktop test suites (`:core:*:desktopTest`,
+  `:composeApp:desktopTest`), Rust checks (`cargo fmt --check`, `cargo clippy -- -D warnings`,
+  `cargo test`), Swift checks (`swift build && swift test` on macOS), Astro `npm run check &&
+  npm run build`, and `scripts/play_preflight.sh`.
+- Packaging: MSIX/MSI/DMG packaging pipeline (`composeApp/packaging/windows/`, `.github/workflows/release-desktop.yml`),
+  Android NDK r28 16 KB `.so` build (`scripts/build-android-quic.sh`), and `.github/workflows/validate.yml`.
+- Process: `advisor-plans/` ledger, `docs/` references (`ROADMAP.md`, `IMPLEMENTATION_PLAN.md`,
+  `PROTOCOL.md`, `ARCHITECTURE.md`), and `CHANGELOG.md`.
 
 ## Canonical verification commands
 
-```
-.\gradlew spotlessCheck                 # formatting gate
-.\gradlew :composeApp:desktopTest       # main test suite (also runs pre-commit)
-.\gradlew :composeApp:desktopJar        # produce runnable jar
-.\gradlew :core:network:desktopTest     # network engine suite
+```bash
+# Shared core modules (JVM desktop)
+./gradlew :core:data:desktopTest :core:designsystem:desktopTest :core:network:desktopTest :core:protocol:desktopTest :core:domain:desktopTest :core:sync:desktopTest --console=plain
+./gradlew spotlessCheck --no-configuration-cache --console=plain
+
+# Desktop app
+./gradlew :composeApp:desktopJar :composeApp:desktopTest --console=plain
+
+# Rust crates
+(cd native && cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace)
+(cd native/dex-quic && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo clippy --no-default-features --all-targets -- -D warnings && cargo test --no-default-features)
+(cd server/rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test)
+(cd DeXShareTarget && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test)
+
+# macOS Swift bridge (macOS 13+ / CI macos-14)
+(cd native/dex-mac-bridge && swift build && swift test)
+
+# Android app + Google Play pre-flight audit
+(cd DeX && sh ./gradlew :app:assembleDebug :app:testDebugUnitTest --console=plain)
+bash scripts/play_preflight.sh --apk DeX/app/build/outputs/apk/debug/app-debug.apk
+
+# Website
+(cd website && npm ci && npm run check && npm run build)
 ```
 

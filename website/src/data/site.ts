@@ -90,7 +90,8 @@ export const site = {
       features: [
         'Full-speed local Wi-Fi transfers & LocalSend v2 interop',
         'QR code & 6-digit PIN pairing — no account required',
-        'Two-way text & image clipboard sync with automatic password & 2FA privacy guard',
+        'Two-way text & image clipboard sync with password/2FA privacy guard, app exclusions & local history',
+        'Local Wi-Fi Offline Send Queue when devices sleep',
         'Handoff for webpages, maps, and videos at the exact timestamp',
         'Phone notifications on PC with two-way dismiss & inline chat replies',
         'Two-way Now Playing media controls (play, pause, seek, volume)',
@@ -107,9 +108,9 @@ export const site = {
       cta: 'Get Pro',
       features: [
         'Everything in Free',
-        'Cross-network & end-to-end encrypted Internet Relay transfers',
+        'Cross-network NAT punch & end-to-end encrypted Internet Relay transfers',
         'Auto Photo Backup into organized Year/Month folders on your PC',
-        'Unlimited searchable Clipboard History, pinned clips & app exclusions',
+        'Unlimited searchable Clipboard History & pinned clips',
         'Offline Send Queue delivered across the internet when devices reconnect',
         'Play on Phone — continue PC videos on your phone from the current timestamp',
         'Walk-away notification hiding via desk proximity detection',
