@@ -88,14 +88,24 @@ data class DeviceItemUiModel(
     val isCharging: Boolean = false,
     val wifiBand: String? = null,
     val wifiRssi: Int? = null,
+    val deviceType: String = "",
     val rawDevice: DiscoveredDevice? = null,
 )
+
+private fun DeviceItemUiModel.isDesktopPeer(): Boolean {
+    val role = com.dexstudios.dex.core.network.services.PeerDeviceRole.fromWire(
+        deviceType = deviceType.ifBlank { rawDevice?.info?.deviceType.orEmpty() },
+    )
+    if (role.isDesktopClass) return true
+    val combined = "${deviceType} ${modelText} ${alias}".lowercase()
+    return combined.contains("desktop") || combined.contains("laptop") || combined.contains("windows") || combined.contains("mac")
+}
 
 /**
  * DeviceListPanel:
  * - Section 1: Discovered Devices (UDP discovered, untrusted -> click initiates PIN pairing)
  * - Section 2: Your Devices (Paired trusted devices with live telemetry, battery %, and wifi band)
- * - Right-click context menus with 1:1 action routing
+ * - Right-click context menus with 1:1 action routing (including PC-to-PC and offline-queue parity)
  */
 @Composable
 fun DeviceListPanel(
@@ -107,6 +117,7 @@ fun DeviceListPanel(
     onSendFile: (DeviceItemUiModel) -> Unit = {},
     onSendClipboard: (DeviceItemUiModel) -> Unit = {},
     onSendHandoff: (DeviceItemUiModel) -> Unit = {},
+    onBrowsePhotos: (DeviceItemUiModel) -> Unit = {},
     onMirrorScreen: (DeviceItemUiModel) -> Unit = {},
     onConnectAdb: (DeviceItemUiModel) -> Unit = {},
     onDisconnectAdb: (DeviceItemUiModel) -> Unit = {},
@@ -139,14 +150,19 @@ fun DeviceListPanel(
             }
 
             items(discoveredDevices, key = { "disc_${it.fingerprint.ifBlank { it.ip }}" }) { device ->
+                val isDesktop = device.isDesktopPeer()
                 ContextMenuArea(
                     items = {
-                        listOf(
-                            ContextMenuItem("Pair with PIN") { onPairDevice(device) },
-                            ContextMenuItem("Connect ADB") { onConnectAdb(device) },
-                            ContextMenuItem("Copy IP Address") { onCopyIp(device.ip) },
-                            ContextMenuItem("Forget Device") { onForgetDevice(device) },
-                        )
+                        buildList {
+                            add(ContextMenuItem("Pair with PIN") { onPairDevice(device) })
+                            if (!isDesktop) {
+                                add(ContextMenuItem("Connect ADB") { onConnectAdb(device) })
+                            }
+                            if (device.ip.isNotBlank()) {
+                                add(ContextMenuItem("Copy IP Address") { onCopyIp(device.ip) })
+                            }
+                            add(ContextMenuItem("Forget Device") { onForgetDevice(device) })
+                        }
                     },
                 ) {
                     DeviceListItemRow(
@@ -172,20 +188,37 @@ fun DeviceListPanel(
         }
 
         items(pairedDevices, key = { "paired_${it.fingerprint.ifBlank { it.ip }}" }) { device ->
+            val isDesktop = device.isDesktopPeer()
+            val mirrorEnabled = !isDesktop && !com.dexstudios.dex.core.network.PausedFeatures.isPaused(
+                com.dexstudios.dex.core.network.PausedFeatures.SCREEN_MIRROR,
+            )
             ContextMenuArea(
                 items = {
                     buildList {
-                        add(ContextMenuItem("Device Status") { onViewDeviceStatus(device) })
-                        add(ContextMenuItem("Send Clipboard") { onSendClipboard(device) })
-                        add(ContextMenuItem("Send Link / Handoff") { onSendHandoff(device) })
-                        add(ContextMenuItem("Mirror Screen") { onMirrorScreen(device) })
-                        if (device.ip.isNotBlank()) {
-                            add(ContextMenuItem("Copy IP Address") { onCopyIp(device.ip) })
-                            if (device.isAdbConnected) {
-                                add(ContextMenuItem("Disconnect ADB") { onDisconnectAdb(device) })
-                            } else {
-                                add(ContextMenuItem("Connect ADB") { onConnectAdb(device) })
+                        if (device.isOnline) {
+                            add(ContextMenuItem("Device Status") { onViewDeviceStatus(device) })
+                            if (!isDesktop) {
+                                add(ContextMenuItem("Browse Photos") { onBrowsePhotos(device) })
                             }
+                            add(ContextMenuItem("Send Clipboard") { onSendClipboard(device) })
+                            add(ContextMenuItem("Send Link / Handoff") { onSendHandoff(device) })
+                            if (mirrorEnabled) {
+                                add(ContextMenuItem("Mirror Screen") { onMirrorScreen(device) })
+                            }
+                            if (device.ip.isNotBlank()) {
+                                add(ContextMenuItem("Copy IP Address") { onCopyIp(device.ip) })
+                                if (!isDesktop) {
+                                    if (device.isAdbConnected) {
+                                        add(ContextMenuItem("Disconnect ADB") { onDisconnectAdb(device) })
+                                    } else {
+                                        add(ContextMenuItem("Connect ADB") { onConnectAdb(device) })
+                                    }
+                                }
+                            }
+                        } else {
+                            add(ContextMenuItem("Send File (Queue Offline)") { onSendFile(device) })
+                            add(ContextMenuItem("Send Link / Handoff") { onSendHandoff(device) })
+                            add(ContextMenuItem("Device Status") { onViewDeviceStatus(device) })
                         }
                         add(ContextMenuItem("Forget Device") { onForgetDevice(device) })
                     }
@@ -225,6 +258,7 @@ private fun DeviceListItemRow(device: DeviceItemUiModel, onClick: () -> Unit, mo
     val isHovered by interactionSource.collectIsHoveredAsState()
 
     val alpha = if (device.isOnline) 1.0f else 0.5f
+    val isDesktop = device.isDesktopPeer()
 
     // WPF Kinematics: the row slides out laterally rather than lifting, which is why the lateral
     // offset stays on the caller modifier instead of using the primitive's hover lift.
@@ -266,7 +300,7 @@ private fun DeviceListItemRow(device: DeviceItemUiModel, onClick: () -> Unit, mo
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        painter = painterResource(Res.drawable.ic_fluent_smartphone),
+                        painter = painterResource(if (isDesktop) Res.drawable.ic_fluent_computer else Res.drawable.ic_fluent_smartphone),
                         contentDescription = device.alias,
                         tint = if (device.isOnline) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),

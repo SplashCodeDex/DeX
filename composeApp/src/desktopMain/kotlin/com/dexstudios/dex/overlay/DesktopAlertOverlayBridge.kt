@@ -30,7 +30,8 @@ class DesktopAlertOverlayBridge(
     private val notificationMirrorService: NotificationMirrorService,
     private val batteryMonitorService: BatteryMonitorService,
     private val handoffService: HandoffService? = null,
-    private val onOpenNotificationsPanel: (() -> Unit)? = null,
+    @Volatile
+    var onOpenNotificationsPanel: (() -> Unit)? = null,
 ) {
     private var popupsJob: Job? = null
     private var holdJob: Job? = null

@@ -64,8 +64,8 @@ import com.dexstudios.dex.core.domain.clipboard.ClipboardHistoryItem
 import com.dexstudios.dex.core.domain.clipboard.ClipboardItemKind
 import com.dexstudios.dex.core.domain.clipboard.SmartChipKind
 import com.dexstudios.dex.core.domain.clipboard.SmartContextChip
-import com.dexstudios.dex.core.domain.entitlement.EntitlementTier
 import com.dexstudios.dex.core.domain.entitlement.FeatureGate
+import com.dexstudios.dex.core.domain.entitlement.GatedFeature
 import com.dexstudios.dex.core.network.DeviceConfig
 import com.dexstudios.dex.core.network.services.ClipboardHubService
 import com.dexstudios.dex.core.network.services.HandoffService
@@ -122,7 +122,7 @@ fun ClipboardHubPanel(
     val syncEnabled by deviceConfig.clipboardSyncEnabledFlow.collectAsState()
     var showClearMenu by remember { mutableStateOf(false) }
 
-    val isPro = entitlement.tier == EntitlementTier.PRO
+    val isPro = remember(entitlement) { featureGate.isAllowed(GatedFeature.CLIPBOARD_HISTORY_UNLIMITED) }
     val (pinnedItems, recentItems) = remember(allItems, searchQuery, kindFilter) {
         hubController.filteredSections(allItems, searchQuery, kindFilter)
     }
@@ -249,6 +249,13 @@ fun ClipboardHubPanel(
                         }
                     }
                 }
+
+                DeXCloseButton(
+                    size = DeXCloseButtonSize.Small,
+                    colors = DeXCloseButtonDefaults.subtleColors(),
+                    contentDescription = "Close Clipboard Hub",
+                    onClick = onClose,
+                )
             }
         }
 

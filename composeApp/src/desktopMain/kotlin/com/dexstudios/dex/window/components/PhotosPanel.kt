@@ -69,8 +69,8 @@ import com.dexstudios.dex.core.designsystem.components.glass.kyantRim
 import com.dexstudios.dex.core.designsystem.components.glass.verticalFadingEdge
 import com.dexstudios.dex.core.designsystem.icons.DeXIcons
 import com.dexstudios.dex.core.designsystem.theme.applePalette
-import com.dexstudios.dex.core.domain.entitlement.EntitlementTier
 import com.dexstudios.dex.core.domain.entitlement.FeatureGate
+import com.dexstudios.dex.core.domain.entitlement.GatedFeature
 import com.dexstudios.dex.core.network.ClientEngine
 import com.dexstudios.dex.core.network.DiscoveryEngine
 import com.dexstudios.dex.core.network.services.PhotoBackupService
@@ -137,7 +137,7 @@ fun PhotosPanel(
     val entitlement by photosController.entitlement.collectAsState()
     val statusMessage by photosController.statusMessage.collectAsState()
 
-    val isPro = entitlement.tier == EntitlementTier.PRO
+    val isPro = remember(entitlement) { featureGate.isAllowed(GatedFeature.AUTO_PHOTO_BACKUP) }
     val albumChips = remember(discoveredAlbums) { photosController.albumChips(discoveredAlbums) }
     val filteredPhotos = remember(allPhotos, selectedAlbum) { photosController.filteredPhotos(allPhotos, selectedAlbum) }
 
@@ -194,16 +194,28 @@ fun PhotosPanel(
                     modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                 )
 
-                DeXButton(
-                    onClick = { scope.launch { photosController.loadCameraRoll(selectedAlbum) } },
-                    style = DeXButtonDefaults.compact.copy(
-                        minHeight = 30.dp,
-                        horizontalPadding = 10.dp,
-                        shadow = DeXButtonShadow.None,
-                    ),
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("Refresh", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    DeXButton(
+                        onClick = { scope.launch { photosController.loadCameraRoll(selectedAlbum) } },
+                        style = DeXButtonDefaults.compact.copy(
+                            minHeight = 30.dp,
+                            horizontalPadding = 10.dp,
+                            shadow = DeXButtonShadow.None,
+                        ),
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    ) {
+                        Text("Refresh", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    }
+
+                    DeXCloseButton(
+                        size = DeXCloseButtonSize.Small,
+                        colors = DeXCloseButtonDefaults.subtleColors(),
+                        contentDescription = "Close Photos",
+                        onClick = onClose,
+                    )
                 }
             }
 
@@ -400,7 +412,8 @@ fun PhotosPanel(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
                             Text(
-                                text = "Upgrade to DeX Pro (\$29 one-time) to automatically copy new phone photos & videos into non-destructive YYYY/MM folders on your PC with fast BLAKE3 deduplication.",
+                                text = "Upgrade to DeX Pro (\$29 one-time) to automatically copy new phone photos & videos " +
+                                    "into non-destructive YYYY/MM folders on your PC with fast BLAKE3 deduplication.",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f),
                             )
@@ -595,7 +608,8 @@ fun PhotosPanel(
                         }
 
                         Text(
-                            text = "Non-destructive YYYY/MM organization: files are saved as <BackupFolder>/YYYY/MM/<filename> with automatic duplicate detection. Deleting a photo on your phone or PC never erases backups.",
+                            text = "Non-destructive YYYY/MM organization: files are saved as <BackupFolder>/YYYY/MM/<filename> " +
+                                "with automatic duplicate detection. Deleting a photo on your phone or PC never erases backups.",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

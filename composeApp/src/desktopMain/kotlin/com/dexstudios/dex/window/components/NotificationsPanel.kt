@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -143,16 +144,23 @@ fun NotificationsPanel(
                 }
             }
 
-            FluidSegmentedPicker(
-                options = listOf(
-                    SegmentOption(false, "Active (${activeList.size})"),
-                    SegmentOption(true, "Dismissed"),
-                ),
-                selectedOption = showHistory,
-                onOptionSelected = controller::setShowDismissedHistory,
-                modifier = Modifier.width(196.dp),
+            DeXCloseButton(
+                size = DeXCloseButtonSize.Small,
+                colors = DeXCloseButtonDefaults.subtleColors(),
+                contentDescription = "Close Notifications",
+                onClick = onClose,
             )
         }
+
+        FluidSegmentedPicker(
+            options = listOf(
+                SegmentOption(false, "Active (${activeList.size})"),
+                SegmentOption(true, "Dismissed"),
+            ),
+            selectedOption = showHistory,
+            onOptionSelected = controller::setShowDismissedHistory,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         // Subtle Walk-Away Paused Banner
         AnimatedVisibility(visible = isAway) {
@@ -401,9 +409,10 @@ fun NotificationsPanel(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            if (!n.title.isNullOrBlank()) {
+                            val notifTitle = n.title
+                            if (!notifTitle.isNullOrBlank()) {
                                 Text(
-                                    text = n.title,
+                                    text = notifTitle,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -411,9 +420,10 @@ fun NotificationsPanel(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            if (!n.body.isNullOrBlank()) {
+                            val notifBody = n.body
+                            if (!notifBody.isNullOrBlank()) {
                                 Text(
-                                    text = n.body,
+                                    text = notifBody,
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2,
@@ -561,6 +571,7 @@ private fun ActiveNotificationCard(
                     )
                 }
 
+                val activeBody = notification.body
                 if (notification.messages.isNotEmpty()) {
                     notification.messages.takeLast(3).forEach { msg ->
                         Text(
@@ -571,9 +582,9 @@ private fun ActiveNotificationCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                } else if (!notification.body.isNullOrBlank()) {
+                } else if (!activeBody.isNullOrBlank()) {
                     Text(
-                        text = notification.body,
+                        text = activeBody,
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 3,

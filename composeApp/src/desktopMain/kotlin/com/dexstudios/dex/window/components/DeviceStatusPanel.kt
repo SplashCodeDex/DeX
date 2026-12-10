@@ -132,11 +132,18 @@ fun DeviceStatusPanel(
     val devicesMap by discoveryEngine.devices.collectAsState()
     val pairedFingerprints by AuthState.pairedFingerprints.collectAsState()
 
-    // Resolve connected device
+    // Resolve connected device (preferring explicitly selected device when viewing a specific peer)
     val connectedFps by WebSocketConnectionManager.connectedFingerprintsFlow.collectAsState()
-    val activeDevice = remember(devicesMap, pairedFingerprints, connectedFps) {
+    val selectedFp = controller.selectedDeviceFingerprint
+    val activeDevice = remember(devicesMap, pairedFingerprints, connectedFps, selectedFp) {
+        val explicitMatch = if (!selectedFp.isNullOrBlank()) {
+            devicesMap.values.firstOrNull { it.info.fingerprint == selectedFp }
+        } else {
+            null
+        }
         val connectedMatch = devicesMap.values.firstOrNull { it.info.fingerprint in connectedFps }
-        connectedMatch
+        explicitMatch
+            ?: connectedMatch
             ?: devicesMap.values.firstOrNull { pairedFingerprints.contains(it.info.fingerprint) }
             ?: devicesMap.values.firstOrNull()
     }

@@ -224,8 +224,15 @@ fun main() {
             )
             koin.get<com.dexstudios.dex.overlay.TransferOverlayBridge>().start()
             koin.get<com.dexstudios.dex.overlay.ClipboardOverlayBridge>().start()
-            koin.get<com.dexstudios.dex.overlay.DesktopAlertOverlayBridge>().start()
+            koin.get<com.dexstudios.dex.overlay.DesktopAlertOverlayBridge>().apply {
+                onOpenNotificationsPanel = {
+                    controller.show()
+                    controller.expandPanel(com.dexstudios.dex.window.ExpandedPanel.Notifications)
+                }
+                start()
+            }
             koin.get<com.dexstudios.dex.platform.DesktopContinuityCoordinator>().start()
+            koin.getOrNull<com.dexstudios.dex.core.network.WebSocketEngine>()?.start()
         }
 
         // 300ms Click Debounce Filter for Tray Action

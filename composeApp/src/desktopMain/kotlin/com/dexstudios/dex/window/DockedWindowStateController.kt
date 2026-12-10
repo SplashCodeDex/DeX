@@ -71,6 +71,7 @@ class DockedWindowStateController(
 
     var expandedPanel by mutableStateOf<ExpandedPanel?>(null)
     val isExpanded: Boolean get() = expandedPanel != null
+    var selectedDeviceFingerprint by mutableStateOf<String?>(null)
 
     var isDragging by mutableStateOf(false)
     var dragPending by mutableStateOf(false)
@@ -332,6 +333,7 @@ class DockedWindowStateController(
     fun collapsePanel() {
         cancelPositionAnimation()
         expandedPanel = null
+        selectedDeviceFingerprint = null
 
         val restoreX = preExpandX
         val restoreY = preExpandY

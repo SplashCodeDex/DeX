@@ -70,6 +70,7 @@ import com.dexstudios.dex.window.components.PinPairingPanel
 import com.dexstudios.dex.window.components.SettingsPanel
 import com.dexstudios.dex.window.kinematics.DockCardAnimations
 import com.dexstudios.dex.window.kinematics.DockCardPhysics
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import java.awt.datatransfer.DataFlavor
 
@@ -85,7 +86,17 @@ import java.awt.datatransfer.DataFlavor
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
-fun DockCardContent(controller: DockedWindowStateController, modifier: Modifier = Modifier, onDismiss: () -> Unit, onExitEngine: () -> Unit, pairingEngine: PairingEngine) {
+fun DockCardContent(
+    controller: DockedWindowStateController,
+    modifier: Modifier = Modifier,
+    onDismiss: () -> Unit,
+    onExitEngine: () -> Unit,
+    pairingEngine: PairingEngine,
+    multiDevicePolicy: com.dexstudios.dex.core.network.services.MultiDevicePolicy = org.koin.compose.koinInject(),
+    overlayManager: com.dexstudios.dex.overlay.OverlayManager = org.koin.compose.koinInject(),
+    webSocketEngine: com.dexstudios.dex.core.network.WebSocketEngine = org.koin.compose.koinInject(),
+) {
+    val uiScope = androidx.compose.runtime.rememberCoroutineScope()
     val pairingState by pairingEngine.state.collectAsState()
 
     // Session lifecycle mirroring the legacy panel timers: active phases surface the
@@ -565,26 +576,60 @@ fun DockCardContent(controller: DockedWindowStateController, modifier: Modifier 
                                     onExpandSettings = { controller.expandPanel(ExpandedPanel.Settings) },
                                     onContract = { controller.collapsePanel() },
                                     onPairDevice = { device ->
-                                        val active = pairingEngine.state.value
-                                        val activeFingerprint = (active as? com.dexstudios.dex.core.domain.pairing.PairingState.QrPhase)?.fingerprint
-                                            ?: (active as? com.dexstudios.dex.core.domain.pairing.PairingState.PinPhase)?.fingerprint
-                                        val isSameSession =
-                                            activeFingerprint != null &&
-                                                activeFingerprint == device.info.fingerprint &&
-                                                controller.expandedPanel == ExpandedPanel.Pairing
-                                        if (!isSameSession) {
-                                            if (active !is com.dexstudios.dex.core.domain.pairing.PairingState.Idle) {
-                                                pairingEngine.reset()
-                                            }
-                                            pairingEngine.initiatePairing(
-                                                com.dexstudios.dex.core.domain.pairing.PairingTarget(
-                                                    ip = device.ip,
-                                                    fingerprint = device.info.fingerprint,
-                                                    alias = device.info.alias,
-                                                ),
+                                        val localRole = com.dexstudios.dex.core.network.services.PeerDeviceRole.fromWire(
+                                            com.dexstudios.dex.core.network.getPlatformDeviceType(),
+                                            com.dexstudios.dex.core.network.localDeviceRole(),
+                                        )
+                                        val remoteRole = com.dexstudios.dex.core.network.services.PeerDeviceRole.fromWire(device.info.deviceType)
+                                        val policyDecision = multiDevicePolicy.evaluatePairingAllowed(
+                                            localRole = localRole,
+                                            remoteRole = remoteRole,
+                                            currentPairedFingerprints = com.dexstudios.dex.auth.AuthState.pairedFingerprints.value,
+                                            targetFingerprint = device.info.fingerprint,
+                                        )
+                                        if (policyDecision is com.dexstudios.dex.core.network.services.MultiDeviceDecision.UpgradeRequired) {
+                                            overlayManager.showToast(
+                                                message = policyDecision.reason,
+                                                variant = com.dexstudios.dex.core.designsystem.components.overlay.ToastVariant.Warning,
                                             )
+                                            return@MainMenuColumn
                                         }
-                                        controller.expandPanel(ExpandedPanel.Pairing)
+
+                                        val startLocalQrPairing = {
+                                            val active = pairingEngine.state.value
+                                            val activeFingerprint = (active as? com.dexstudios.dex.core.domain.pairing.PairingState.QrPhase)?.fingerprint
+                                                ?: (active as? com.dexstudios.dex.core.domain.pairing.PairingState.PinPhase)?.fingerprint
+                                            val isSameSession =
+                                                activeFingerprint != null &&
+                                                    activeFingerprint == device.info.fingerprint &&
+                                                    controller.expandedPanel == ExpandedPanel.Pairing
+                                            if (!isSameSession) {
+                                                if (active !is com.dexstudios.dex.core.domain.pairing.PairingState.Idle) {
+                                                    pairingEngine.reset()
+                                                }
+                                                pairingEngine.initiatePairing(
+                                                    com.dexstudios.dex.core.domain.pairing.PairingTarget(
+                                                        ip = device.ip,
+                                                        fingerprint = device.info.fingerprint,
+                                                        alias = device.info.alias,
+                                                    ),
+                                                )
+                                            }
+                                            controller.expandPanel(ExpandedPanel.Pairing)
+                                        }
+
+                                        if (remoteRole.isDesktopClass &&
+                                            !com.dexstudios.dex.core.network.server.WebSocketConnectionManager.isConnected(device.info.fingerprint)
+                                        ) {
+                                            webSocketEngine.start()
+                                            webSocketEngine.requestPairingWith(device) { delivered ->
+                                                if (!delivered) {
+                                                    uiScope.launch { startLocalQrPairing() }
+                                                }
+                                            }
+                                        } else {
+                                            startLocalQrPairing()
+                                        }
                                     },
                                     onExitEngine = onExitEngine,
                                     onDismiss = onDismiss,

@@ -903,6 +903,7 @@ fun FileExplorerPanel(
                     }
                 }
             }
+            }
 
             // === Row 2: Bottom Actions Dock ===
             Column(

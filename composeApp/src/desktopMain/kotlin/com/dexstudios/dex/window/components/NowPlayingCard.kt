@@ -40,8 +40,8 @@ import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonShadow
 import com.dexstudios.dex.core.designsystem.components.glass.frostedSurface
 import com.dexstudios.dex.core.designsystem.icons.DeXIcons
 import com.dexstudios.dex.core.designsystem.theme.applePalette
-import com.dexstudios.dex.core.domain.entitlement.EntitlementTier
 import com.dexstudios.dex.core.domain.entitlement.FeatureGate
+import com.dexstudios.dex.core.domain.entitlement.GatedFeature
 import com.dexstudios.dex.core.network.DiscoveryEngine
 import com.dexstudios.dex.core.network.services.MediaContinuityService
 import com.dexstudios.dex.core.protocol.FieldNames
@@ -79,7 +79,7 @@ fun NowPlayingCard(
     val statusMessage by mediaController.statusMessage.collectAsState()
 
     val hasAnyMedia = remoteStates.isNotEmpty() || localState != null || activePlayOnPhone != null
-    val isPro = entitlement.tier == EntitlementTier.PRO
+    val isPro = remember(entitlement) { featureGate.isAllowed(GatedFeature.PLAY_ON_PHONE) }
 
     // Auto-switch to whichever source actually has live playback when the selected one is empty
     LaunchedEffect(remoteStates, localState) {

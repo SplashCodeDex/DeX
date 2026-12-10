@@ -81,9 +81,14 @@ class DockCardPlacementRegressionTest {
         )
         for (panel in ExpandedPanel.entries) {
             when (panel) {
-                ExpandedPanel.FileExplorer -> assertEquals(DockCardAnimations.CARD_WIDTH_EXPANDED.value.toInt(), panel.expandedWidth)
+                ExpandedPanel.FileExplorer,
+                ExpandedPanel.ClipboardHub,
+                ExpandedPanel.Photos,
+                -> assertEquals(DockCardAnimations.CARD_WIDTH_EXPANDED.value.toInt(), panel.expandedWidth)
 
-                ExpandedPanel.Settings -> assertEquals(DockCardAnimations.SETTINGS_WIDTH_EXPANDED.value.toInt(), panel.expandedWidth)
+                ExpandedPanel.Settings,
+                ExpandedPanel.Notifications,
+                -> assertEquals(DockCardAnimations.SETTINGS_WIDTH_EXPANDED.value.toInt(), panel.expandedWidth)
 
                 ExpandedPanel.Pairing, ExpandedPanel.DeviceStatus, ExpandedPanel.DeviceStatusTablet,
                 ExpandedPanel.DeviceStatusWatch, ExpandedPanel.DeviceStatusLaptop,
