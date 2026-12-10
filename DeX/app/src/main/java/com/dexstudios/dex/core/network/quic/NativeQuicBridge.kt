@@ -91,6 +91,16 @@ object NativeQuicBridge {
     external fun nativeOpenDownload(ip: String, port: Int, pathAndQuery: String): LongArray
 
     @JvmStatic
+    external fun nativeOpenDownloadRange(
+        ip: String,
+        port: Int,
+        pathAndQuery: String,
+        rangeStart: Long,
+        rangeEnd: Long,
+        bearerToken: String?,
+    ): LongArray
+
+    @JvmStatic
     external fun nativeReadDownloadChunk(handle: Long, outBuf: ByteArray): Int
 
     @JvmStatic

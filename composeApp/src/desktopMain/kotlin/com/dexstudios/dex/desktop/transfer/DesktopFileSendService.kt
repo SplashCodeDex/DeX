@@ -61,6 +61,8 @@ class DesktopFileSendService(
     private val discoveryEngine: DiscoveryEngine,
     private val deviceConfig: DeviceConfig,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val offlineQueueCoordinator: com.dexstudios.dex.core.network.services.OfflineQueueCoordinator? = null,
+    private val onFilesQueuedOffline: ((count: Int, targetFingerprint: String) -> Unit)? = null,
 ) {
     companion object {
         private const val MAX_CONCURRENT_UPLOADS = 3
@@ -478,6 +480,12 @@ class DesktopFileSendService(
 
         val chosenFingerprint = candidates.firstOrNull()
             ?: run {
+                val offlineTarget = preferredTargetFingerprint?.takeIf { it.isNotBlank() }
+                    ?: pairedSet.firstOrNull()
+                if (offlineQueueCoordinator != null && offlineTarget != null) {
+                    val queued = enqueueOfflineFiles(files.map { File(it.first) }, offlineTarget)
+                    if (queued > 0) return true
+                }
                 clientEngine.updateUploadState(
                     UploadState(error = "No trusted device online", isUploading = false),
                 )
@@ -487,6 +495,13 @@ class DesktopFileSendService(
             ?.info?.alias?.ifBlank { null }
             ?: knownPeerName?.takeIf { chosenFingerprint == explicitFingerprint }
             ?: "device"
+
+        val isPeerOnlineNow = WebSocketConnectionManager.isConnected(chosenFingerprint) ||
+            discoveryEngine.devices.value.values.any { it.info.fingerprint == chosenFingerprint && !it.viaRoster }
+        if (offlineQueueCoordinator != null && !isPeerOnlineNow && deviceConfig.syncHostUrl.isBlank()) {
+            val queued = enqueueOfflineFiles(files.map { File(it.first) }, chosenFingerprint)
+            if (queued > 0) return true
+        }
 
         val alias = deviceConfig.alias.ifBlank { "PC" }
 
@@ -523,21 +538,72 @@ class DesktopFileSendService(
             awaitCompletion = true,
         )
         currentCoroutineContext().ensureActive()
-        synchronized(this) {
+        val shouldQueueFallback = synchronized(this) {
             if (sessionCancelled) return false
             if (delivered) {
                 files.forEach { logSent(File(it.first), peerName) }
                 clientEngine.finishUpload(files.size, files.size)
+                false
             } else {
-                clientEngine.updateUploadState(
-                    UploadState(
-                        error = "$peerName did not complete the transfer (not connected or offer expired)",
-                        isUploading = false,
-                    ),
-                )
+                offlineQueueCoordinator != null
+            }
+        }
+        if (shouldQueueFallback) {
+            val queued = enqueueOfflineFiles(files.map { File(it.first) }, chosenFingerprint)
+            if (queued > 0) return true
+        }
+        if (!delivered) {
+            synchronized(this) {
+                if (!sessionCancelled) {
+                    clientEngine.updateUploadState(
+                        UploadState(
+                            error = "$peerName did not complete the transfer (not connected or offer expired)",
+                            isUploading = false,
+                        ),
+                    )
+                }
             }
         }
         return delivered
+    }
+
+    /**
+     * Enqueues [files] into [offlineQueueCoordinator] with `(mtime, byteSize)` integrity
+     * metadata so they automatically drain FIFO when [targetFingerprint] reconnects.
+     */
+    suspend fun enqueueOfflineFiles(files: List<File>, targetFingerprint: String): Int {
+        val coordinator = offlineQueueCoordinator ?: return 0
+        if (targetFingerprint.isBlank()) return 0
+        val regularFiles = files.filter { it.isFile }
+        if (regularFiles.isEmpty()) return 0
+
+        var count = 0
+        for (file in regularFiles) {
+            val ext = file.extension.lowercase()
+            val isImg = ext in setOf("jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "bmp")
+            if (isImg) {
+                coordinator.enqueueImage(
+                    targetFingerprint = targetFingerprint,
+                    filePath = file.absolutePath,
+                    displayName = file.name,
+                    expectedMtimeMillis = file.lastModified(),
+                    expectedByteSize = file.length(),
+                )
+            } else {
+                coordinator.enqueueFile(
+                    targetFingerprint = targetFingerprint,
+                    filePath = file.absolutePath,
+                    displayName = file.name,
+                    expectedMtimeMillis = file.lastModified(),
+                    expectedByteSize = file.length(),
+                )
+            }
+            count++
+        }
+        clientEngine.updateUploadState(UploadState(isUploading = false, isSuccess = false, error = null))
+        onFilesQueuedOffline?.invoke(count, targetFingerprint)
+        Logger.i("[DesktopFileSendService] Queued $count file(s) offline for $targetFingerprint")
+        return count
     }
 
     private suspend fun sendViaWanRelay(files: List<Pair<String, String?>>, targetFingerprint: String, peerName: String, alias: String): Boolean {

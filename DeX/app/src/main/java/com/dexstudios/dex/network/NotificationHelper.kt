@@ -28,6 +28,7 @@ class NotificationHelper(private val context: Context) {
         const val CHANNEL_UPLOAD = "upload_channel_v2"
         const val CHANNEL_DOWNLOAD = "download_channel_v2"
         const val CHANNEL_PUNCH = "punch_channel_v2"
+        const val CHANNEL_BATTERY_ALERTS = "dex_battery_alerts_channel_v1"
     }
 
     init {
@@ -305,6 +306,41 @@ class NotificationHelper(private val context: Context) {
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.notify("pending_share_saved".hashCode(), notification)
+    }
+
+    /** Shows a two-way battery alert (e.g. connected laptop battery low or reached unplug target). */
+    fun showBatteryAlertNotification(alert: com.dexstudios.dex.core.domain.battery.BatteryAlert) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val channel = NotificationChannel(
+            CHANNEL_BATTERY_ALERTS,
+            context.getString(R.string.notif_channel_battery_title),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            group = GROUP_CONNECTIVITY
+            description = context.getString(R.string.notif_channel_battery_desc)
+            setShowBadge(false)
+        }
+        nm.createNotificationChannel(channel)
+
+        val (title, body) = when (alert.kind) {
+            com.dexstudios.dex.core.domain.battery.BatteryAlertKind.LOW_BATTERY ->
+                context.getString(R.string.battery_alert_low_title, alert.deviceAlias) to
+                    context.getString(R.string.battery_alert_low_desc, alert.deviceAlias, alert.batteryPct)
+
+            com.dexstudios.dex.core.domain.battery.BatteryAlertKind.UNPLUG_TARGET_REACHED ->
+                context.getString(R.string.battery_alert_unplug_title, alert.deviceAlias) to
+                    context.getString(R.string.battery_alert_unplug_desc, alert.deviceAlias, alert.batteryPct)
+        }
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_BATTERY_ALERTS)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setSmallIcon(R.drawable.ic_stat_dex)
+            .setBadgeIconType(NotificationCompat.BADGE_ICON_NONE)
+            .setAutoCancel(true)
+            .build()
+
+        nm.notify("battery_${alert.deviceFingerprint}_${alert.kind.name}".hashCode(), notification)
     }
 
     private fun pendingShareNotificationId(fingerprint: String): Int = "pending_share_$fingerprint".hashCode()

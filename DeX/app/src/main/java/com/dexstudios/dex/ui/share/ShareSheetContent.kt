@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -47,18 +46,13 @@ import com.dexstudios.dex.ui.util.Formatters
 import org.jetbrains.compose.resources.painterResource
 
 /**
- * Device picker body for the share flow. Host-agnostic by design: it renders
- * identically inside the activity-hosted bottom sheet and inside the system
- * overlay panel ([ShareOverlayWindow]), so both surfaces stay behaviorally
- * identical by construction instead of by duplicated markup.
+ * Device picker body for the share flow inside the translucent bottom sheet.
  */
 @Composable
 fun ShareTargetSheetContent(
     sharedUris: List<Uri>,
     trustedDevices: List<DiscoveredDevice>,
     untrustedDevices: List<DiscoveredDevice>,
-    showOverlayOptIn: Boolean,
-    onEnableOverlay: () -> Unit,
     onSaveToSandbox: () -> Unit,
     onSendToDevice: (DiscoveredDevice) -> Unit,
 ) {
@@ -119,11 +113,6 @@ fun ShareTargetSheetContent(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        if (showOverlayOptIn) {
-            OverlayOptInRow(onClick = onEnableOverlay)
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-
         DeXButton(
             onClick = onSaveToSandbox,
             modifier = Modifier.fillMaxWidth().height(56.dp),
@@ -140,46 +129,6 @@ fun ShareTargetSheetContent(
                 "Save to Local DeX Sandbox",
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-        }
-    }
-}
-
-/**
- * One-tap route to the system "Display over other apps" settings. Shown only while
- * the permission is missing — once granted, the share panel upgrades to a true
- * overlay and this row disappears with the fallback branch.
- */
-@Composable
-private fun OverlayOptInRow(onClick: () -> Unit) {
-    val rowStyle = remember {
-        DeXButtonDefaults.listRow.copy(
-            shape = RoundedCornerShape(16.dp),
-            verticalPadding = 12.dp,
-            contentGap = 12.dp,
-        )
-    }
-    DeXButton(
-        onClick = onClick,
-        style = rowStyle,
-        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-    ) {
-        Icon(
-            painter = painterResource(DeXIcons.IosShare),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.share_enable_overlay_title),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(R.string.share_enable_overlay_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             )
         }
     }
@@ -222,9 +171,9 @@ private fun CompactDeviceCard(device: DiscoveredDevice, onClick: () -> Unit) {
 }
 
 /**
- * Upload lifecycle body (progress / success / failure) shared by both hosts.
- * All state transitions are injected so neither the activity nor the overlay
- * window needs to know how cancellation or retry is performed.
+ * Upload lifecycle body (progress / success / failure) for the share bottom sheet.
+ * All state transitions are injected so the UI stays decoupled from how
+ * cancellation or retry is performed.
  */
 @Composable
 fun UploadProgressContent(uploadState: UploadState, onCancel: () -> Unit, onDone: () -> Unit, onRetry: () -> Unit) {

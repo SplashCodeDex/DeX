@@ -1,12 +1,32 @@
 package com.dexstudios.dex.window
+
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,6 +39,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton
@@ -29,31 +50,46 @@ import com.dexstudios.dex.core.designsystem.components.buttons.DeXCloseButtonSiz
 import com.dexstudios.dex.core.designsystem.generated.resources.Res
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_rotate
 import com.dexstudios.dex.core.designsystem.generated.resources.ic_fluent_smartphone
+import com.dexstudios.dex.core.designsystem.icons.DeXIcons
 import com.dexstudios.dex.core.designsystem.theme.DeXTheme
+import com.dexstudios.dex.core.designsystem.theme.applePalette
 import com.dexstudios.dex.core.protocol.MessageTypes
 import com.dexstudios.dex.core.protocol.ProtocolEnvelope
+import com.dexstudios.dex.platform.DesktopClipboardBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.painterResource
+import org.koin.compose.koinInject
 
 private val mirrorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+/**
+ * Polished Play-Store-safe View-Only Screen Mirroring Window (Deliverable 8):
+ * - Smooth off-UI-thread frame decoding
+ * - Audio mute/unmute toggle
+ * - Portrait/landscape rotation & fullscreen toggle
+ * - 1-click Screenshot (copies to PC clipboard + saves PNG to `~/Downloads/DeX`)
+ * - MP4 Recording toggle (`NativeMediaBridge` MP4 muxer with live timer badge & safe fallback)
+ * - Clear "View-only" badge
+ */
 @Composable
-fun MirrorWindow(onClose: () -> Unit, peerName: String = "Connected Phone", mirrorEngine: com.dexstudios.dex.core.network.IMirrorEngine = org.koin.compose.koinInject()) {
+fun MirrorWindow(
+    onClose: () -> Unit,
+    peerName: String = "Connected Phone",
+    mirrorEngine: com.dexstudios.dex.core.network.IMirrorEngine = koinInject(),
+    clipboardBridge: DesktopClipboardBridge = koinInject(),
+) {
     val windowState = rememberWindowState(
         size = DpSize(420.dp, 840.dp),
         position = WindowPosition.PlatformDefault,
     )
 
-    var isLandscape by remember { mutableStateOf(false) }
-
-    // Screen mirroring is PAUSED (PausedFeatures.SCREEN_MIRROR): this window never subscribes
-    // to frames and never broadcasts mirror-start, so no capture is triggered on the phone and
-    // nothing is decoded here. The dock entry is gated in MainMenuColumn; this branch is the
-    // safety net that keeps a forced open from streaming anything.
+    // Safety net in case PausedFeatures.SCREEN_MIRROR is ever re-paused via build flag.
     if (com.dexstudios.dex.core.network.PausedFeatures.isPaused(com.dexstudios.dex.core.network.PausedFeatures.SCREEN_MIRROR)) {
         Window(
             onCloseRequest = onClose,
@@ -79,14 +115,54 @@ fun MirrorWindow(onClose: () -> Unit, peerName: String = "Connected Phone", mirr
         return
     }
 
-    val frameBytes by mirrorEngine.latestFrame.collectAsState()
+    val sessionController = remember(mirrorEngine, clipboardBridge) {
+        MirrorSessionController(
+            mirrorEngine = mirrorEngine,
+            clipboardBridge = clipboardBridge,
+        )
+    }
 
-    // Decode off the UI thread: Image.makeFromEncoded on every incoming frame during
-    // composition stalled composition at phone frame rates. A malformed frame keeps the
-    // last good bitmap instead of crashing composition (silent by design: a hostile or
-    // glitchy stream would otherwise spam one log line per frame).
+    val frameBytes by mirrorEngine.latestFrame.collectAsState()
+    val isAudioMuted by sessionController.isAudioMuted.collectAsState()
+    val isLandscape by sessionController.isLandscape.collectAsState()
+    val isFullscreen by sessionController.isFullscreen.collectAsState()
+    val isRecording by sessionController.isRecording.collectAsState()
+    val recordingElapsedSec by sessionController.recordingElapsedSec.collectAsState()
+    val statusToast by sessionController.statusToast.collectAsState()
+
+    // Forward incoming video frames to active MP4 recording session off the UI thread.
+    LaunchedEffect(frameBytes, isRecording) {
+        val bytes = frameBytes
+        if (isRecording && bytes != null) {
+            withContext(Dispatchers.IO) {
+                sessionController.onVideoFrameArrived(bytes)
+            }
+        }
+    }
+
+    // Drive live recording timer badge while recording.
+    LaunchedEffect(isRecording) {
+        while (isActive && isRecording) {
+            sessionController.tickRecordingTimer()
+            delay(500L)
+        }
+    }
+
+    // Auto-clear transient status pills after 3s.
+    LaunchedEffect(statusToast) {
+        if (statusToast != null) {
+            delay(3_000L)
+            sessionController.clearStatusToast()
+        }
+    }
+
+    // Sync fullscreen state with Compose WindowState.
+    LaunchedEffect(isFullscreen) {
+        windowState.placement = if (isFullscreen) WindowPlacement.Fullscreen else WindowPlacement.Floating
+    }
+
+    // Decode off the UI thread so frame updates never stall composition.
     val latestFrame by produceState<ImageBitmap?>(initialValue = null, key1 = frameBytes) {
-        // Local capture: delegated properties cannot be smart-cast inside the producer.
         val bytes = frameBytes
         if (bytes == null) {
             value = null
@@ -100,8 +176,6 @@ fun MirrorWindow(onClose: () -> Unit, peerName: String = "Connected Phone", mirr
         }
     }
 
-    // Live frame aspect ratio drives the landscape window size so the video fills
-    // without letterboxing regardless of the phone's orientation/resolution
     val frameAspect = latestFrame?.let { it.width.toFloat() / it.height.toFloat() } ?: 0f
     val landscapeWidth = 840f
     val landscapeHeight = if (frameAspect > 0f) {
@@ -116,6 +190,7 @@ fun MirrorWindow(onClose: () -> Unit, peerName: String = "Connected Phone", mirr
 
     DisposableEffect(Unit) {
         onDispose {
+            sessionController.dispose()
             mirrorEngine.stop()
             mirrorScope.launch {
                 com.dexstudios.dex.core.network.server.WebSocketConnectionManager.broadcastToPaired(ProtocolEnvelope.envelopeOf(MessageTypes.MIRROR_STOP))
@@ -126,18 +201,17 @@ fun MirrorWindow(onClose: () -> Unit, peerName: String = "Connected Phone", mirr
     Window(
         onCloseRequest = onClose,
         state = windowState,
-        title = "DeX Mirror — $peerName",
+        title = "DeX Mirror (View-Only) — $peerName",
         alwaysOnTop = false,
     ) {
         DeXTheme {
+            val palette = applePalette()
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    // Video letterbox stays pure black in both themes (cinema standard);
-                    // the old purple-tinted hex was a dark-theme-only artifact.
                     .background(Color.Black),
             ) {
-                // Local capture: delegated property cannot be smart-cast to non-null.
                 val currentFrame = latestFrame
                 if (currentFrame != null) {
                     Image(
@@ -147,7 +221,6 @@ fun MirrorWindow(onClose: () -> Unit, peerName: String = "Connected Phone", mirr
                         contentScale = ContentScale.Fit,
                     )
                 } else {
-                    // Waiting for stream / Idle state
                     Column(
                         modifier = Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -174,15 +247,15 @@ fun MirrorWindow(onClose: () -> Unit, peerName: String = "Connected Phone", mirr
                             text = "Mirroring $peerName",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = Color.White,
                         )
 
                         Spacer(modifier = Modifier.height(6.dp))
 
                         Text(
-                            text = "Waiting for display stream...",
+                            text = "Waiting for display stream (View-only)...",
                             fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Color.White.copy(alpha = 0.72f),
                         )
 
                         Spacer(modifier = Modifier.height(20.dp))
@@ -195,70 +268,197 @@ fun MirrorWindow(onClose: () -> Unit, peerName: String = "Connected Phone", mirr
                     }
                 }
 
-                // Floating Control Overlay (Top Bar)
+                // Floating Top Control Overlay
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .padding(14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(Color.Black.copy(alpha = 0.65f))
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    // Left Status Badges: LIVE + View-only + REC Timer
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Color.Black.copy(alpha = 0.68f))
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(if (currentFrame != null) palette.green.default else MaterialTheme.colorScheme.primary),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "LIVE",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                )
+                            }
+                        }
+
+                        // Play-Store-safe View-Only indicator badge
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Color.Black.copy(alpha = 0.68f))
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                text = "View-only",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White.copy(alpha = 0.88f),
+                            )
+                        }
+
+                        // Live Recording Timer Badge
+                        AnimatedVisibility(visible = isRecording) {
                             Box(
                                 modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "LIVE",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                            )
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(palette.red.default.copy(alpha = 0.85f))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                            ) {
+                                Text(
+                                    text = "REC ${MirrorSessionController.formatTimer(recordingElapsedSec)}",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                )
+                            }
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Right Controls: Screenshot, Record MP4, Mute Audio, Rotate, Fullscreen, Close
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // 1-Click Screenshot
                         DeXButton(
                             onClick = {
-                                isLandscape = !isLandscape
-                                windowState.size = if (isLandscape) {
-                                    DpSize(landscapeWidth.dp, landscapeHeight.dp)
-                                } else {
-                                    DpSize(420.dp, 840.dp)
+                                mirrorScope.launch {
+                                    sessionController.captureScreenshot(frameBytes)
                                 }
                             },
-                            style = DeXButtonDefaults.icon.copy(
-                                minWidth = 36.dp,
-                                minHeight = 36.dp,
-                            ),
-                            containerColor = Color.Black.copy(alpha = 0.65f),
+                            style = DeXButtonDefaults.icon.copy(minWidth = 34.dp, minHeight = 34.dp),
+                            containerColor = Color.Black.copy(alpha = 0.68f),
+                        ) {
+                            Icon(
+                                painter = painterResource(DeXIcons.PhotoCamera),
+                                contentDescription = "Screenshot",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+
+                        // MP4 Recording Toggle
+                        DeXButton(
+                            onClick = { sessionController.toggleRecording() },
+                            style = DeXButtonDefaults.icon.copy(minWidth = 34.dp, minHeight = 34.dp),
+                            containerColor = if (isRecording) palette.red.default else Color.Black.copy(alpha = 0.68f),
+                        ) {
+                            Icon(
+                                painter = painterResource(DeXIcons.VideoCamera),
+                                contentDescription = if (isRecording) "Stop Recording" else "Record MP4",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+
+                        // Audio Mute / Unmute Toggle
+                        DeXButton(
+                            onClick = { sessionController.toggleAudioMute() },
+                            style = DeXButtonDefaults.compact.copy(minHeight = 34.dp, horizontalPadding = 8.dp),
+                            containerColor = if (isAudioMuted) palette.orange.default.copy(alpha = 0.78f) else Color.Black.copy(alpha = 0.68f),
+                        ) {
+                            Icon(
+                                painter = painterResource(DeXIcons.MusicNote),
+                                contentDescription = if (isAudioMuted) "Unmute Audio" else "Mute Audio",
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = if (isAudioMuted) "Muted" else "Audio",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                            )
+                        }
+
+                        // Portrait / Landscape Rotate
+                        DeXButton(
+                            onClick = {
+                                val nextLandscape = sessionController.toggleLandscape()
+                                if (!isFullscreen) {
+                                    windowState.size = if (nextLandscape) {
+                                        DpSize(landscapeWidth.dp, landscapeHeight.dp)
+                                    } else {
+                                        DpSize(420.dp, 840.dp)
+                                    }
+                                }
+                            },
+                            style = DeXButtonDefaults.icon.copy(minWidth = 34.dp, minHeight = 34.dp),
+                            containerColor = Color.Black.copy(alpha = 0.68f),
                         ) {
                             Icon(
                                 painter = painterResource(Res.drawable.ic_fluent_rotate),
                                 contentDescription = "Rotate",
                                 tint = Color.White,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+
+                        // Fullscreen Toggle
+                        DeXButton(
+                            onClick = { sessionController.toggleFullscreen() },
+                            style = DeXButtonDefaults.compact.copy(minHeight = 34.dp, horizontalPadding = 8.dp),
+                            containerColor = Color.Black.copy(alpha = 0.68f),
+                        ) {
+                            Text(
+                                text = if (isFullscreen) "Exit Full" else "Full",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
                             )
                         }
 
                         DeXCloseButton(
                             size = DeXCloseButtonSize.Large,
                             colors = DeXCloseButtonDefaults.glassColors(
-                                containerColor = Color.Black.copy(alpha = 0.65f),
+                                containerColor = Color.Black.copy(alpha = 0.68f),
                                 contentColor = Color.White,
-                                hoverContainerColor = Color.Black.copy(alpha = 0.85f),
+                                hoverContainerColor = Color.Black.copy(alpha = 0.88f),
                             ),
                             contentDescription = "Disconnect",
                             onClick = onClose,
+                        )
+                    }
+                }
+
+                // Bottom Status Toast Overlay (Screenshot / Recording / Audio feedback)
+                AnimatedVisibility(
+                    visible = statusToast != null,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 18.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color.Black.copy(alpha = 0.78f))
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                    ) {
+                        Text(
+                            text = statusToast.orEmpty(),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White,
                         )
                     }
                 }

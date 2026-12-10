@@ -25,14 +25,30 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import timber.log.Timber
+import java.util.Base64
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Coordinates pairing handshakes, race-condition resolution, PIN challenge lifecycle,
- * and zero-knowledge identity challenge proofs (Plan 024 Phase 3).
+ * and zero-knowledge identity challenge proofs (Plan 024 Phase 3 + Wave 2 mutual HMAC proof).
  */
-class PairingCoordinator(private val deviceConfig: DeviceConfig, private val context: Context, private val notificationHelper: NotificationHelper, private val sendMessage: (String) -> Unit) {
+class PairingCoordinator(
+    private val deviceConfig: DeviceConfig,
+    private val context: Context,
+    private val notificationHelper: NotificationHelper,
+    private val sendMessage: (String) -> Unit,
+    private val peerFingerprintProvider: () -> String? = { null },
+    private val onSessionTrusted: ((String) -> Unit)? = null,
+) {
     private val json = ProtocolEnvelope.json
+
+    @Volatile
+    var pendingChallengeNonce: ByteArray? = null
+        private set
+
+    fun clearPendingIdentityChallenge() {
+        pendingChallengeNonce = null
+    }
 
     fun handlePairPrompt(dataElement: JsonElement) {
         val pairReq = json.decodeFromJsonElement<PairRequestDto>(dataElement)
@@ -99,36 +115,45 @@ class PairingCoordinator(private val deviceConfig: DeviceConfig, private val con
     }
 
     /**
-     * PIN pairing was granted by the PC. Persist both paired fingerprint and token.
+     * PIN pairing was granted by the PC. Persist both paired fingerprint and token and promote session trust.
      */
     fun handlePairAccepted(dataElement: JsonElement) {
         val obj = dataElement as? JsonObject ?: return
-        val token = obj["token"]?.jsonPrimitive?.contentOrNull ?: return
-        val pcFingerprint = obj["fingerprint"]?.jsonPrimitive?.contentOrNull
+        val token = obj[FieldNames.TOKEN]?.jsonPrimitive?.contentOrNull ?: return
+        val pcFingerprint = peerFingerprintProvider()?.takeIf { it.isNotBlank() }
+            ?: obj[FieldNames.FINGERPRINT]?.jsonPrimitive?.contentOrNull
         if (!pcFingerprint.isNullOrBlank()) {
             DeviceManager.savePairedFingerprint(pcFingerprint)
             DeviceManager.savePairedToken(pcFingerprint, token)
-            Timber.i("Pairing accepted by PC, stored pairing token for $pcFingerprint")
+            Timber.i("Pairing accepted by peer, stored pairing token for $pcFingerprint")
+            onSessionTrusted?.invoke(pcFingerprint)
         }
     }
 
     /**
-     * Same-account proof-of-possession: the PC challenges with a random nonce; we answer
+     * Same-account proof-of-possession: the peer challenges with a random nonce; we retain
+     * the decoded nonce bytes for mutual server-MAC verification on `trust-check` and answer
      * HMAC(nonce, googleSub). Our googleSub never crosses the wire.
      */
     fun handleIdentityChallenge(dataElement: JsonElement) {
-        val nonce = (dataElement as? JsonObject)?.get("nonce")?.jsonPrimitive?.contentOrNull ?: return
+        val nonce = (dataElement as? JsonObject)?.get(FieldNames.NONCE)?.jsonPrimitive?.contentOrNull ?: return
         val sub = deviceConfig.googleSub
         if (sub.isBlank() || nonce.isBlank()) return
 
         runCatching {
-            val mac = HashUtils.hmacSha256Base64(sub, android.util.Base64.decode(nonce, android.util.Base64.NO_WRAP))
+            val nonceBytes = Base64.getDecoder().decode(nonce)
+            if (nonceBytes.isEmpty()) return
+            pendingChallengeNonce = nonceBytes
+            val mac = HashUtils.hmacSha256Base64(sub, nonceBytes)
             sendMessage(
                 ProtocolEnvelope.envelopeOf(MessageTypes.IDENTITY_PROOF) {
                     put(FieldNames.MAC, mac)
                 },
             )
-        }.onFailure { Timber.e(it, "Failed to answer identity challenge") }
+        }.onFailure {
+            pendingChallengeNonce = null
+            Timber.e(it, "Failed to answer identity challenge")
+        }
     }
 
     /**

@@ -106,11 +106,13 @@ fun DeviceListPanel(
     onViewDeviceStatus: (DeviceItemUiModel?) -> Unit = {},
     onSendFile: (DeviceItemUiModel) -> Unit = {},
     onSendClipboard: (DeviceItemUiModel) -> Unit = {},
+    onSendHandoff: (DeviceItemUiModel) -> Unit = {},
     onMirrorScreen: (DeviceItemUiModel) -> Unit = {},
     onConnectAdb: (DeviceItemUiModel) -> Unit = {},
     onDisconnectAdb: (DeviceItemUiModel) -> Unit = {},
     onCopyIp: (String) -> Unit = {},
     onForgetDevice: (DeviceItemUiModel) -> Unit = {},
+    onRunConnectionDoctor: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(modifier = modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -118,6 +120,7 @@ fun DeviceListPanel(
             item(key = "empty_state") {
                 DeviceEmptyState(
                     isVisible = isPanelVisible,
+                    onRunConnectionDoctor = onRunConnectionDoctor,
                 )
             }
         }
@@ -174,12 +177,15 @@ fun DeviceListPanel(
                     buildList {
                         add(ContextMenuItem("Device Status") { onViewDeviceStatus(device) })
                         add(ContextMenuItem("Send Clipboard") { onSendClipboard(device) })
+                        add(ContextMenuItem("Send Link / Handoff") { onSendHandoff(device) })
                         add(ContextMenuItem("Mirror Screen") { onMirrorScreen(device) })
-                        add(ContextMenuItem("Copy IP Address") { onCopyIp(device.ip) })
-                        if (device.isAdbConnected) {
-                            add(ContextMenuItem("Disconnect ADB") { onDisconnectAdb(device) })
-                        } else {
-                            add(ContextMenuItem("Connect ADB") { onConnectAdb(device) })
+                        if (device.ip.isNotBlank()) {
+                            add(ContextMenuItem("Copy IP Address") { onCopyIp(device.ip) })
+                            if (device.isAdbConnected) {
+                                add(ContextMenuItem("Disconnect ADB") { onDisconnectAdb(device) })
+                            } else {
+                                add(ContextMenuItem("Connect ADB") { onConnectAdb(device) })
+                            }
                         }
                         add(ContextMenuItem("Forget Device") { onForgetDevice(device) })
                     }
@@ -374,11 +380,14 @@ private fun DeviceListItemRow(device: DeviceItemUiModel, onClick: () -> Unit, mo
  * @param isVisible the dock card's expanded state; drives the animation's own [enabled] gate.
  */
 @Composable
-private fun DeviceEmptyState(isVisible: Boolean) {
+private fun DeviceEmptyState(
+    isVisible: Boolean,
+    onRunConnectionDoctor: () -> Unit = {},
+) {
     androidx.compose.foundation.layout.Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 16.dp, bottom = 16.dp),
+            .padding(top = 12.dp, bottom = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.foundation.layout.Column(
@@ -388,7 +397,7 @@ private fun DeviceEmptyState(isVisible: Boolean) {
             DevicesMorphAnimation(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(190.dp),
+                    .height(175.dp),
                 enabled = isVisible,
                 colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
             )
@@ -401,6 +410,32 @@ private fun DeviceEmptyState(isVisible: Boolean) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.Medium,
             )
+
+            androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(8.dp))
+
+            DeXButton(
+                onClick = onRunConnectionDoctor,
+                style = DeXButtonDefaults.compact.copy(
+                    minHeight = 28.dp,
+                    horizontalPadding = 12.dp,
+                    verticalPadding = 0.dp,
+                    shadow = DeXButtonShadow.None,
+                ),
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            ) {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_fluent_wifi),
+                    contentDescription = "Connection Doctor",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = "Connection Doctor",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
     }
 }

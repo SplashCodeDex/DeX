@@ -64,11 +64,48 @@ val desktopAppModule = module {
     }
 
     single { DeviceConfig(get(), get()) }
-    single { com.dexstudios.dex.desktop.transfer.DesktopFileSendService(get(), get(), get()) }
+    single { com.dexstudios.dex.platform.DesktopHandoffLauncher() }
+    single { com.dexstudios.dex.platform.DesktopClipboardBridge() }
     single { com.dexstudios.dex.overlay.OverlaySoundService(get(), get()) }
     single { com.dexstudios.dex.overlay.OverlayManager(get(), get()) }
+    single {
+        val overlayManager = get<com.dexstudios.dex.overlay.OverlayManager>()
+        com.dexstudios.dex.desktop.transfer.DesktopFileSendService(
+            clientEngine = get(),
+            discoveryEngine = get(),
+            deviceConfig = get(),
+            offlineQueueCoordinator = getOrNull(),
+            onFilesQueuedOffline = { count, _ ->
+                val label = if (count == 1) "1 file" else "$count files"
+                overlayManager.showToast(
+                    message = "Queued $label — will send when device reconnects",
+                    variant = com.dexstudios.dex.core.designsystem.components.overlay.ToastVariant.Info,
+                    iconResource = com.dexstudios.dex.core.designsystem.icons.DeXIcons.Send,
+                )
+            },
+        )
+    }
     single { com.dexstudios.dex.overlay.TransferOverlayBridge(get(), get(), get(), get()) }
     single { com.dexstudios.dex.overlay.ClipboardOverlayBridge(get(), get()) }
+    single {
+        com.dexstudios.dex.platform.DesktopContinuityCoordinator(
+            scope = get(),
+            deviceConfig = get(),
+            featureGate = get(),
+            batteryMonitorService = get(),
+            notificationMirrorService = get(),
+            mediaContinuityService = get(),
+        )
+    }
+    single {
+        com.dexstudios.dex.overlay.DesktopAlertOverlayBridge(
+            scope = get(),
+            overlayManager = get(),
+            notificationMirrorService = get(),
+            batteryMonitorService = get(),
+            handoffService = getOrNull(),
+        )
+    }
 }
 
 fun main() {
@@ -84,26 +121,39 @@ fun main() {
         Thread({ DesktopShutdownCoordinator.stopAllServices() }, "dex-shutdown"),
     )
 
-    val discoveryEngine = org.koin.java.KoinJavaComponent.getKoin().get<com.dexstudios.dex.core.network.DiscoveryEngine>()
+    val koinAtStartup = org.koin.java.KoinJavaComponent.getKoin()
+    val discoveryEngine = koinAtStartup.get<com.dexstudios.dex.core.network.DiscoveryEngine>()
     discoveryEngine.startDiscovery()
 
-    // Hydrate persisted pairing trust (fingerprints + tokens) BEFORE the server accepts any
-    // connection; without this AuthState starts empty and savePaired* hits an uninitialized
-    // DataStore, silently breaking PIN-pair acceptance and cross-restart trust. A corrupt
-    // store must degrade to empty trust, never block the app from starting.
+    // Hydrate persisted pairing trust (fingerprints + tokens) AND all Wave 2 DataStore-backed
+    // stores (entitlements, offline queue, clipboard hub, handoff timeline, notifications,
+    // photo backup, battery alert prefs) BEFORE the server accepts any connection.
     runBlocking {
         runCatching {
             com.dexstudios.dex.core.network.DeviceManager.init(
-                org.koin.java.KoinJavaComponent.getKoin().get<DataStore<Preferences>>(),
+                koinAtStartup.get<DataStore<Preferences>>(),
             )
         }.onFailure { e ->
             java.util.logging.Logger.getLogger("DeX").warning(
                 "Pairing trust store failed to load; starting with empty trust. ${e::class.simpleName}: ${e.message}",
             )
         }
+        runCatching {
+            com.dexstudios.dex.core.network.di.hydrateWave2Stores(koinAtStartup)
+        }.onFailure { e ->
+            java.util.logging.Logger.getLogger("DeX").warning(
+                "Wave 2 stores failed to hydrate; continuing with defaults. ${e::class.simpleName}: ${e.message}",
+            )
+        }
     }
 
-    val shareTargetSender = org.koin.java.KoinJavaComponent.getKoin().get<com.dexstudios.dex.desktop.transfer.DesktopFileSendService>()
+    // Wire inbound Handoff launcher so validated http/https/geo links open safely in OS browser/Maps.
+    val handoffLauncher = koinAtStartup.get<com.dexstudios.dex.platform.DesktopHandoffLauncher>()
+    koinAtStartup.getOrNull<com.dexstudios.dex.core.network.services.HandoffService>()?.platformLauncher = { parsed ->
+        handoffLauncher.openValidatedHandoff(parsed)
+    }
+
+    val shareTargetSender = koinAtStartup.get<com.dexstudios.dex.desktop.transfer.DesktopFileSendService>()
     com.dexstudios.dex.core.network.server.routes.onLocalShareTargetFiles = { sharedFiles ->
         shareTargetSender.sendMixed(sharedFiles)
     }
@@ -132,6 +182,15 @@ fun main() {
         LaunchedEffect(Unit) {
             val koin = org.koin.java.KoinJavaComponent.getKoin()
             val deviceConfig = koin.get<DeviceConfig>()
+            val overlayManager = koin.get<com.dexstudios.dex.overlay.OverlayManager>()
+
+            // Keep OverlayManager DND state synchronized with persisted DeviceConfig preference.
+            overlayManager.setDoNotDisturb(deviceConfig.dndEnabled)
+            launch {
+                deviceConfig.dndEnabledFlow.collect { dnd ->
+                    overlayManager.setDoNotDisturb(dnd)
+                }
+            }
 
             // Download location: ReceiveStorage is the single read authority for where
             // inbound files land; this collector is its single writer, mirroring the
@@ -158,9 +217,15 @@ fun main() {
             com.dexstudios.dex.desktop.jna.GlobalShortcutService.start {
                 controller.toggleVisibility()
             }
-            com.dexstudios.dex.desktop.jna.ClipboardSyncService.start(deviceConfig)
+            com.dexstudios.dex.desktop.jna.ClipboardSyncService.start(
+                config = deviceConfig,
+                clipboardHubService = koin.getOrNull(),
+                bridge = koin.get(),
+            )
             koin.get<com.dexstudios.dex.overlay.TransferOverlayBridge>().start()
             koin.get<com.dexstudios.dex.overlay.ClipboardOverlayBridge>().start()
+            koin.get<com.dexstudios.dex.overlay.DesktopAlertOverlayBridge>().start()
+            koin.get<com.dexstudios.dex.platform.DesktopContinuityCoordinator>().start()
         }
 
         // 300ms Click Debounce Filter for Tray Action

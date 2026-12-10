@@ -308,6 +308,23 @@ class ClientEngine(engine: HttpClientEngine? = null, private val quicClient: Qui
         }
     }
 
+    suspend fun uploadPhotoThumbBatch(ip: String, port: Int, path: String, payload: ByteArray, token: String? = null): Boolean =
+        withContext(Dispatchers.IO) {
+            try {
+                if (!path.startsWith("/api/dex/photos/")) return@withContext false
+                pinnedTrustManager?.setExpectedHost(ip)
+                val response = client.post(ApiRoutes.httpsUrl(ip, port, path)) {
+                    contentType(ContentType.parse(com.dexstudios.dex.core.network.services.PhotoThumbBatchCodec.CONTENT_TYPE))
+                    if (!token.isNullOrEmpty()) header(HttpHeaders.Authorization, "Bearer $token")
+                    setBody(payload)
+                }
+                response.status.isSuccess()
+            } catch (e: Exception) {
+                Timber.w(e, "Upload photo thumb batch failed for %s", path)
+                false
+            }
+        }
+
     companion object {
         /**
          * Safely advances [stream] by exactly [bytesToSkip] bytes. Falls back to reading into

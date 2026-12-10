@@ -1,12 +1,8 @@
 package com.dexstudios.dex
 
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
-import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -30,7 +26,6 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.dexstudios.dex.core.network.DiscoveredDevice
 import com.dexstudios.dex.network.*
-import com.dexstudios.dex.ui.share.ShareOverlayWindow
 import com.dexstudios.dex.ui.share.ShareTargetSheetContent
 import com.dexstudios.dex.ui.share.UploadProgressContent
 import kotlinx.coroutines.Dispatchers
@@ -44,13 +39,9 @@ import org.koin.android.ext.android.inject
 import timber.log.Timber
 
 /**
- * Share-sheet trampoline. Three presentation modes, picked at launch:
+ * Share-sheet trampoline. Two presentation modes, picked at launch:
  * 1. Direct-send (shortcut tap with a target fingerprint) — no UI, enqueue and exit.
- * 2. Overlay panel ([ShareOverlayWindow]) when `SYSTEM_ALERT_WINDOW` is granted —
- *    the activity turns into an invisible, non-touchable trampoline and the picker
- *    floats over the source app.
- * 3. In-activity translucent bottom sheet otherwise — plus an opt-in row that
- *    deep-links to the overlay permission once.
+ * 2. In-activity translucent bottom sheet otherwise (Play-Store-safe, no overlay permission).
  *
  * The task is excluded from Recents (manifest) so the picker never lingers in the
  * recent-apps list like a regular activity.
@@ -69,10 +60,8 @@ class ShareTargetActivity : ComponentActivity() {
     private val clientEngine: ClientEngine by inject()
     private val deviceConfig: DeviceConfig by inject()
 
-    private var overlayWindow: ShareOverlayWindow? = null
-
-    // True only while a visual presentation (overlay panel or bottom sheet) is on
-    // screen. The headless direct-send path must never finish on STOP — leaving the
+    // True only while the bottom-sheet presentation is on screen.
+    // The headless direct-send path must never finish on STOP — leaving the
     // app during its bounded discovery wait should let the transfer proceed.
     private var presentationActive = false
 
@@ -113,13 +102,8 @@ class ShareTargetActivity : ComponentActivity() {
             return
         }
 
-        if (ShareOverlayWindow.canShowOverlay(this)) {
-            Timber.i("ShareTarget: overlay presentation (SYSTEM_ALERT_WINDOW granted)")
-            presentAsOverlay()
-        } else {
-            Timber.i("ShareTarget: bottom-sheet presentation (overlay permission missing)")
-            presentAsBottomSheet()
-        }
+        Timber.i("ShareTarget: bottom-sheet presentation")
+        presentAsBottomSheet()
     }
 
     override fun onStop() {
@@ -128,23 +112,12 @@ class ShareTargetActivity : ComponentActivity() {
         // like the back gesture: the panel is torn down immediately instead of
         // lingering over the launcher or rotting inside a backgrounded task.
         if (presentationActive) {
-            overlayWindow?.dismiss()
             finish()
         }
     }
 
-    override fun onDestroy() {
-        // The overlay outlives nothing: if the system tears the trampoline down,
-        // the floating panel must go with it.
-        overlayWindow?.dismiss()
-        overlayWindow = null
-        super.onDestroy()
-    }
-
     /**
-     * Fallback presentation: translucent activity hosting a ModalBottomSheet.
-     * Also the discovery surface for the overlay capability while the permission
-     * is missing.
+     * Translucent activity hosting a ModalBottomSheet device picker.
      */
     @OptIn(ExperimentalMaterial3Api::class)
     private fun presentAsBottomSheet() {
@@ -182,8 +155,6 @@ class ShareTargetActivity : ComponentActivity() {
                                 sharedUris = sharedUris,
                                 trustedDevices = trustedLocal,
                                 untrustedDevices = untrustedDevices,
-                                showOverlayOptIn = true,
-                                onEnableOverlay = { requestOverlayPermission() },
                                 onSaveToSandbox = {
                                     saveToSandbox()
                                     showSheet = false
@@ -200,62 +171,6 @@ class ShareTargetActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    /**
-     * Overlay presentation: the activity window becomes fully transparent,
-     * non-dimming and non-touchable, so the source app stays visible and keeps
-     * receiving touches while the system overlay panel carries the picker.
-     */
-    private fun presentAsOverlay() {
-        presentationActive = true
-        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
-
-        overlayWindow = ShareOverlayWindow(this, onDismissRequest = { finish() }).also { overlay ->
-            overlay.show {
-                val discoveredDevices by discoveryEngine.devices.collectAsStateWithLifecycle()
-                val uploadState by clientEngine.uploadState.collectAsStateWithLifecycle()
-                val (trustedLocal, untrustedDevices) = remember(discoveredDevices) {
-                    partitionDevices(discoveredDevices)
-                }
-
-                if (uploadState.isUploading || uploadState.isSuccess || uploadState.error != null) {
-                    UploadProgressContent(
-                        uploadState = uploadState,
-                        onCancel = { clientEngine.cancelUpload(this@ShareTargetActivity) },
-                        onDone = { finish() },
-                        onRetry = { clientEngine.resetUploadState() },
-                    )
-                } else {
-                    ShareTargetSheetContent(
-                        sharedUris = sharedUris,
-                        trustedDevices = trustedLocal,
-                        untrustedDevices = untrustedDevices,
-                        showOverlayOptIn = false,
-                        onEnableOverlay = {},
-                        onSaveToSandbox = {
-                            saveToSandbox()
-                            finish()
-                        },
-                        onSendToDevice = { device ->
-                            sendUrisToDevice(device, sharedUris)
-                        },
-                    )
-                }
-            }
-        }
-    }
-
-    private fun requestOverlayPermission() {
-        // One-time trip to system settings; the next share after granting renders
-        // as the floating overlay panel. The sheet stays open for the current share.
-        runCatching {
-            startActivity(
-                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
-            )
-        }.onFailure { Timber.e(it, "Cannot open overlay-permission settings") }
     }
 
     private fun partitionDevices(discovered: Map<String, DiscoveredDevice>): Pair<List<DiscoveredDevice>, List<DiscoveredDevice>> = discovered.values.partition { device ->

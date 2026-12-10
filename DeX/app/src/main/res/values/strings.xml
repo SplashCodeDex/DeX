@@ -1,11 +1,10 @@
 <resources>
     <string name="app_name">DeX</string>
 
-    <!-- Share Target -->
-    <string name="share_no_files">No files to share</string>
+    <!-- Share Target & Process Text -->
+    <string name="share_no_files">No files or text to share</string>
     <string name="share_direct_send_to">Send to %1$s</string>
-    <string name="share_enable_overlay_title">Send over other apps</string>
-    <string name="share_enable_overlay_desc">Show the send panel floating over any app, like AirDrop</string>
+    <string name="process_text_send_to_dex">Send to DeX</string>
 
     <!-- Pending Share (send-when-online) -->
     <string name="notif_channel_pending_share">Pending Shares</string>
@@ -24,15 +23,15 @@
     <string name="onboarding_done">Start Using DeX</string>
     <string name="onboarding_skip">Skip for now</string>
     <string name="onboarding_step_essentials_title">Stay Connected</string>
-    <string name="onboarding_step_essentials_desc">DeX needs nearby-device and notification access to find your PC and alert you when files arrive.</string>
+    <string name="onboarding_step_essentials_desc">DeX needs nearby-device and notification access to find your paired PC or phone and alert you when files arrive.</string>
     <string name="onboarding_step_essentials_rationale">DeX can\'t find devices or alert you without these permissions. Please grant them in Settings.</string>
-    <string name="onboarding_step_media_title">Send Photos &amp; Videos</string>
-    <string name="onboarding_step_media_desc">DeX shows your recent photos, videos, and files so you can send them to your PC in a tap.</string>
-    <string name="onboarding_step_media_rationale">DeX can\'t show your media without this permission. Please grant it in Settings.</string>
+    <string name="onboarding_step_media_title">Photos, Camera Roll &amp; Backup</string>
+    <string name="onboarding_step_media_desc">DeX accesses your photos, videos, and audio to power the in-app Media Picker, live PC Camera Roll browsing, and optional non-destructive Auto Photo Backup to your paired PC.</string>
+    <string name="onboarding_step_media_rationale">DeX can\'t display your Media Picker, PC Camera Roll, or Auto Photo Backup without this permission. Please grant it in Settings.</string>
     <string name="onboarding_step_identity_title">Verified Identity</string>
     <string name="onboarding_step_identity_desc">Sign in with Google to automatically trust your other devices and bypass pairing PINs.</string>
     <string name="onboarding_step_welcome_title">Welcome to</string>
-    <string name="onboarding_step_welcome_desc">Seamlessly share files and clipboard between your Android device and PC.</string>
+    <string name="onboarding_step_welcome_desc">Seamlessly share files, clipboard, notifications, media, and photos across your devices.</string>
     <string name="google_sign_in">Sign in with Google</string>
     <string name="google_signed_in_as">Signed in as %1$s</string>
     <string name="google_sign_in_failed">Google Sign-In failed. Try again.</string>
@@ -61,16 +60,43 @@
     <string name="notif_channel_download_desc">Progress notifications during incoming file downloads</string>
     <string name="notif_channel_punch_title">Direct NAT Transfer</string>
     <string name="notif_channel_punch_desc">Progress notifications during direct same-account transfers</string>
+    <string name="notif_channel_battery_title">Battery Alerts</string>
+    <string name="notif_channel_battery_desc">Low battery and unplug alerts for paired laptops and phones</string>
+    <string name="notif_channel_mirror_title">Screen Mirroring</string>
+    <string name="notif_channel_mirror_desc">Active status while sharing your screen view-only to your paired PC</string>
     <string name="notif_bg_title">DeX is running</string>
-    <string name="notif_bg_desc">Listening for PC connections…</string>
+    <string name="notif_bg_desc">Listening for paired device connections…</string>
     <string name="notif_incoming_title">Incoming File Transfer</string>
     <plurals name="notif_incoming_desc">
-        <item quantity="one">PC wants to send %1$d file.</item>
-        <item quantity="other">PC wants to send %1$d files.</item>
+        <item quantity="one">Peer wants to send %1$d file.</item>
+        <item quantity="other">Peer wants to send %1$d files.</item>
     </plurals>
     <string name="notif_action_accept">Accept</string>
     <string name="notif_action_reject">Reject</string>
     <string name="notif_pairing_tap">Tap to enter PIN and connect.</string>
+    <string name="notif_listener_label">DeX Notification Mirroring</string>
+
+    <!-- Prominent Disclosure for Notification Access (Play Store Requirement) -->
+    <string name="notif_disclosure_title">Allow Notification Access?</string>
+    <string name="notif_disclosure_body">DeX reads active notifications (app name, icon, title, text, and quick-reply actions) and Now Playing media sessions so you can view, dismiss, and reply to messages or control music from your paired PC.\n\nEverything stays encrypted directly between your own paired devices and is never uploaded to third-party servers or shared with advertisers.</string>
+    <string name="notif_disclosure_continue">Continue to Notification Access</string>
+    <string name="notif_disclosure_cancel">Not Now</string>
+
+    <!-- Two-Way Battery Alerts -->
+    <string name="battery_alert_low_title">%1$s Battery Low</string>
+    <string name="battery_alert_low_desc">%1$s is at %2$d%% battery. Consider plugging it in.</string>
+    <string name="battery_alert_unplug_title">%1$s Reached Charge Target</string>
+    <string name="battery_alert_unplug_desc">%1$s reached %2$d%%. Unplug to help preserve battery health.</string>
+
+    <!-- View-Only Screen Mirroring -->
+    <string name="mirror_active_title">Sharing Screen (View-Only)</string>
+    <string name="mirror_active_desc">Streaming screen safely to your paired PC via MediaProjection</string>
+    <string name="mirror_stop_action">Stop Mirroring</string>
+
+    <!-- Connection Doctor -->
+    <string name="connection_doctor_title">Connection Doctor</string>
+    <string name="connection_doctor_running">Checking network &amp; permissions…</string>
+    <string name="connection_doctor_rerun">Run Checks Again</string>
 
     <!-- Workers -->
     <string name="upload_worker_preparing">Preparing upload…</string>
@@ -86,9 +112,9 @@
     <string name="pairing_wrong_pin">Incorrect PIN. Please try again.</string>
     <string name="pairing_expires_in">Expires in %1$d s</string>
 
-    <!-- History Screen -->
-    <string name="history_title">History</string>
-    <string name="history_empty">No transfers yet. Files you send or receive will show up here.</string>
+    <!-- Unified Timeline / History Screen -->
+    <string name="history_title">Timeline</string>
+    <string name="history_empty">No activity yet. Files, clips, and Handoff links will show up here.</string>
     <string name="history_no_source">Original file is no longer available</string>
     <string name="history_open_failed">Couldn\'t open this file</string>
     <string name="history_clear_all">Clear All</string>

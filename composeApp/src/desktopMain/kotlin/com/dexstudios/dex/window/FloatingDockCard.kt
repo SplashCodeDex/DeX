@@ -114,6 +114,21 @@ fun FloatingDockCard(
                         true
                     }
 
+                    isCmdOrCtrl && event.isAltPressed && event.key == Key.V -> {
+                        controller.togglePanel(ExpandedPanel.ClipboardHub)
+                        true
+                    }
+
+                    isCmdOrCtrl && event.isAltPressed && event.key == Key.P -> {
+                        controller.togglePanel(ExpandedPanel.Photos)
+                        true
+                    }
+
+                    isCmdOrCtrl && event.isAltPressed && event.key == Key.N -> {
+                        controller.togglePanel(ExpandedPanel.Notifications)
+                        true
+                    }
+
                     else -> false
                 }
             },

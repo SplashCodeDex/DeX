@@ -153,6 +153,9 @@ fun FileExplorerPanel(
     fileExplorerService: FileExplorerService = koinInject(),
     discoveryEngine: DiscoveryEngine = koinInject(),
     fileSender: DesktopFileSendService = koinInject(),
+    timelineRepository: com.dexstudios.dex.core.network.storage.TimelineRepository = koinInject(),
+    clipboardBridge: com.dexstudios.dex.platform.DesktopClipboardBridge = koinInject(),
+    handoffLauncher: com.dexstudios.dex.platform.DesktopHandoffLauncher = koinInject(),
 ) {
     val viewModel: FileExplorerViewModel = viewModel {
         FileExplorerViewModel(clientEngine, fileExplorerService, discoveryEngine)
@@ -161,6 +164,7 @@ fun FileExplorerPanel(
     val coroutineScope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
     val searchFocusRequester = remember { FocusRequester() }
+    var showUnifiedTimeline by remember { mutableStateOf(false) }
     var lastClickTime by remember { mutableStateOf(0L) }
     var lastClickedItemId by remember { mutableStateOf<String?>(null) }
     var isCanvasContextMenuOpen by remember { mutableStateOf(false) }
@@ -570,6 +574,39 @@ fun FileExplorerPanel(
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
+            // History View Switcher: Files Grid (multi-select & marquee) vs Unified Searchable Timeline
+            if (mode == ExplorerMode.History) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    com.dexstudios.dex.core.designsystem.components.FluidSegmentedPicker(
+                        options = listOf(
+                            com.dexstudios.dex.core.designsystem.components.SegmentOption(false, "Files Grid"),
+                            com.dexstudios.dex.core.designsystem.components.SegmentOption(true, "Unified Timeline"),
+                        ),
+                        selectedOption = showUnifiedTimeline,
+                        onOptionSelected = { showUnifiedTimeline = it },
+                        modifier = Modifier.width(250.dp),
+                    )
+                    Text(
+                        text = if (showUnifiedTimeline) "Files, Clips & Links grouped by day" else "Multi-select • Drag files out to OS",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (mode == ExplorerMode.History && showUnifiedTimeline) {
+                UnifiedTimelineView(
+                    searchQuery = searchQuery,
+                    timelineRepository = timelineRepository,
+                    clipboardBridge = clipboardBridge,
+                    handoffLauncher = handoffLauncher,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                )
+            } else {
             // === Row 1: Middle Grid Area (starts directly below the navigation bar) ===
             Box(
                 modifier = Modifier

@@ -137,12 +137,11 @@ fun DockCardContent(controller: DockedWindowStateController, modifier: Modifier 
         }
     }
 
-    // Animated card width (matches exact WPF ElasticEase spring physics)
+    // Animated card width (matches exact WPF ElasticEase spring physics & ExpandedPanel metrics)
     val cardWidth by animateDpAsState(
         targetValue = when {
             !controller.isExpanded || controller.expandedPanel?.isContractedHeight == true -> DockCardAnimations.CARD_WIDTH_CONTRACTED
-            controller.expandedPanel == ExpandedPanel.Settings -> DockCardAnimations.SETTINGS_WIDTH_EXPANDED
-            else -> DockCardAnimations.CARD_WIDTH_EXPANDED
+            else -> controller.expandedPanel!!.expandedWidth.dp
         },
         animationSpec = DockCardPhysics.ElasticDpSpec,
         label = "cardWidth",
@@ -264,9 +263,14 @@ fun DockCardContent(controller: DockedWindowStateController, modifier: Modifier 
                 AmbientSmokeBackground(
                     modifier = Modifier.fillMaxSize(),
                     mood = when (controller.expandedPanel) {
-                        ExpandedPanel.FileExplorer -> AmbientSmokeMood.Explorer
+                        ExpandedPanel.FileExplorer,
+                        ExpandedPanel.ClipboardHub,
+                        ExpandedPanel.Photos,
+                        -> AmbientSmokeMood.Explorer
 
-                        ExpandedPanel.Settings -> AmbientSmokeMood.Settings
+                        ExpandedPanel.Settings,
+                        ExpandedPanel.Notifications,
+                        -> AmbientSmokeMood.Settings
 
                         ExpandedPanel.Pairing,
                         ExpandedPanel.DeviceStatus,
@@ -396,6 +400,46 @@ fun DockCardContent(controller: DockedWindowStateController, modifier: Modifier 
                                                     }
                                                 }
                                             }
+                                        }
+                                    }
+
+                                    ExpandedPanel.ClipboardHub -> {
+                                        Box(
+                                            modifier = Modifier
+                                                .width((DockCardMetrics.FILE_EXPLORER_WIDTH_EXPANDED - DockCardMetrics.CARD_WIDTH_CONTRACTED).dp)
+                                                .fillMaxHeight(),
+                                            contentAlignment = Alignment.CenterEnd,
+                                        ) {
+                                            com.dexstudios.dex.window.components.ClipboardHubPanel(
+                                                onClose = { controller.collapsePanel() },
+                                            )
+                                        }
+                                    }
+
+                                    ExpandedPanel.Photos -> {
+                                        Box(
+                                            modifier = Modifier
+                                                .width((DockCardMetrics.FILE_EXPLORER_WIDTH_EXPANDED - DockCardMetrics.CARD_WIDTH_CONTRACTED).dp)
+                                                .fillMaxHeight(),
+                                            contentAlignment = Alignment.CenterEnd,
+                                        ) {
+                                            com.dexstudios.dex.window.components.PhotosPanel(
+                                                controller = controller,
+                                                onClose = { controller.collapsePanel() },
+                                            )
+                                        }
+                                    }
+
+                                    ExpandedPanel.Notifications -> {
+                                        Box(
+                                            modifier = Modifier
+                                                .width((DockCardMetrics.SETTINGS_WIDTH_EXPANDED - DockCardMetrics.CARD_WIDTH_CONTRACTED).dp)
+                                                .fillMaxHeight(),
+                                            contentAlignment = Alignment.CenterEnd,
+                                        ) {
+                                            com.dexstudios.dex.window.components.NotificationsPanel(
+                                                onClose = { controller.collapsePanel() },
+                                            )
                                         }
                                     }
 

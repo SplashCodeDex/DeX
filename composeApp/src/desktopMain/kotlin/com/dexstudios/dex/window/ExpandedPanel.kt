@@ -9,6 +9,9 @@ import com.dexstudios.dex.platform.DockCardMetrics
  */
 enum class ExpandedPanel(val expandedWidth: Int) {
     FileExplorer(DockCardMetrics.FILE_EXPLORER_WIDTH_EXPANDED),
+    ClipboardHub(DockCardMetrics.FILE_EXPLORER_WIDTH_EXPANDED),
+    Photos(DockCardMetrics.FILE_EXPLORER_WIDTH_EXPANDED),
+    Notifications(DockCardMetrics.SETTINGS_WIDTH_EXPANDED),
     Settings(DockCardMetrics.SETTINGS_WIDTH_EXPANDED),
     Pairing(DockCardMetrics.CARD_WIDTH_CONTRACTED),
     DeviceStatus(DockCardMetrics.CARD_WIDTH_CONTRACTED),
