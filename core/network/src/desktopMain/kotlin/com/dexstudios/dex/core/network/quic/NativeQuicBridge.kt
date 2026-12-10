@@ -178,4 +178,34 @@ object NativeQuicBridge {
 
     @JvmStatic
     external fun nativeStopServer(handle: Long)
+
+    @JvmStatic
+    external fun nativeOpenDownloadRange(ip: String, port: Int, pathAndQuery: String, rangeStart: Long, rangeEnd: Long, bearerToken: String?): LongArray
+
+    @JvmStatic
+    external fun nativeRegisterMediaFile(token: String, filePath: String, contentType: String, bearerToken: String): Boolean
+
+    @JvmStatic
+    external fun nativeUnregisterMediaFile(token: String)
+
+    /** Registers a local media file with the Rust HTTP/3 QUIC server if loaded (no-op otherwise). */
+    fun registerMediaFileIfLoaded(token: String, filePath: String, contentType: String, bearerToken: String): Boolean {
+        if (!loadedSuccessfully) return false
+        return runCatching { nativeRegisterMediaFile(token, filePath, contentType, bearerToken) }.getOrDefault(false)
+    }
+
+    /** Unregisters a previously registered local media file token if loaded (no-op otherwise). */
+    fun unregisterMediaFileIfLoaded(token: String) {
+        if (loadedSuccessfully) {
+            runCatching { nativeUnregisterMediaFile(token) }
+        }
+    }
+
+    /** Opens an authenticated byte-range (or full) HTTP/3 download if loaded, or returns null. */
+    fun openDownloadRangeIfLoaded(ip: String, port: Int, pathAndQuery: String, rangeStart: Long = -1L, rangeEnd: Long = -1L, bearerToken: String? = null): LongArray? {
+        if (!loadedSuccessfully) return null
+        return runCatching {
+            nativeOpenDownloadRange(ip, port, pathAndQuery, rangeStart, rangeEnd, bearerToken)
+        }.getOrNull()
+    }
 }

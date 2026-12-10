@@ -1,9 +1,20 @@
 package com.dexstudios.dex.core.network
 
 import com.dexstudios.dex.auth.AuthState
+import com.dexstudios.dex.core.domain.capability.CapabilityRegistry
+import com.dexstudios.dex.core.network.services.BatteryMonitorService
+import com.dexstudios.dex.core.network.services.MediaContinuityService
+import com.dexstudios.dex.core.network.services.MultiDeviceDecision
+import com.dexstudios.dex.core.network.services.MultiDevicePolicy
+import com.dexstudios.dex.core.network.services.NotificationMirrorService
+import com.dexstudios.dex.core.network.services.OfflineQueueCoordinator
+import com.dexstudios.dex.core.network.services.PeerDeviceRole
+import com.dexstudios.dex.core.protocol.Capabilities
 import com.dexstudios.dex.core.protocol.FieldNames
+import com.dexstudios.dex.core.protocol.HelloCapsPayload
 import com.dexstudios.dex.core.protocol.MessageTypes
 import com.dexstudios.dex.core.protocol.ProtocolEnvelope
+import com.dexstudios.dex.core.protocol.TelemetryPayload
 import io.ktor.client.*
 import io.ktor.client.engine.cio.*
 import io.ktor.client.plugins.websocket.*
@@ -12,11 +23,12 @@ import io.ktor.websocket.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.serialization.json.put
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Builds the JSON telemetry payload for the PC.
+ * Builds the JSON telemetry payload for the peer.
  * Returns null when there is nothing to report (no battery, no wifi).
  */
 internal fun buildTelemetryPayload(battery: Int, ssid: String?, rssi: Int): String? {
@@ -28,6 +40,34 @@ internal fun buildTelemetryPayload(battery: Int, ssid: String?, rssi: Int): Stri
     }
 }
 
+/**
+ * Builds the extended Phase 4 two-way `telemetry` payload carrying `isCharging`, `hasBattery`,
+ * `deviceRole`, and user thresholds when available. Returns null for desktop towers with no
+ * battery and no Wi-Fi metadata.
+ */
+internal fun buildExtendedTelemetryPayload(hardwareTelemetry: HardwareTelemetry, batteryMonitorService: BatteryMonitorService? = null): String? {
+    batteryMonitorService?.buildLocalTelemetryPayload()?.let { payload ->
+        return ProtocolEnvelope.envelopeOfPayload(MessageTypes.TELEMETRY, payload)
+    }
+    val hasBat = hardwareTelemetry.hasBattery()
+    val level = hardwareTelemetry.getBatteryLevel().takeIf { hasBat && it in 0..100 }
+    val charging = if (hasBat) hardwareTelemetry.isCharging() else false
+    val (ssid, rssi) = hardwareTelemetry.getWifiInfo()
+    val effectiveRssi = rssi.takeIf { it != HardwareTelemetry.RSSI_INVALID }
+    if (!hasBat && ssid == null && effectiveRssi == null) return null
+    return ProtocolEnvelope.envelopeOfPayload(
+        MessageTypes.TELEMETRY,
+        TelemetryPayload(
+            battery = level,
+            isCharging = charging,
+            hasBattery = hasBat,
+            deviceRole = hardwareTelemetry.deviceRole(),
+            wifiSsid = ssid,
+            wifiRssi = effectiveRssi,
+        ),
+    )
+}
+
 class WebSocketEngine(
     private val client: HttpClient,
     private val deviceConfig: DeviceConfig,
@@ -35,18 +75,39 @@ class WebSocketEngine(
     private val messageHandler: MessageHandler,
     private val hardwareTelemetry: HardwareTelemetry,
     private val mirrorEngine: IMirrorEngine,
+    private val capabilityRegistry: CapabilityRegistry? = null,
+    private val offlineQueueCoordinator: OfflineQueueCoordinator? = null,
+    private val batteryMonitorService: BatteryMonitorService? = null,
+    private val mediaContinuityService: MediaContinuityService? = null,
+    private val notificationMirrorService: NotificationMirrorService? = null,
+    private val multiDevicePolicy: MultiDevicePolicy? = null,
 ) {
     private var activeSession: DefaultClientWebSocketSession? = null
     private var _connectedFingerprint: String? = null
+    private var _connectedAlias: String? = null
 
-    /** Fingerprint of the PC the socket is currently connected to. */
+    @Volatile
+    private var _isSessionTrusted: Boolean = false
+    private val helloCapsSentForSession = AtomicBoolean(false)
+
+    /** Fingerprint of the peer the socket is currently connected to. */
     val connectedFingerprint: String? get() = _connectedFingerprint
 
-    /** The PC address the current socket is connected to (LAN IP or public address). */
+    /** Alias of the peer the socket is currently connected to. */
+    val connectedAlias: String? get() = _connectedAlias
+
+    /**
+     * True ONLY when the active client WebSocket session has proven trust (paired token,
+     * matching same-account credential, PIN pairing `pair-accepted`, or server HMAC-verified
+     * `trust-check`). Cleared on disconnect, stop, and unpair/distrust.
+     */
+    val isSessionTrusted: Boolean get() = _isSessionTrusted
+
+    /** The peer address the current socket is connected to (LAN IP or public address). */
     @Volatile
     var connectedIp: String? = null
 
-    /** The PC port the current socket is connected to. */
+    /** The peer port the current socket is connected to. */
     @Volatile
     var connectedPort: Int = DeXPorts.HTTPS
 
@@ -73,6 +134,17 @@ class WebSocketEngine(
 
         messageHandler.onSendMessage = { sendMessage(it) }
         messageHandler.peerFingerprintProvider = { _connectedFingerprint }
+        messageHandler.peerAliasProvider = { _connectedAlias }
+        messageHandler.isPeerTrustedProvider = { _isSessionTrusted }
+        messageHandler.onSessionTrusted = { trustedFp ->
+            onClientSessionBecameTrusted(trustedFp)
+        }
+        messageHandler.onSessionDistrusted = { fp ->
+            if (_connectedFingerprint == fp) {
+                _isSessionTrusted = false
+                helloCapsSentForSession.set(false)
+            }
+        }
         mirrorEngine.textSender = { sendMessage(it) }
         mirrorEngine.frameSender = { sendBinary(it) }
 
@@ -95,7 +167,7 @@ class WebSocketEngine(
         serviceScope.launch {
             while (isActive) {
                 delay(1.minutes)
-                if (isRunning && activeSession != null) {
+                if (isRunning && activeSession != null && _isSessionTrusted) {
                     sendMessage(ProtocolEnvelope.envelopeOf(MessageTypes.DEVICE_ROSTER))
                     sendTelemetry()
                 }
@@ -103,21 +175,94 @@ class WebSocketEngine(
         }
     }
 
+    /**
+     * Explicit peer connection entry point supporting PC-to-PC (Windows/macOS <-> Windows/macOS)
+     * and Phone-to-Phone parity with [MultiDevicePolicy] entitlement enforcement.
+     */
+    fun connectToPeer(peer: DiscoveredDevice, onConnected: (() -> Unit)? = null): MultiDeviceDecision {
+        val policy = multiDevicePolicy
+        if (policy != null) {
+            val localRole = PeerDeviceRole.fromWire(getPlatformDeviceType(), localDeviceRole())
+            val remoteRole = PeerDeviceRole.fromWire(peer.info.deviceType)
+            val decision = policy.canConnectPeer(
+                localRole = localRole,
+                remoteRole = remoteRole,
+                currentPairedFingerprints = AuthState.pairedFingerprints.value,
+                targetFingerprint = peer.info.fingerprint,
+            )
+            if (decision is MultiDeviceDecision.UpgradeRequired) {
+                return decision
+            }
+        }
+        if (activeSession != null && _connectedFingerprint != peer.info.fingerprint) {
+            serviceScope.launch {
+                activeSession?.close(CloseReason(CloseReason.Codes.NORMAL, "Switching peer"))
+                activeSession = null
+                connectToPC(peer, onConnected)
+            }
+        } else if (activeSession == null) {
+            connectToPC(peer, onConnected)
+        } else {
+            onConnected?.invoke()
+        }
+        return MultiDeviceDecision.Allowed
+    }
+
     fun sendTelemetry() {
-        val level = hardwareTelemetry.getBatteryLevel()
-        val (ssid, rssi) = hardwareTelemetry.getWifiInfo()
-        val payload = buildTelemetryPayload(level, ssid, rssi) ?: return
+        val payload = buildExtendedTelemetryPayload(hardwareTelemetry, batteryMonitorService) ?: return
         sendMessage(payload)
     }
 
+    /** Sends this device's canonical `hello-caps` advertisement over the active trusted socket. */
+    fun sendHelloCaps() {
+        val role = localDeviceRole()
+        val platform = localPlatformName()
+        val payload = capabilityRegistry?.buildLocalHelloPayload(deviceRole = role, platform = platform)
+            ?: HelloCapsPayload(
+                capabilities = localAdvertisedCapabilities().sorted(),
+                protocolVersion = Capabilities.CURRENT_PROTOCOL_VERSION,
+                deviceRole = role,
+                platform = platform,
+            )
+        sendMessage(ProtocolEnvelope.envelopeOfPayload(MessageTypes.HELLO_CAPS, payload))
+    }
+
+    private fun onClientSessionBecameTrusted(peerFingerprint: String) {
+        if (peerFingerprint.isBlank() || _connectedFingerprint != peerFingerprint) return
+        _isSessionTrusted = true
+        if (helloCapsSentForSession.compareAndSet(false, true)) {
+            sendHelloCaps()
+            sendMessage(ProtocolEnvelope.envelopeOf(MessageTypes.DEVICE_ROSTER))
+            sendTelemetry()
+        }
+        val viaWan = connectedViaWan
+        serviceScope.launch {
+            runCatching {
+                offlineQueueCoordinator?.onPeerConnected(peerFingerprint, viaWan = viaWan)
+            }
+        }
+    }
+
     private suspend fun findTargetPc(devices: Collection<DiscoveredDevice>): DiscoveredDevice? {
-        val desktops = devices.filter { it.info.deviceType.equals("desktop", ignoreCase = true) }
+        val selfFp = deviceConfig.fingerprint
+        val localRole = PeerDeviceRole.fromWire(getPlatformDeviceType(), localDeviceRole())
+        val candidates = devices.filter { dev ->
+            if (dev.info.fingerprint.isBlank() || dev.info.fingerprint == selfFp) return@filter false
+            if (!dev.info.deviceType.equals("desktop", ignoreCase = true)) return@filter false
+            val policy = multiDevicePolicy ?: return@filter true
+            policy.canConnectPeer(
+                localRole = localRole,
+                remoteRole = PeerDeviceRole.fromWire(dev.info.deviceType),
+                currentPairedFingerprints = AuthState.pairedFingerprints.value,
+                targetFingerprint = dev.info.fingerprint,
+            ) is MultiDeviceDecision.Allowed
+        }
         val lastFingerprint = PcMemory.fingerprint()
         if (lastFingerprint != null) {
-            desktops.firstOrNull { it.info.fingerprint == lastFingerprint }?.let { return it }
+            candidates.firstOrNull { it.info.fingerprint == lastFingerprint }?.let { return it }
         }
-        desktops.firstOrNull { AuthState.pairedTokens.value.containsKey(it.info.fingerprint) }?.let { return it }
-        desktops.firstOrNull()?.let { return it }
+        candidates.firstOrNull { AuthState.pairedTokens.value.containsKey(it.info.fingerprint) }?.let { return it }
+        candidates.firstOrNull()?.let { return it }
         return wanTarget()
     }
 
@@ -158,9 +303,19 @@ class WebSocketEngine(
         if (!isRunning && activeSession == null) return
         isRunning = false
         val session = activeSession
+        val prevFp = _connectedFingerprint
         activeSession = null
         _connectedFingerprint = null
+        _connectedAlias = null
+        _isSessionTrusted = false
+        helloCapsSentForSession.set(false)
+        messageHandler.clearPendingIdentityChallenge()
         connectedViaWan = false
+        if (prevFp != null) {
+            capabilityRegistry?.removePeer(prevFp)
+            batteryMonitorService?.onPeerDisconnected(prevFp)
+            mediaContinuityService?.onPeerDisconnected(prevFp)
+        }
         if (session != null) {
             runBlocking {
                 withTimeoutOrNull(750L) {
@@ -179,6 +334,8 @@ class WebSocketEngine(
         val fingerprint = deviceConfig.fingerprint
         // We use a safe default alias if context isn't directly available, or read from DeviceConfig
         val alias = java.net.URLEncoder.encode(deviceConfig.alias.ifBlank { "DeX Device" }, "UTF-8")
+        val devType = java.net.URLEncoder.encode(getPlatformDeviceType(), "UTF-8")
+        val devModel = java.net.URLEncoder.encode(getPlatformDeviceModel(), "UTF-8")
         val pcFingerprint = pcDevice.info.fingerprint
 
         val isLoggedIn = deviceConfig.email.isNotBlank()
@@ -193,7 +350,7 @@ class WebSocketEngine(
         }
         val tokenParam = if (!token.isNullOrEmpty()) "&token=${java.net.URLEncoder.encode(token, "UTF-8")}" else ""
 
-        val url = "wss://${pcDevice.ip}:${pcDevice.info.port}/ws?fingerprint=$fingerprint&alias=$alias$tokenParam"
+        val url = "wss://${pcDevice.ip}:${pcDevice.info.port}/ws?fingerprint=$fingerprint&alias=$alias&deviceType=$devType&deviceModel=$devModel$tokenParam"
 
         if (!pcDevice.viaWan) {
             serviceScope.launch {
@@ -209,6 +366,10 @@ class WebSocketEngine(
                 client.webSocket(url) {
                     activeSession = this
                     _connectedFingerprint = pcFingerprint
+                    _connectedAlias = pcDevice.info.alias
+                    _isSessionTrusted = false
+                    helloCapsSentForSession.set(false)
+                    messageHandler.clearPendingIdentityChallenge()
 
                     // NOTE: same-account identity is proven via the PC's
                     // identity-challenge/identity-proof exchange after connect; we deliberately
@@ -216,14 +377,16 @@ class WebSocketEngine(
                     // identity tier with the pairing tier and survived sign-out as a stale
                     // credential. Pairing tokens are only ever stored from explicit grants.
 
-                    sendMessage(ProtocolEnvelope.envelopeOf(MessageTypes.DEVICE_ROSTER))
-
-                    val isTrusted = AuthState.pairedFingerprints.value.contains(pcFingerprint) || token == googleSub || (token == identityHash && identityHash.isNotEmpty())
+                    val isTrusted = AuthState.pairedFingerprints.value.contains(pcFingerprint) ||
+                        (token != null && token == googleSub && googleSub.isNotEmpty()) ||
+                        (token != null && token == identityHash && identityHash.isNotEmpty())
                     val trustCheck = ProtocolEnvelope.envelopeOf(MessageTypes.TRUST_CHECK) {
                         put(FieldNames.IS_TRUSTED, isTrusted)
                     }
                     sendMessage(trustCheck)
-                    sendTelemetry()
+                    if (isTrusted) {
+                        onClientSessionBecameTrusted(pcFingerprint)
+                    }
                     onConnected?.invoke()
 
                     try {
@@ -247,10 +410,23 @@ class WebSocketEngine(
     }
 
     private fun handleDisconnect() {
+        val prevFp = _connectedFingerprint
         activeSession = null
         _connectedFingerprint = null
+        _connectedAlias = null
+        _isSessionTrusted = false
+        helloCapsSentForSession.set(false)
+        messageHandler.clearPendingIdentityChallenge()
         connectedViaWan = false
         connectedIp = null
+        if (prevFp != null) {
+            capabilityRegistry?.removePeer(prevFp)
+            batteryMonitorService?.onPeerDisconnected(prevFp)
+            mediaContinuityService?.onPeerDisconnected(prevFp)
+            serviceScope.launch {
+                runCatching { notificationMirrorService?.onPeerDisconnected(prevFp) }
+            }
+        }
         mirrorEngine.stop()
         scheduleReconnect()
     }

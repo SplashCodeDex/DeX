@@ -1,0 +1,16 @@
+[package]
+name = "dex-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "AEAD-encrypted crash-safe local store and full-text search index for DeX Clipboard Hub, Unified Timeline, Offline Queue, and Photo Backup"
+
+[lib]
+name = "dex_store"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
+ring = "0.17"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

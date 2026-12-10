@@ -753,6 +753,245 @@ pub fn open_download(ip: &str, port: u16, path_and_query: &str) -> (u64, i32) {
     }
 }
 
+/// Metadata returned when opening a streaming HTTP/3 download (including byte-range requests).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadOpenMeta {
+    pub handle: u64,
+    pub status: i32,
+    pub content_length: i64,
+    pub content_range: Option<String>,
+    pub accept_ranges: bool,
+}
+
+/// Opens a streaming HTTP/3 GET download with an RFC 9110 `Range: bytes=start-end` header
+/// (used for *Play on Phone* seekable local video playback).
+pub fn open_download_range(
+    ip: &str,
+    port: u16,
+    path_and_query: &str,
+    range_start: u64,
+    range_end: Option<u64>,
+) -> DownloadOpenMeta {
+    let header = crate::stream_codec::format_range_request_header(range_start, range_end);
+    open_download_with_options(ip, port, path_and_query, Some(&header), None)
+}
+
+/// Opens an authenticated (`Authorization: Bearer`) streaming HTTP/3 byte-range GET download.
+pub fn open_download_range_authed(
+    ip: &str,
+    port: u16,
+    path_and_query: &str,
+    range_start: u64,
+    range_end: Option<u64>,
+    bearer_token: &str,
+) -> DownloadOpenMeta {
+    let header = crate::stream_codec::format_range_request_header(range_start, range_end);
+    open_download_with_options(ip, port, path_and_query, Some(&header), Some(bearer_token))
+}
+
+/// Opens an authenticated (`Authorization: Bearer`) streaming HTTP/3 GET download.
+pub fn open_download_authed(
+    ip: &str,
+    port: u16,
+    path_and_query: &str,
+    bearer_token: &str,
+) -> DownloadOpenMeta {
+    open_download_with_options(ip, port, path_and_query, None, Some(bearer_token))
+}
+
+/// Opens a streaming HTTP/3 GET download with an optional raw `Range` header string and
+/// captures `Content-Length`, `Content-Range`, and `Accept-Ranges` response headers.
+pub fn open_download_with_range_header(
+    ip: &str,
+    port: u16,
+    path_and_query: &str,
+    range_header: Option<&str>,
+) -> DownloadOpenMeta {
+    open_download_with_options(ip, port, path_and_query, range_header, None)
+}
+
+/// Opens a streaming HTTP/3 GET download with optional `Range` and `Authorization: Bearer` headers.
+pub fn open_download_with_options(
+    ip: &str,
+    port: u16,
+    path_and_query: &str,
+    range_header: Option<&str>,
+    bearer_token: Option<&str>,
+) -> DownloadOpenMeta {
+    let err_meta = |status: i32| DownloadOpenMeta {
+        handle: 0,
+        status,
+        content_length: -1,
+        content_range: None,
+        accept_ranges: false,
+    };
+
+    let authority = format_authority(ip, port);
+    let uri_str = format!("https://{authority}{path_and_query}");
+    let Ok(uri) = uri_str.parse::<Uri>() else {
+        return err_meta(ERR_TRANSPORT);
+    };
+
+    let rt = shared_runtime();
+    let ip_owned = ip.to_string();
+    let range_owned = range_header.map(ToOwned::to_owned);
+    let auth_owned = bearer_token
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(|t| format!("Bearer {t}"));
+    let (tx, rx) = mpsc::channel::<Result<Bytes, String>>(STREAM_CHANNEL_CAPACITY);
+    let (header_tx, header_rx) =
+        oneshot::channel::<Result<(i32, i64, Option<String>, bool), ConnectError>>();
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let cancelled_task = Arc::clone(&cancelled);
+
+    let task = rt.spawn(async move {
+        let mut stream = match open_stream_with_retry(&ip_owned, port, || {
+            let mut builder = Request::builder().method(Method::GET).uri(uri.clone());
+            if let Some(ref range_val) = range_owned {
+                builder = builder.header("range", range_val.as_str());
+            }
+            if let Some(ref auth_val) = auth_owned {
+                builder = builder.header("authorization", auth_val.as_str());
+            }
+            builder
+                .body(())
+                .map_err(|_| "invalid range download request".to_string())
+        })
+        .await
+        {
+            Ok(s) => s,
+            Err(e) => {
+                let _ = header_tx.send(Err(e));
+                return;
+            }
+        };
+
+        if let Err(e) = stream.finish().await {
+            let _ = header_tx.send(Err(ConnectError::Transport(format!(
+                "H3 range GET finish failed: {e}"
+            ))));
+            return;
+        }
+
+        let resp = match tokio::time::timeout(STREAM_OPEN_TIMEOUT, stream.recv_response()).await {
+            Ok(Ok(r)) => r,
+            Ok(Err(e)) => {
+                let _ = header_tx.send(Err(ConnectError::Transport(format!(
+                    "H3 range GET recv_response failed: {e}"
+                ))));
+                return;
+            }
+            Err(_) => {
+                let _ = header_tx.send(Err(ConnectError::Transport(
+                    "H3 range GET recv_response timed out".to_string(),
+                )));
+                return;
+            }
+        };
+
+        let status = i32::from(resp.status().as_u16());
+        let content_length = resp
+            .headers()
+            .get("content-length")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.parse::<i64>().ok())
+            .unwrap_or(-1);
+        let content_range = resp
+            .headers()
+            .get("content-range")
+            .and_then(|v| v.to_str().ok())
+            .map(ToOwned::to_owned);
+        let accept_ranges = resp
+            .headers()
+            .get("accept-ranges")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.eq_ignore_ascii_case("bytes"));
+
+        let _ = header_tx.send(Ok((status, content_length, content_range, accept_ranges)));
+
+        if !(200..300).contains(&status) {
+            stream.stop_sending(h3::error::Code::H3_REQUEST_CANCELLED);
+            return;
+        }
+
+        loop {
+            if cancelled_task.load(Ordering::Acquire) {
+                stream.stop_sending(h3::error::Code::H3_REQUEST_CANCELLED);
+                return;
+            }
+            match stream.recv_data().await {
+                Ok(Some(mut chunk)) => {
+                    let bytes = chunk.copy_to_bytes(chunk.remaining());
+                    if bytes.is_empty() {
+                        continue;
+                    }
+                    if tx.send(Ok(bytes)).await.is_err() {
+                        stream.stop_sending(h3::error::Code::H3_REQUEST_CANCELLED);
+                        return;
+                    }
+                }
+                Ok(None) => return,
+                Err(e) => {
+                    let msg = format!("H3 range recv_data failed: {e}");
+                    record_error(msg.clone());
+                    let _ = tx.send(Err(msg)).await;
+                    return;
+                }
+            }
+        }
+    });
+
+    match rt.block_on(header_rx) {
+        Ok(Ok((status, content_length, content_range, accept_ranges))) => {
+            if !(200..300).contains(&status) {
+                task.abort();
+                return DownloadOpenMeta {
+                    handle: 0,
+                    status,
+                    content_length,
+                    content_range,
+                    accept_ranges,
+                };
+            }
+            let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+            let handle = Arc::new(DownloadHandle {
+                status,
+                protocol: "h3".to_string(),
+                rx: Mutex::new(rx),
+                pending: Mutex::new(Bytes::new()),
+                cancelled,
+                task: Mutex::new(Some(task)),
+            });
+            registry()
+                .lock()
+                .expect("registry poisoned")
+                .insert(id, TransferHandle::Download(handle));
+            DownloadOpenMeta {
+                handle: id,
+                status,
+                content_length,
+                content_range,
+                accept_ranges,
+            }
+        }
+        Ok(Err(ConnectError::CertPinMismatch)) => {
+            record_error("TLS certificate pin mismatch");
+            task.abort();
+            err_meta(ERR_CERT_PIN_MISMATCH)
+        }
+        Ok(Err(ConnectError::Transport(msg))) => {
+            record_error(msg);
+            task.abort();
+            err_meta(ERR_TRANSPORT)
+        }
+        Err(_) => {
+            task.abort();
+            err_meta(ERR_TRANSPORT)
+        }
+    }
+}
+
 /// Reads up to `out.len()` bytes from an open download handle.
 /// Returns `> 0` bytes read, `0` on clean EOF, or `-1` on error/cancellation.
 pub fn read_download_chunk(id: u64, out: &mut [u8]) -> i32 {

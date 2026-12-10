@@ -3,13 +3,21 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
 use axum::http::StatusCode;
-use dex_server::auth::FixtureIdTokenVerifier;
-use dex_server::build_app_with_stores;
+use dex_server::auth::{
+    ENTITLEMENT_HEADER, EntitlementTier, FixtureIdTokenVerifier, ServerEntitlementPolicy,
+    parse_csv_set, sign_entitlement_token,
+};
+use dex_server::mailbox::{MailboxConfig, MailboxStore, base64_encode};
+use dex_server::protocol::{capabilities, mailbox_limits};
 use dex_server::punch::PunchTable;
 use dex_server::relay::RelaySessionRegistry;
-use dex_server::sync_store::{HlcTimestamp, SyncExchangeResponse, SyncHostStore, SyncRecord};
+use dex_server::sync_store::{
+    HlcTimestamp, RosterPresenceTable, SyncExchangeResponse, SyncHostStore, SyncRecord,
+};
+use dex_server::{build_app_full, build_app_with_stores};
 use serde_json::json;
 use tokio::net::TcpListener;
 
@@ -141,6 +149,69 @@ async fn healthz_and_auth_gates() {
                 "{}/relay/v1/session?targetDeviceId=fp-phone",
                 srv.base_url
             ))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        client
+            .get(format!("{}/sync/v1/roster", srv.base_url))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        client
+            .post(format!("{}/sync/v1/roster/presence", srv.base_url))
+            .json(&json!({ "fingerprint": "fp-1", "alias": "PC", "deviceRole": "desktop" }))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        client
+            .delete(format!("{}/sync/v1/roster/presence/fp-1", srv.base_url))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        client
+            .post(format!("{}/relay/v1/mailbox/enqueue", srv.base_url))
+            .json(&json!({
+                "senderFingerprint": "fp-1",
+                "recipientFingerprint": "fp-2",
+                "ciphertextB64": "AQID"
+            }))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        client
+            .get(format!(
+                "{}/relay/v1/mailbox/drain?recipientFingerprint=fp-2",
+                srv.base_url
+            ))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        client
+            .delete(format!("{}/relay/v1/mailbox/item-1", srv.base_url))
             .send()
             .await
             .unwrap()
@@ -809,4 +880,900 @@ async fn sync_persistent_store_preserves_epoch_cursor_and_deltas_across_restarts
 
     drop(srv2);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn roster_multi_device_pc_to_pc_phone_to_phone_privacy_and_isolation() {
+    let srv = spawn_server().await;
+    let client = reqwest::Client::new();
+
+    // Seed offline Windows desktop + tombstoned retired device into Alice's synced devices collection.
+    let seed = client
+        .post(format!("{}/sync/v1/exchange", srv.base_url))
+        .header("Authorization", "Bearer token-alice")
+        .json(&json!({
+            "deviceId": "fp-win-pc",
+            "deltas": [
+                {
+                    "collection": "devices",
+                    "key": "fp-win-pc",
+                    "hlc": { "physical": 5000, "counter": 0 },
+                    "deviceId": "fp-win-pc",
+                    "payload": {
+                        "alias": "Windows Workstation",
+                        "deviceType": "desktop",
+                        "deviceRole": "desktop",
+                        "platform": "windows",
+                        "deviceModel": "Custom Tower",
+                        "protocolVersion": 2,
+                        "capabilities": [
+                            capabilities::PEER_PC_TO_PC,
+                            capabilities::QUEUE_OFFLINE,
+                            capabilities::CLIPBOARD_IMAGE
+                        ]
+                    }
+                },
+                {
+                    "collection": "devices",
+                    "key": "fp-retired",
+                    "hlc": { "physical": 6000, "counter": 0 },
+                    "deviceId": "fp-retired",
+                    "payload": null
+                }
+            ]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(seed.status(), StatusCode::OK);
+
+    // Privacy law: sync exchange and roster presence MUST reject forbidden content/identity fields.
+    for forbidden in ["googleSub", "identityHash", "token", "text"] {
+        let bad_sync = client
+            .post(format!("{}/sync/v1/exchange", srv.base_url))
+            .header("Authorization", "Bearer token-alice")
+            .json(&json!({
+                "deviceId": "fp-win-pc",
+                "deltas": [{
+                    "collection": "devices",
+                    "key": "fp-bad",
+                    "hlc": { "physical": 7000, "counter": 0 },
+                    "deviceId": "fp-win-pc",
+                    "payload": { "alias": "Bad", forbidden: "leak" }
+                }]
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(bad_sync.status(), StatusCode::BAD_REQUEST);
+
+        let bad_presence = client
+            .post(format!("{}/sync/v1/roster/presence", srv.base_url))
+            .header("Authorization", "Bearer token-alice")
+            .json(&json!({
+                "fingerprint": "fp-bad",
+                "alias": "Bad Device",
+                "deviceRole": "desktop",
+                forbidden: "leak"
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(bad_presence.status(), StatusCode::BAD_REQUEST);
+    }
+
+    // Alice announces live macOS laptop (PC-to-PC), Android phone, and Android tablet.
+    for payload in [
+        json!({
+            "fingerprint": "fp-mac-book",
+            "alias": "MacBook Pro",
+            "deviceRole": "laptop",
+            "deviceType": "desktop",
+            "platform": "macos",
+            "deviceModel": "MacBookPro18,1",
+            "protocolVersion": 2,
+            "capabilities": [
+                capabilities::PEER_PC_TO_PC,
+                capabilities::QUEUE_OFFLINE,
+                capabilities::BATTERY_ALERTS,
+                capabilities::PEER_PC_TO_PC
+            ]
+        }),
+        json!({
+            "fingerprint": "fp-pixel",
+            "alias": "Pixel 9",
+            "deviceRole": "phone",
+            "platform": "android",
+            "capabilities": [
+                capabilities::CLIPBOARD_IMAGE,
+                capabilities::HANDOFF_OPEN,
+                capabilities::QUEUE_OFFLINE
+            ]
+        }),
+        json!({
+            "fingerprint": "fp-tab",
+            "alias": "Galaxy Tab",
+            "deviceRole": "tablet",
+            "platform": "android",
+            "capabilities": [
+                capabilities::CLIPBOARD_IMAGE,
+                capabilities::HANDOFF_OPEN
+            ]
+        }),
+    ] {
+        let resp = client
+            .post(format!("{}/sync/v1/roster/presence", srv.base_url))
+            .header("Authorization", "Bearer token-alice")
+            .json(&payload)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+    }
+
+    // Bob announces a desktop with the SAME fingerprint as Alice's MacBook -> strictly isolated.
+    let bob_ann = client
+        .post(format!("{}/sync/v1/roster/presence", srv.base_url))
+        .header("Authorization", "Bearer token-bob")
+        .json(&json!({
+            "fingerprint": "fp-mac-book",
+            "alias": "Bob Desktop",
+            "deviceRole": "desktop",
+            "platform": "windows",
+            "capabilities": [capabilities::PEER_PC_TO_PC]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bob_ann.status(), StatusCode::OK);
+
+    // PC-to-PC roster query for Alice returns live MacBook + offline Windows PC, zero secrets, zero Bob/tombstone.
+    let pc_resp = client
+        .get(format!(
+            "{}/sync/v1/roster?roles=desktop,laptop&capability={}",
+            srv.base_url,
+            capabilities::PEER_PC_TO_PC
+        ))
+        .header("Authorization", "Bearer token-alice")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(pc_resp.status(), StatusCode::OK);
+    let pc_text = pc_resp.text().await.unwrap();
+    assert!(!pc_text.contains("googleSub"));
+    assert!(!pc_text.contains("identityHash"));
+    assert!(!pc_text.contains("sub-alice"));
+    let pc_json: serde_json::Value = serde_json::from_str(&pc_text).unwrap();
+    assert_eq!(pc_json["entitlementTier"], "pro");
+    let pc_devices = pc_json["devices"].as_array().unwrap();
+    assert_eq!(pc_devices.len(), 2);
+    assert_eq!(pc_devices[0]["fingerprint"], "fp-mac-book");
+    assert_eq!(pc_devices[0]["online"], true);
+    assert_eq!(pc_devices[0]["deviceRole"], "laptop");
+    assert_eq!(pc_devices[0]["capabilities"].as_array().unwrap().len(), 3);
+    assert_eq!(pc_devices[1]["fingerprint"], "fp-win-pc");
+    assert_eq!(pc_devices[1]["online"], false);
+    assert_eq!(pc_devices[1]["deviceRole"], "desktop");
+
+    // Phone-to-Phone/Tablet query excluding self returns only Galaxy Tab.
+    let mobile_resp = client
+        .get(format!(
+            "{}/sync/v1/roster?roles=phone,tablet&capability={}&onlineOnly=true&excludeFingerprint=fp-pixel",
+            srv.base_url,
+            capabilities::HANDOFF_OPEN
+        ))
+        .header("Authorization", "Bearer token-alice")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(mobile_resp.status(), StatusCode::OK);
+    let mobile_json: serde_json::Value = mobile_resp.json().await.unwrap();
+    let mobile_devices = mobile_json["devices"].as_array().unwrap();
+    assert_eq!(mobile_devices.len(), 1);
+    assert_eq!(mobile_devices[0]["fingerprint"], "fp-tab");
+    assert_eq!(mobile_devices[0]["deviceRole"], "tablet");
+
+    // Cross-tenant delete isolation: Bob cannot delete Alice's phone (404), and deleting his own fp-mac-book leaves Alice intact.
+    let bob_del_alice = client
+        .delete(format!("{}/sync/v1/roster/presence/fp-pixel", srv.base_url))
+        .header("Authorization", "Bearer token-bob")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bob_del_alice.status(), StatusCode::NOT_FOUND);
+
+    let bob_del_self = client
+        .delete(format!(
+            "{}/sync/v1/roster/presence/fp-mac-book",
+            srv.base_url
+        ))
+        .header("Authorization", "Bearer token-bob")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bob_del_self.status(), StatusCode::OK);
+
+    // Alice's MacBook is still online; Bob's roster is now empty.
+    let bob_after: serde_json::Value = client
+        .get(format!("{}/sync/v1/roster", srv.base_url))
+        .header("Authorization", "Bearer token-bob")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(bob_after["devices"].as_array().unwrap().is_empty());
+
+    let alice_online: serde_json::Value = client
+        .get(format!(
+            "{}/sync/v1/roster?onlineOnly=true&role=laptop",
+            srv.base_url
+        ))
+        .header("Authorization", "Bearer token-alice")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(alice_online["devices"].as_array().unwrap().len(), 1);
+    assert_eq!(alice_online["devices"][0]["fingerprint"], "fp-mac-book");
+}
+
+#[tokio::test]
+async fn mailbox_e2ee_fifo_drain_delete_privacy_and_cross_tenant_isolation() {
+    let srv = spawn_server().await;
+    let client = reqwest::Client::new();
+
+    // Privacy law: plaintext / secret fields MUST be rejected at the door (400).
+    for forbidden in [
+        "text",
+        "url",
+        "body",
+        "plaintext",
+        "replyText",
+        "googleSub",
+        "identityHash",
+    ] {
+        let bad = client
+            .post(format!("{}/relay/v1/mailbox/enqueue", srv.base_url))
+            .header("Authorization", "Bearer token-alice")
+            .json(&json!({
+                "senderFingerprint": "fp-pc",
+                "recipientFingerprint": "fp-phone",
+                "kind": "clipboard",
+                "ciphertextB64": base64_encode(b"opaque"),
+                forbidden: "should-never-be-accepted"
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            bad.status(),
+            StatusCode::BAD_REQUEST,
+            "expected 400 for forbidden field {forbidden}"
+        );
+    }
+
+    // Invalid TTL (> 24h or 0), invalid kind, and malformed base64 MUST be rejected (400).
+    for bad_body in [
+        json!({
+            "senderFingerprint": "fp-pc",
+            "recipientFingerprint": "fp-phone",
+            "ciphertextB64": base64_encode(b"ct"),
+            "ttlMs": mailbox_limits::MAX_MAILBOX_TTL_MS + 1
+        }),
+        json!({
+            "senderFingerprint": "fp-pc",
+            "recipientFingerprint": "fp-phone",
+            "ciphertextB64": base64_encode(b"ct"),
+            "ttlMs": 0
+        }),
+        json!({
+            "senderFingerprint": "fp-pc",
+            "recipientFingerprint": "fp-phone",
+            "kind": "arbitrary-plaintext-kind",
+            "ciphertextB64": base64_encode(b"ct")
+        }),
+        json!({
+            "senderFingerprint": "fp-pc",
+            "recipientFingerprint": "fp-phone",
+            "ciphertextB64": "@@@not-base64@@@"
+        }),
+    ] {
+        let resp = client
+            .post(format!("{}/relay/v1/mailbox/enqueue", srv.base_url))
+            .header("Authorization", "Bearer token-alice")
+            .json(&bad_body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    }
+
+    // Enqueue 3 opaque E2EE control items in FIFO order for Alice (fp-pc -> fp-phone).
+    for (id, kind, ct, nonce) in [
+        (
+            "m1",
+            "clipboard",
+            b"opaque-e2ee-clip-1".as_slice(),
+            b"nonce-111111".as_slice(),
+        ),
+        (
+            "m2",
+            "handoff",
+            b"opaque-e2ee-link-2".as_slice(),
+            b"nonce-222222".as_slice(),
+        ),
+        (
+            "m3",
+            "notification",
+            b"opaque-e2ee-notf-3".as_slice(),
+            b"nonce-333333".as_slice(),
+        ),
+    ] {
+        let resp = client
+            .post(format!("{}/relay/v1/mailbox/enqueue", srv.base_url))
+            .header("Authorization", "Bearer token-alice")
+            .json(&json!({
+                "itemId": id,
+                "senderFingerprint": "fp-pc",
+                "recipientFingerprint": "fp-phone",
+                "kind": kind,
+                "ciphertextB64": base64_encode(ct),
+                "nonceB64": base64_encode(nonce)
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::CREATED);
+        let body: serde_json::Value = resp.json().await.unwrap();
+        assert_eq!(body["id"], id);
+        assert_eq!(body["kind"], kind);
+        assert_eq!(body["byteSize"], ct.len());
+    }
+
+    // Duplicate itemId -> 409 Conflict.
+    let dup = client
+        .post(format!("{}/relay/v1/mailbox/enqueue", srv.base_url))
+        .header("Authorization", "Bearer token-alice")
+        .json(&json!({
+            "itemId": "m1",
+            "senderFingerprint": "fp-pc",
+            "recipientFingerprint": "fp-phone",
+            "ciphertextB64": base64_encode(b"dup")
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(dup.status(), StatusCode::CONFLICT);
+
+    // Cross-tenant isolation: Bob draining fp-phone sees empty queue and cannot delete Alice's m2 (404).
+    let bob_drain: serde_json::Value = client
+        .get(format!(
+            "{}/relay/v1/mailbox/drain?recipientFingerprint=fp-phone",
+            srv.base_url
+        ))
+        .header("Authorization", "Bearer token-bob")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(bob_drain["items"].as_array().unwrap().is_empty());
+
+    let bob_del = client
+        .delete(format!(
+            "{}/relay/v1/mailbox/m2?recipientFingerprint=fp-phone",
+            srv.base_url
+        ))
+        .header("Authorization", "Bearer token-bob")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bob_del.status(), StatusCode::NOT_FOUND);
+
+    // Same-tenant fingerprint mismatch on delete -> 403 Forbidden (m2 stays intact).
+    let wrong_fp_del = client
+        .delete(format!(
+            "{}/relay/v1/mailbox/m2?recipientFingerprint=fp-other",
+            srv.base_url
+        ))
+        .header("Authorization", "Bearer token-alice")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(wrong_fp_del.status(), StatusCode::FORBIDDEN);
+
+    // Alice cancels middle item m2 -> 200 OK; remaining order is strictly FIFO [m1, m3].
+    let cancel_m2 = client
+        .delete(format!(
+            "{}/relay/v1/mailbox/m2?recipientFingerprint=fp-phone&senderFingerprint=fp-pc",
+            srv.base_url
+        ))
+        .header("Authorization", "Bearer token-alice")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(cancel_m2.status(), StatusCode::OK);
+    let cancel_json: serde_json::Value = cancel_m2.json().await.unwrap();
+    assert_eq!(cancel_json["deleted"], true);
+    assert_eq!(cancel_json["id"], "m2");
+
+    // Peek returns m1 without popping it.
+    let peek: serde_json::Value = client
+        .get(format!(
+            "{}/relay/v1/mailbox/drain?recipientFingerprint=fp-phone&limit=1&peek=true",
+            srv.base_url
+        ))
+        .header("Authorization", "Bearer token-alice")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(peek["items"].as_array().unwrap().len(), 1);
+    assert_eq!(peek["items"][0]["id"], "m1");
+    assert_eq!(peek["remaining"], 2);
+    assert_eq!(peek["hasMore"], true);
+
+    // Destructive drain limit=1 pops m1, leaving m3.
+    let d1: serde_json::Value = client
+        .get(format!(
+            "{}/relay/v1/mailbox/drain?recipientFingerprint=fp-phone&limit=1",
+            srv.base_url
+        ))
+        .header("Authorization", "Bearer token-alice")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(d1["items"].as_array().unwrap().len(), 1);
+    assert_eq!(d1["items"][0]["id"], "m1");
+    assert_eq!(
+        d1["items"][0]["ciphertextB64"],
+        base64_encode(b"opaque-e2ee-clip-1")
+    );
+    assert_eq!(d1["items"][0]["nonceB64"], base64_encode(b"nonce-111111"));
+    assert_eq!(d1["remaining"], 1);
+    assert_eq!(d1["hasMore"], true);
+
+    // Drain remaining pops m3.
+    let d2: serde_json::Value = client
+        .get(format!(
+            "{}/relay/v1/mailbox/drain?recipientFingerprint=fp-phone",
+            srv.base_url
+        ))
+        .header("Authorization", "Bearer token-alice")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(d2["items"].as_array().unwrap().len(), 1);
+    assert_eq!(d2["items"][0]["id"], "m3");
+    assert_eq!(d2["remaining"], 0);
+    assert_eq!(d2["hasMore"], false);
+
+    // Subsequent drain is empty.
+    let d3: serde_json::Value = client
+        .get(format!(
+            "{}/relay/v1/mailbox/drain?recipientFingerprint=fp-phone",
+            srv.base_url
+        ))
+        .header("Authorization", "Bearer token-alice")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(d3["items"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn mailbox_enforces_256kib_cap_per_recipient_cap_and_ttl_expiry() {
+    let mut tokens = HashMap::new();
+    tokens.insert("token-alice".to_string(), "sub-alice".to_string());
+    let verifier = Arc::new(FixtureIdTokenVerifier::new(tokens));
+
+    let now_ms = Arc::new(AtomicI64::new(10_000));
+    let clk = Arc::clone(&now_ms);
+    let mailbox_store = Arc::new(MailboxStore::with_config(MailboxConfig {
+        max_ciphertext_bytes: mailbox_limits::MAX_MAILBOX_CIPHERTEXT_BYTES,
+        max_ttl_ms: mailbox_limits::MAX_MAILBOX_TTL_MS,
+        max_items_per_recipient: 2,
+        max_items_per_tenant: 3,
+        max_bytes_per_tenant: 4 * 1024 * 1024,
+        max_items_global: 10,
+        max_bytes_global: 8 * 1024 * 1024,
+        sweep_interval_ms: 60_000,
+        clock: Arc::new(move || clk.load(Ordering::Relaxed)),
+    }));
+
+    let app = build_app_full(
+        verifier,
+        Arc::new(SyncHostStore::new()),
+        Arc::new(RosterPresenceTable::new()),
+        Arc::new(PunchTable::new()),
+        Arc::new(RelaySessionRegistry::new()),
+        Arc::clone(&mailbox_store),
+        Arc::new(ServerEntitlementPolicy::self_hosted_default()),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let handle = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let base_url = format!("http://{addr}");
+    let client = reqwest::Client::new();
+
+    // Exact 256 KiB ciphertext succeeds (201 Created), then drain to free slot.
+    let exact_max = vec![0x5au8; mailbox_limits::MAX_MAILBOX_CIPHERTEXT_BYTES];
+    let ok_max = client
+        .post(format!("{base_url}/relay/v1/mailbox/enqueue"))
+        .header("Authorization", "Bearer token-alice")
+        .json(&json!({
+            "itemId": "max-ok",
+            "senderFingerprint": "fp-pc",
+            "recipientFingerprint": "fp-r1",
+            "ciphertextB64": base64_encode(&exact_max)
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(ok_max.status(), StatusCode::CREATED);
+    let drained_max = client
+        .get(format!(
+            "{base_url}/relay/v1/mailbox/drain?recipientFingerprint=fp-r1"
+        ))
+        .header("Authorization", "Bearer token-alice")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(drained_max.status(), StatusCode::OK);
+
+    // 256 KiB + 1 byte ciphertext MUST be rejected with 413 Payload Too Large.
+    let over_max = vec![0x5au8; mailbox_limits::MAX_MAILBOX_CIPHERTEXT_BYTES + 1];
+    let too_big = client
+        .post(format!("{base_url}/relay/v1/mailbox/enqueue"))
+        .header("Authorization", "Bearer token-alice")
+        .json(&json!({
+            "itemId": "too-big",
+            "senderFingerprint": "fp-pc",
+            "recipientFingerprint": "fp-r1",
+            "ciphertextB64": base64_encode(&over_max)
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(too_big.status(), StatusCode::PAYLOAD_TOO_LARGE);
+
+    // Per-recipient cap (2) and per-tenant cap (3) return 429 Too Many Requests.
+    for (id, recip) in [("q1", "fp-r1"), ("q2", "fp-r1")] {
+        let r = client
+            .post(format!("{base_url}/relay/v1/mailbox/enqueue"))
+            .header("Authorization", "Bearer token-alice")
+            .json(&json!({
+                "itemId": id,
+                "senderFingerprint": "fp-pc",
+                "recipientFingerprint": recip,
+                "ciphertextB64": base64_encode(b"ct"),
+                "ttlMs": 5_000
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::CREATED);
+    }
+    let recip_cap = client
+        .post(format!("{base_url}/relay/v1/mailbox/enqueue"))
+        .header("Authorization", "Bearer token-alice")
+        .json(&json!({
+            "itemId": "q3-over-recip",
+            "senderFingerprint": "fp-pc",
+            "recipientFingerprint": "fp-r1",
+            "ciphertextB64": base64_encode(b"ct"),
+            "ttlMs": 5_000
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(recip_cap.status(), StatusCode::TOO_MANY_REQUESTS);
+
+    // Second recipient fills tenant cap (3); next hits tenant cap (429).
+    let r2_ok = client
+        .post(format!("{base_url}/relay/v1/mailbox/enqueue"))
+        .header("Authorization", "Bearer token-alice")
+        .json(&json!({
+            "itemId": "q4",
+            "senderFingerprint": "fp-pc",
+            "recipientFingerprint": "fp-r2",
+            "ciphertextB64": base64_encode(b"ct"),
+            "ttlMs": 5_000
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r2_ok.status(), StatusCode::CREATED);
+
+    let tenant_cap = client
+        .post(format!("{base_url}/relay/v1/mailbox/enqueue"))
+        .header("Authorization", "Bearer token-alice")
+        .json(&json!({
+            "itemId": "q5-over-tenant",
+            "senderFingerprint": "fp-pc",
+            "recipientFingerprint": "fp-r2",
+            "ciphertextB64": base64_encode(b"ct"),
+            "ttlMs": 5_000
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(tenant_cap.status(), StatusCode::TOO_MANY_REQUESTS);
+
+    // Advance fake clock past 5_000ms TTL while at tenant cap (3/3):
+    // enqueuing for a fresh recipient fp-r3 hits the tenant cap and triggers forced sweep
+    // reclaiming all 3 expired items across fp-r1 and fp-r2.
+    now_ms.fetch_add(5_000, Ordering::Relaxed);
+    let after_expiry = client
+        .post(format!("{base_url}/relay/v1/mailbox/enqueue"))
+        .header("Authorization", "Bearer token-alice")
+        .json(&json!({
+            "itemId": "q-fresh",
+            "senderFingerprint": "fp-pc",
+            "recipientFingerprint": "fp-r3",
+            "ciphertextB64": base64_encode(b"fresh-ct"),
+            "ttlMs": 5_000
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(after_expiry.status(), StatusCode::CREATED);
+    assert_eq!(mailbox_store.total_items(), 1);
+
+    let r1_after: serde_json::Value = client
+        .get(format!(
+            "{base_url}/relay/v1/mailbox/drain?recipientFingerprint=fp-r1"
+        ))
+        .header("Authorization", "Bearer token-alice")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(r1_after["items"].as_array().unwrap().is_empty());
+
+    // Advance fake clock past q-fresh's TTL -> DELETE performs read-time eviction and returns 404.
+    now_ms.fetch_add(5_000, Ordering::Relaxed);
+    let del_expired = client
+        .delete(format!("{base_url}/relay/v1/mailbox/q-fresh"))
+        .header("Authorization", "Bearer token-alice")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(del_expired.status(), StatusCode::NOT_FOUND);
+    assert_eq!(mailbox_store.total_items(), 0);
+    assert_eq!(mailbox_store.total_bytes(), 0);
+
+    handle.abort();
+}
+
+#[tokio::test]
+async fn entitlement_pro_enforcement_gates_wan_relay_punch_and_mailbox() {
+    let mut tokens = HashMap::new();
+    tokens.insert("token-free".to_string(), "sub-free".to_string());
+    tokens.insert("token-pro-allow".to_string(), "sub-pro".to_string());
+    tokens.insert("token-pro-jwt".to_string(), "sub-jwt".to_string());
+    tokens.insert("token-header".to_string(), "sub-header".to_string());
+
+    let mut claimed_tiers = HashMap::new();
+    claimed_tiers.insert("token-pro-jwt".to_string(), EntitlementTier::Pro);
+
+    let verifier = Arc::new(FixtureIdTokenVerifier::with_tiers(tokens, claimed_tiers));
+
+    let secret = b"managed-cloud-entitlement-secret";
+    let now_secs = Arc::new(AtomicU64::new(1_700_000_000));
+    let clk = Arc::clone(&now_secs);
+    let policy = Arc::new(ServerEntitlementPolicy::with_config(
+        true,
+        parse_csv_set(Some("sub-pro")),
+        Some(secret.to_vec()),
+        Arc::new(move || clk.load(Ordering::Relaxed)),
+    ));
+
+    let app = build_app_full(
+        verifier,
+        Arc::new(SyncHostStore::new()),
+        Arc::new(RosterPresenceTable::new()),
+        Arc::new(PunchTable::new()),
+        Arc::new(RelaySessionRegistry::new()),
+        Arc::new(MailboxStore::new()),
+        policy,
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let handle = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let base_url = format!("http://{addr}");
+    let client = reqwest::Client::new();
+
+    // Free tenant can still use sync & roster and receives entitlementTier="free".
+    let free_roster: serde_json::Value = client
+        .get(format!("{base_url}/sync/v1/roster"))
+        .header("Authorization", "Bearer token-free")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(free_roster["entitlementTier"], "free");
+
+    // Free tenant is rejected with 403 pro_required on mailbox, relay session, and NAT punch.
+    let free_mailbox = client
+        .post(format!("{base_url}/relay/v1/mailbox/enqueue"))
+        .header("Authorization", "Bearer token-free")
+        .json(&json!({
+            "senderFingerprint": "fp-1",
+            "recipientFingerprint": "fp-2",
+            "ciphertextB64": base64_encode(b"ct")
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(free_mailbox.status(), StatusCode::FORBIDDEN);
+    let free_mb_json: serde_json::Value = free_mailbox.json().await.unwrap();
+    assert_eq!(free_mb_json["error"], "pro_required");
+    assert_eq!(free_mb_json["feature"], "offline_queue_wan");
+
+    assert_eq!(
+        client
+            .get(format!(
+                "{base_url}/relay/v1/mailbox/drain?recipientFingerprint=fp-2"
+            ))
+            .header("Authorization", "Bearer token-free")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        client
+            .delete(format!("{base_url}/relay/v1/mailbox/m1"))
+            .header("Authorization", "Bearer token-free")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        client
+            .post(format!("{base_url}/relay/v1/session?targetDeviceId=fp-2"))
+            .header("Authorization", "Bearer token-free")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        client
+            .get(format!(
+                "{base_url}/punch/register?fingerprint=fp-1&ip=1.2.3.4&port=48424"
+            ))
+            .header("Authorization", "Bearer token-free")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        client
+            .get(format!("{base_url}/punch/resolve?fingerprint=fp-1"))
+            .header("Authorization", "Bearer token-free")
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+
+    // Allowlisted Pro tenant and JWT-claimed Pro tenant succeed across all Pro WAN surfaces.
+    for pro_token in ["token-pro-allow", "token-pro-jwt"] {
+        let roster: serde_json::Value = client
+            .get(format!("{base_url}/sync/v1/roster"))
+            .header("Authorization", format!("Bearer {pro_token}"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(roster["entitlementTier"], "pro");
+
+        let enq = client
+            .post(format!("{base_url}/relay/v1/mailbox/enqueue"))
+            .header("Authorization", format!("Bearer {pro_token}"))
+            .json(&json!({
+                "senderFingerprint": "fp-pc",
+                "recipientFingerprint": "fp-phone",
+                "ciphertextB64": base64_encode(b"pro-ct")
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(enq.status(), StatusCode::CREATED);
+
+        let punch = client
+            .get(format!(
+                "{base_url}/punch/register?fingerprint=fp-pc&ip=203.0.113.10&port=48424"
+            ))
+            .header("Authorization", format!("Bearer {pro_token}"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(punch.status(), StatusCode::OK);
+    }
+
+    // Signed X-DeX-Entitlement header unlocks Pro strictly for its bound tenant until expiry.
+    let signed_hdr =
+        sign_entitlement_token(secret, "sub-header", EntitlementTier::Pro, 1_700_003_600);
+    let hdr_ok = client
+        .post(format!("{base_url}/relay/v1/mailbox/enqueue"))
+        .header("Authorization", "Bearer token-header")
+        .header(ENTITLEMENT_HEADER, &signed_hdr)
+        .json(&json!({
+            "senderFingerprint": "fp-pc",
+            "recipientFingerprint": "fp-phone",
+            "ciphertextB64": base64_encode(b"hdr-ct")
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(hdr_ok.status(), StatusCode::CREATED);
+
+    // Replaying sub-header's signed entitlement header as sub-free MUST fail with 403!
+    let replay_fail = client
+        .post(format!("{base_url}/relay/v1/mailbox/enqueue"))
+        .header("Authorization", "Bearer token-free")
+        .header(ENTITLEMENT_HEADER, &signed_hdr)
+        .json(&json!({
+            "senderFingerprint": "fp-pc",
+            "recipientFingerprint": "fp-phone",
+            "ciphertextB64": base64_encode(b"stolen")
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(replay_fail.status(), StatusCode::FORBIDDEN);
+
+    // Once expired, sub-header's signed token is rejected with 403.
+    now_secs.store(1_700_003_600, Ordering::Relaxed);
+    let expired_fail = client
+        .post(format!("{base_url}/relay/v1/mailbox/enqueue"))
+        .header("Authorization", "Bearer token-header")
+        .header(ENTITLEMENT_HEADER, &signed_hdr)
+        .json(&json!({
+            "senderFingerprint": "fp-pc",
+            "recipientFingerprint": "fp-phone",
+            "ciphertextB64": base64_encode(b"late")
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(expired_fail.status(), StatusCode::FORBIDDEN);
+
+    handle.abort();
 }

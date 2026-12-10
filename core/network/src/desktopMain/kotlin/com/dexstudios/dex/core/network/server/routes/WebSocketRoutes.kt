@@ -2,19 +2,55 @@ package com.dexstudios.dex.core.network.server.routes
 
 import co.touchlab.kermit.Logger
 import com.dexstudios.dex.auth.AuthState
+import com.dexstudios.dex.core.domain.capability.CapabilityRegistry
 import com.dexstudios.dex.core.network.DeviceManager
 import com.dexstudios.dex.core.network.EndpointInfoDto
 import com.dexstudios.dex.core.network.IMirrorEngine
+import com.dexstudios.dex.core.network.MirrorConfig
 import com.dexstudios.dex.core.network.PausedFeatures
 import com.dexstudios.dex.core.network.RosterDeviceDto
 import com.dexstudios.dex.core.network.RosterDto
+import com.dexstudios.dex.core.network.localAdvertisedCapabilities
+import com.dexstudios.dex.core.network.localDeviceRole
+import com.dexstudios.dex.core.network.localPlatformName
 import com.dexstudios.dex.core.network.server.DexRequestStore
 import com.dexstudios.dex.core.network.server.WebSocketConnectionManager
+import com.dexstudios.dex.core.network.services.BatteryMonitorService
+import com.dexstudios.dex.core.network.services.ClipboardHubService
+import com.dexstudios.dex.core.network.services.HandoffService
+import com.dexstudios.dex.core.network.services.MediaContinuityService
+import com.dexstudios.dex.core.network.services.MultiDeviceDecision
+import com.dexstudios.dex.core.network.services.MultiDevicePolicy
+import com.dexstudios.dex.core.network.services.NotificationMirrorService
+import com.dexstudios.dex.core.network.services.OfflineQueueCoordinator
+import com.dexstudios.dex.core.network.services.PeerDeviceRole
+import com.dexstudios.dex.core.network.services.PhotoBackupService
+import com.dexstudios.dex.core.network.services.PhotoGalleryService
 import com.dexstudios.dex.core.network.services.PublicAddressService
 import com.dexstudios.dex.core.network.services.RelayService
+import com.dexstudios.dex.core.protocol.Capabilities
+import com.dexstudios.dex.core.protocol.ClipboardPushPayload
 import com.dexstudios.dex.core.protocol.FieldNames
+import com.dexstudios.dex.core.protocol.HandoffOpenPayload
+import com.dexstudios.dex.core.protocol.HelloCapsPayload
+import com.dexstudios.dex.core.protocol.MediaCommandPayload
+import com.dexstudios.dex.core.protocol.MediaStatePayload
 import com.dexstudios.dex.core.protocol.MessageTypes
+import com.dexstudios.dex.core.protocol.MirrorConfigPayload
+import com.dexstudios.dex.core.protocol.NotifDismissPayload
+import com.dexstudios.dex.core.protocol.NotifHoldStatePayload
+import com.dexstudios.dex.core.protocol.NotifPostPayload
+import com.dexstudios.dex.core.protocol.NotifReplyPayload
+import com.dexstudios.dex.core.protocol.PhotosBackupAckPayload
+import com.dexstudios.dex.core.protocol.PhotosBackupManifestPayload
+import com.dexstudios.dex.core.protocol.PhotosListReplyPayload
+import com.dexstudios.dex.core.protocol.PhotosListRequestPayload
+import com.dexstudios.dex.core.protocol.PhotosThumbsRequestPayload
+import com.dexstudios.dex.core.protocol.PlayOnPhoneOfferPayload
+import com.dexstudios.dex.core.protocol.PlayOnPhoneStartPayload
 import com.dexstudios.dex.core.protocol.ProtocolEnvelope
+import com.dexstudios.dex.core.protocol.ProximityStatePayload
+import com.dexstudios.dex.core.protocol.TelemetryPayload
 import io.ktor.server.application.*
 import io.ktor.server.routing.*
 import io.ktor.server.websocket.*
@@ -23,8 +59,10 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readBytes
 import io.ktor.websocket.readText
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.consumeEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -89,12 +127,17 @@ private suspend fun grantPairing(fingerprint: String): String {
  *   `pair-response` and `pin-digit-entered` (both bound to the pending offer inside
  *   [com.dexstudios.dex.core.domain.pairing.PairingEngine]), `identity-proof`, `trust-check`
  *   (the peer only learns its own trust state) and `unpair` (a peer may only revoke ITSELF).
- * - Trusted sessions only — anything that mutates desktop state, settles requests we opened,
- *   or moves data toward a third device: `set-clipboard`, `pull-progress`, `telemetry`, the
- *   `*-reply` family, `device-roster`, `peer-endpoint`, `relay-transfer`
- *   (`resolve-endpoint` gates inside its own handler).
- * - Paused — screen mirroring messages and binary frames are dropped at the boundary; see
- *   [PausedFeatures.SCREEN_MIRROR].
+ * - Trusted sessions ONLY — anything that mutates desktop state, settles requests we opened,
+ *   or moves data toward a third device:
+ *   - Legacy: `set-clipboard`, `pull-progress`, `telemetry`, the `*-reply` family, `device-roster`,
+ *     `resolve-endpoint`, `peer-endpoint`, `relay-transfer`
+ *   - Mirroring (Play-Store-safe view-only, unpaused in Phase 8): `mirror-start`, `mirror-config`,
+ *     `mirror-stop`, and size-bounded `Frame.Binary`
+ *   - Roadmap Wave 1/2 features (ALL strictly trust-gated): `hello-caps`, `clipboard-push`,
+ *     `handoff-open`, `notif-post`, `notif-update`, `notif-dismiss`, `notif-reply`,
+ *     `notif-hold-state`, `proximity-state`, `photos-list`, `photos-list-reply`, `photos-thumbs`,
+ *     `photos-backup-manifest`, `photos-backup-ack`, `media-state`, `media-command`,
+ *     `play-on-phone-offer`, `play-on-phone-start`.
  */
 private fun isTrustedSession(fingerprint: String?): Boolean = fingerprint != null && WebSocketConnectionManager.isTrusted(fingerprint)
 
@@ -103,8 +146,59 @@ private fun logIgnored(type: String, fingerprint: String?) {
     Logger.i("Ignored $type from untrusted/unknown session FP: $fingerprint")
 }
 
-fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.PairingEngine, mirrorEngine: IMirrorEngine, publicAddressService: PublicAddressService? = null) {
+/** Optional bundle of Wave 2 feature services routed over trusted `/ws` sessions. */
+data class WebSocketFeatureServices(
+    val capabilityRegistry: CapabilityRegistry? = null,
+    val offlineQueueCoordinator: OfflineQueueCoordinator? = null,
+    val clipboardHubService: ClipboardHubService? = null,
+    val handoffService: HandoffService? = null,
+    val notificationMirrorService: NotificationMirrorService? = null,
+    val photoGalleryService: PhotoGalleryService? = null,
+    val photoBackupService: PhotoBackupService? = null,
+    val mediaContinuityService: MediaContinuityService? = null,
+    val batteryMonitorService: BatteryMonitorService? = null,
+    val multiDevicePolicy: MultiDevicePolicy? = null,
+) {
+    companion object {
+        fun fromKoinOrEmpty(): WebSocketFeatureServices {
+            val koin = org.koin.core.context.GlobalContext.getOrNull() ?: return WebSocketFeatureServices()
+            return WebSocketFeatureServices(
+                capabilityRegistry = koin.getOrNull(),
+                offlineQueueCoordinator = koin.getOrNull(),
+                clipboardHubService = koin.getOrNull(),
+                handoffService = koin.getOrNull(),
+                notificationMirrorService = koin.getOrNull(),
+                photoGalleryService = koin.getOrNull(),
+                photoBackupService = koin.getOrNull(),
+                mediaContinuityService = koin.getOrNull(),
+                batteryMonitorService = koin.getOrNull(),
+                multiDevicePolicy = koin.getOrNull(),
+            )
+        }
+    }
+}
+
+private fun buildLocalHelloCapsFrame(capabilityRegistry: CapabilityRegistry?): String {
+    val role = localDeviceRole()
+    val platform = localPlatformName()
+    val payload = capabilityRegistry?.buildLocalHelloPayload(deviceRole = role, platform = platform)
+        ?: HelloCapsPayload(
+            capabilities = localAdvertisedCapabilities().sorted(),
+            protocolVersion = Capabilities.CURRENT_PROTOCOL_VERSION,
+            deviceRole = role,
+            platform = platform,
+        )
+    return ProtocolEnvelope.envelopeOfPayload(MessageTypes.HELLO_CAPS, payload)
+}
+
+fun Route.webSocketRoutes(
+    pairingEngine: com.dexstudios.dex.core.domain.pairing.PairingEngine,
+    mirrorEngine: IMirrorEngine,
+    publicAddressService: PublicAddressService? = null,
+    featureServices: WebSocketFeatureServices? = null,
+) {
     webSocket("/ws") {
+        val services = featureServices ?: WebSocketFeatureServices.fromKoinOrEmpty()
         val fingerprint = call.request.queryParameters["fingerprint"]
         val token = call.request.queryParameters["token"]
         val alias = call.request.queryParameters["alias"]
@@ -118,6 +212,48 @@ fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.
         var identityNonce: ByteArray? = null
         // One-time latch so paused mirror traffic cannot flood the log while it is dropped.
         var pausedTrafficLogged = false
+        // One-time latch ensuring post-trust actions (`hello-caps`, offline queue drain,
+        // laptop battery telemetry, WAN address push) execute once per trust upgrade.
+        var trustUpgradeHooksRan = false
+
+        fun resolvePeerAlias(fp: String): String {
+            val discovered = org.koin.core.context.GlobalContext.getOrNull()
+                ?.getOrNull<com.dexstudios.dex.core.network.DiscoveryEngine>()
+                ?.devices?.value?.get(fp)?.info?.alias
+            return discovered?.takeIf { it.isNotBlank() } ?: alias?.takeIf { it.isNotBlank() } ?: "Paired Device"
+        }
+
+        suspend fun runPostTrustHooks(fp: String) {
+            if (trustUpgradeHooksRan) return
+            trustUpgradeHooksRan = true
+
+            // 1. Immediate capability negotiation (`hello-caps`) on trusted session connect/upgrade.
+            WebSocketConnectionManager.sendToTrusted(fp, buildLocalHelloCapsFrame(services.capabilityRegistry))
+
+            // 2. Async post-trust work: WAN public-address push, offline queue auto-drain, laptop telemetry.
+            launch {
+                if (publicAddressService != null) {
+                    val address = runCatching { publicAddressService.publicAddress() }.getOrNull()
+                    if (!address.isNullOrBlank()) {
+                        WebSocketConnectionManager.sendToTrusted(
+                            fp,
+                            ProtocolEnvelope.envelopeOf(MessageTypes.PUBLIC_ADDRESS) {
+                                put(FieldNames.ADDRESS, address)
+                            },
+                        )
+                    }
+                }
+                runCatching {
+                    services.offlineQueueCoordinator?.onPeerConnected(fp, viaWan = false)
+                }.onFailure {
+                    Logger.w("Offline queue drain failed for $fp: ${it.message}")
+                }
+                runCatching {
+                    services.batteryMonitorService?.pushLocalTelemetry(fp)
+                }
+            }
+        }
+
         if (!fingerprint.isNullOrBlank()) {
             val (trusted, identityToken) = resolveHandshakeTrust(fingerprint, token)
             // Hijack guard: an active session for this fingerprint is never silently replaced
@@ -127,7 +263,8 @@ fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.
                 return@webSocket
             }
 
-            val discovery = org.koin.core.context.GlobalContext.get().getOrNull<com.dexstudios.dex.core.network.DiscoveryEngine>()
+            val discovery = org.koin.core.context.GlobalContext.getOrNull()
+                ?.getOrNull<com.dexstudios.dex.core.network.DiscoveryEngine>()
             if (discovery != null) {
                 val existing = discovery.devices.value[fingerprint]
                 val remoteIp = call.request.local.remoteHost
@@ -154,28 +291,16 @@ fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.
 
             Logger.i("WebSocket connection established: ${call.request.local.remoteHost} (FP: $fingerprint, trusted: $trusted)")
 
-            // Same-account phones need our WAN address to reach us without port-forwarding know-how
-            if (trusted && publicAddressService != null) {
-                launch {
-                    val address = runCatching { publicAddressService.publicAddress() }.getOrNull()
-                    if (!address.isNullOrBlank()) {
-                        WebSocketConnectionManager.sendRequest(
-                            fingerprint,
-                            ProtocolEnvelope.envelopeOf(MessageTypes.PUBLIC_ADDRESS) {
-                                put(FieldNames.ADDRESS, address)
-                            },
-                        )
-                    }
-                }
-            }
-
-            // Untrusted sessions get one chance to prove they share our Google account:
-            // we challenge; they answer HMAC(nonce, googleSub). The sub itself never
-            // travels — a third party learns only "same account or not" about the PAIR.
-            if (!trusted) {
-                val mySub = org.koin.core.context.GlobalContext.get()
-                    .get<com.dexstudios.dex.core.network.DeviceConfig>()
-                    .googleSub
+            if (trusted) {
+                runPostTrustHooks(fingerprint)
+            } else {
+                // Untrusted sessions get one chance to prove they share our Google account:
+                // we challenge; they answer HMAC(nonce, googleSub). The sub itself never
+                // travels — a third party learns only "same account or not" about the PAIR.
+                val mySub = org.koin.core.context.GlobalContext.getOrNull()
+                    ?.getOrNull<com.dexstudios.dex.core.network.DeviceConfig>()
+                    ?.googleSub
+                    .orEmpty()
                 if (mySub.isNotEmpty()) {
                     val nonce = ByteArray(32).also { wsThreadLocalRandom.get().nextBytes(it) }
                     identityNonce = nonce
@@ -224,6 +349,22 @@ fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.
 
                             MessageTypes.PAIR_REQUEST -> {
                                 if (fingerprint != null) {
+                                    // Enforce Free vs Pro Multi-Device / PC-to-PC policy before issuing a PIN offer.
+                                    val policy = services.multiDevicePolicy
+                                    if (policy != null) {
+                                        val localRole = PeerDeviceRole.fromWire(null, localDeviceRole())
+                                        val remoteRole = PeerDeviceRole.fromWire(deviceType)
+                                        val verdict = policy.evaluatePairingAllowed(
+                                            localRole = localRole,
+                                            remoteRole = remoteRole,
+                                            currentPairedFingerprints = AuthState.pairedFingerprints.value,
+                                            targetFingerprint = fingerprint,
+                                        )
+                                        if (verdict is MultiDeviceDecision.UpgradeRequired) {
+                                            Logger.i("Blocked pair-request from $fingerprint ($remoteRole): ${verdict.reason}")
+                                            return@consumeEach
+                                        }
+                                    }
                                     // Pairing is interactive consent, not a passive alert: it must
                                     // work regardless of Do Not Disturb. DND mutes the tray
                                     // notification (DesktopPlatformEngine), never the flow itself.
@@ -231,8 +372,8 @@ fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.
                                     val ip = call.request.local.remoteHost
                                     // Resolve the peer's advertised alias so the pairing panel can
                                     // title itself "Pairing with {alias}" without a second lookup.
-                                    val peerAlias = org.koin.core.context.GlobalContext.get()
-                                        .getOrNull<com.dexstudios.dex.core.network.DiscoveryEngine>()
+                                    val peerAlias = org.koin.core.context.GlobalContext.getOrNull()
+                                        ?.getOrNull<com.dexstudios.dex.core.network.DiscoveryEngine>()
                                         ?.devices?.value?.get(fingerprint)?.info?.alias.orEmpty()
                                     val pin = pairingEngine.handleInboundPairingRequest(ip, fingerprint, peerAlias)
                                     val promptJson = ProtocolEnvelope.envelopeOf(MessageTypes.PAIR_PROMPT) {
@@ -269,6 +410,7 @@ fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.
                                             },
                                         )
                                         pairingEngine.handlePairResponse(fingerprint, true)
+                                        runPostTrustHooks(fingerprint)
                                     }
 
                                     // Peer explicitly rejected the pairing offer
@@ -305,8 +447,22 @@ fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.
                                     if (presented != null && presented.size == expected.size &&
                                         java.security.MessageDigest.isEqual(presented, expected)
                                     ) {
+                                        identityNonce = null
                                         WebSocketConnectionManager.markTrusted(fingerprint, deviceConfig.googleSub)
                                         Logger.i("Same-account identity proven for FP: $fingerprint")
+                                        val serverMac = hmacSha256(
+                                            deviceConfig.googleSub,
+                                            "server:".encodeToByteArray() + nonce,
+                                        )
+                                        WebSocketConnectionManager.sendToTrusted(
+                                            fingerprint,
+                                            ProtocolEnvelope.envelopeOf(MessageTypes.TRUST_CHECK) {
+                                                put(FieldNames.IS_TRUSTED, true)
+                                                put(FieldNames.FINGERPRINT, deviceConfig.fingerprint)
+                                                put(FieldNames.MAC, java.util.Base64.getEncoder().encodeToString(serverMac))
+                                            },
+                                        )
+                                        runPostTrustHooks(fingerprint)
                                     }
                                 }
                             }
@@ -320,6 +476,11 @@ fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.
                                 if (fingerprint != null) {
                                     DeviceManager.removePairedFingerprint(fingerprint)
                                     WebSocketConnectionManager.markUntrusted(fingerprint)
+                                    services.capabilityRegistry?.removePeer(fingerprint)
+                                    services.batteryMonitorService?.onPeerDisconnected(fingerprint)
+                                    services.mediaContinuityService?.onPeerDisconnected(fingerprint)
+                                    services.notificationMirrorService?.onPeerDisconnected(fingerprint)
+                                    trustUpgradeHooksRan = false
                                     pairingEngine.reset()
                                     Logger.i("Peer $fingerprint revoked its pairing; local trust removed")
                                 }
@@ -426,12 +587,8 @@ fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.
                                 logIgnored(type, fingerprint)
                             }
 
-                            // Screen mirroring is PAUSED (see [PausedFeatures.SCREEN_MIRROR]):
-                            // paused traffic is dropped at the boundary instead of being parsed
-                            // into engine calls, so nothing can drive or stop the stream while
-                            // the pause holds. The trust gate below is what the pause checklist
-                            // requires before the feature is ever re-enabled.
-                            MessageTypes.MIRROR_CONFIG, MessageTypes.MIRROR_STOP -> {
+                            // ---- Play-Store-safe view-only Screen Mirroring (Phase 8, trust-gated) ----
+                            MessageTypes.MIRROR_START, MessageTypes.MIRROR_CONFIG, MessageTypes.MIRROR_STOP -> {
                                 if (PausedFeatures.isPaused(PausedFeatures.SCREEN_MIRROR)) {
                                     if (!pausedTrafficLogged) {
                                         pausedTrafficLogged = true
@@ -439,18 +596,54 @@ fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.
                                     }
                                 } else if (!isTrustedSession(fingerprint)) {
                                     logIgnored(type, fingerprint)
-                                } else if (type == MessageTypes.MIRROR_CONFIG) {
-                                    val width = dataObj?.get(FieldNames.WIDTH)?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 720
-                                    val height = dataObj?.get(FieldNames.HEIGHT)?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 1280
-                                    val fps = dataObj?.get(FieldNames.FPS)?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 15
-                                    mirrorEngine.updateConfig(width, height, fps)
-                                    Logger.i("Mirror stream config updated: ${width}x$height @ ${fps}fps")
                                 } else {
-                                    mirrorEngine.stop()
-                                    Logger.i("Mirror stream stopped by peer $fingerprint")
+                                    when (type) {
+                                        MessageTypes.MIRROR_START -> {
+                                            Logger.i("Mirror stream started by trusted peer $fingerprint")
+                                        }
+
+                                        MessageTypes.MIRROR_CONFIG -> {
+                                            val decoded = dataObj?.let { ProtocolEnvelope.decodePayload<MirrorConfigPayload>(it) }
+                                            val width = (decoded?.width ?: dataObj?.get(FieldNames.WIDTH)?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 720).coerceIn(64, 4096)
+                                            val height = (decoded?.height ?: dataObj?.get(FieldNames.HEIGHT)?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 1280).coerceIn(64, 4096)
+                                            val fps = (decoded?.fps ?: dataObj?.get(FieldNames.FPS)?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 30).coerceIn(1, 120)
+                                            mirrorEngine.updateStreamConfig(
+                                                MirrorConfig(
+                                                    width = width,
+                                                    height = height,
+                                                    fps = fps,
+                                                    quicStreamPort = decoded?.quicStreamPort,
+                                                    codec = decoded?.codec ?: FieldNames.CODEC_H264,
+                                                    audioEnabled = decoded?.audioEnabled == true,
+                                                    audioCodec = decoded?.audioCodec,
+                                                    bitrateBps = decoded?.bitrateBps,
+                                                ),
+                                            )
+                                            Logger.i("Mirror stream config updated: ${width}x$height @ ${fps}fps (codec=${decoded?.codec ?: FieldNames.CODEC_H264})")
+                                        }
+
+                                        MessageTypes.MIRROR_STOP -> {
+                                            mirrorEngine.stop()
+                                            Logger.i("Mirror stream stopped by peer $fingerprint")
+                                        }
+                                    }
                                 }
                             }
 
+                            // ---- Capability Negotiation (TRUSTED ONLY) ----
+                            MessageTypes.HELLO_CAPS -> {
+                                if (!isTrustedSession(fingerprint)) {
+                                    logIgnored(type, fingerprint)
+                                    return@consumeEach
+                                }
+                                val payload = dataObj?.let { ProtocolEnvelope.decodePayload<HelloCapsPayload>(it) }
+                                if (fingerprint != null && payload != null) {
+                                    services.capabilityRegistry?.recordRemoteHello(fingerprint, payload)
+                                    Logger.i("Recorded hello-caps from $fingerprint (${payload.capabilities.size} caps, role=${payload.deviceRole})")
+                                }
+                            }
+
+                            // ---- Two-Way Telemetry & Battery Alerts (TRUSTED ONLY) ----
                             MessageTypes.TELEMETRY -> {
                                 // Battery/Wi-Fi telemetry is discovery state attributed to a
                                 // fingerprint, so it is only accepted from a proven session.
@@ -458,12 +651,42 @@ fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.
                                     logIgnored(type, fingerprint)
                                     return@consumeEach
                                 }
-                                val battery = dataObj?.get(FieldNames.BATTERY)?.jsonPrimitive?.contentOrNull?.toIntOrNull()
-                                val isCharging = dataObj?.get(FieldNames.IS_CHARGING)?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull()
-                                val wifiSsid = dataObj?.get(FieldNames.WIFI_SSID)?.jsonPrimitive?.contentOrNull
+                                val payload = dataObj?.let { ProtocolEnvelope.decodePayload<TelemetryPayload>(it) }
+                                val battery = payload?.battery ?: dataObj?.get(FieldNames.BATTERY)?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+                                val isCharging = payload?.isCharging ?: dataObj?.get(FieldNames.IS_CHARGING)?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull()
+                                val wifiSsid = payload?.wifiSsid ?: dataObj?.get(FieldNames.WIFI_SSID)?.jsonPrimitive?.contentOrNull
                                 if (fingerprint != null) {
-                                    val discovery = org.koin.core.context.GlobalContext.get().getOrNull<com.dexstudios.dex.core.network.DiscoveryEngine>()
+                                    val discovery = org.koin.core.context.GlobalContext.getOrNull()
+                                        ?.getOrNull<com.dexstudios.dex.core.network.DiscoveryEngine>()
                                     discovery?.updateTelemetry(fingerprint, battery, isCharging, wifiSsid)
+                                    if (payload != null) {
+                                        services.batteryMonitorService?.onRemoteTelemetry(
+                                            senderFingerprint = fingerprint,
+                                            senderAlias = resolvePeerAlias(fingerprint),
+                                            payload = payload,
+                                        )
+                                    }
+                                }
+                            }
+
+                            // ---- Clipboard Hub v2 + Legacy Clipboard (TRUSTED ONLY) ----
+                            MessageTypes.CLIPBOARD_PUSH -> {
+                                if (!isTrustedSession(fingerprint)) {
+                                    logIgnored(type, fingerprint)
+                                    return@consumeEach
+                                }
+                                val payload = dataObj?.let { ProtocolEnvelope.decodePayload<ClipboardPushPayload>(it) }
+                                if (fingerprint != null && payload != null) {
+                                    val hub = services.clipboardHubService
+                                    if (hub != null) {
+                                        hub.handleInboundPush(fingerprint, resolvePeerAlias(fingerprint), payload)
+                                    } else if (!payload.sensitive && payload.kind.equals(FieldNames.KIND_TEXT, ignoreCase = true)) {
+                                        val clipText = payload.text
+                                        if (!clipText.isNullOrBlank()) {
+                                            com.dexstudios.dex.core.network.ClipboardSyncState.applyRemoteText(clipText)
+                                            com.dexstudios.dex.core.network.ClipboardSyncState.emitReceived(clipText)
+                                        }
+                                    }
                                 }
                             }
 
@@ -477,18 +700,207 @@ fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.
                                     logIgnored(type, fingerprint)
                                     return@consumeEach
                                 }
-                                val text = dataObj?.get(FieldNames.TEXT)?.jsonPrimitive?.contentOrNull
-                                if (!text.isNullOrBlank()) {
+                                val clipText = dataObj?.get(FieldNames.TEXT)?.jsonPrimitive?.contentOrNull
+                                if (fingerprint != null && !clipText.isNullOrBlank()) {
                                     try {
-                                        // Route through the shared domain use case (plan 029): the
-                                        // write AND the echo-guard marking must both happen there,
-                                        // or the AWT change listener bounces this text right back.
-                                        com.dexstudios.dex.core.network.ClipboardSyncState.applyRemoteText(text)
-                                        com.dexstudios.dex.core.network.ClipboardSyncState.emitReceived(text)
+                                        val hub = services.clipboardHubService
+                                        if (hub != null) {
+                                            hub.handleInboundLegacyText(fingerprint, resolvePeerAlias(fingerprint), clipText)
+                                        } else {
+                                            // Route through the shared domain use case (plan 029): the
+                                            // write AND the echo-guard marking must both happen there,
+                                            // or the AWT change listener bounces this text right back.
+                                            com.dexstudios.dex.core.network.ClipboardSyncState.applyRemoteText(clipText)
+                                            com.dexstudios.dex.core.network.ClipboardSyncState.emitReceived(clipText)
+                                        }
                                         Logger.i("Clipboard text synced via WebSocket from $fingerprint")
                                     } catch (e: Exception) {
                                         Logger.i("Failed to set desktop clipboard text from $fingerprint: ${e.message}")
                                     }
+                                }
+                            }
+
+                            // ---- Full Handoff (TRUSTED ONLY + strict scheme allowlist) ----
+                            MessageTypes.HANDOFF_OPEN -> {
+                                if (!isTrustedSession(fingerprint)) {
+                                    logIgnored(type, fingerprint)
+                                    return@consumeEach
+                                }
+                                val payload = dataObj?.let { ProtocolEnvelope.decodePayload<HandoffOpenPayload>(it) }
+                                if (fingerprint != null && payload != null) {
+                                    services.handoffService?.handleInboundHandoff(
+                                        senderFingerprint = fingerprint,
+                                        senderAlias = resolvePeerAlias(fingerprint),
+                                        payload = payload,
+                                    )
+                                }
+                            }
+
+                            // ---- Phone Notifications & Walk-Away Proximity (TRUSTED ONLY) ----
+                            MessageTypes.NOTIF_POST -> {
+                                if (!isTrustedSession(fingerprint)) {
+                                    logIgnored(type, fingerprint)
+                                    return@consumeEach
+                                }
+                                val payload = dataObj?.let { ProtocolEnvelope.decodePayload<NotifPostPayload>(it) }
+                                if (fingerprint != null && payload != null) {
+                                    services.notificationMirrorService?.handleNotifPost(fingerprint, payload)
+                                }
+                            }
+
+                            MessageTypes.NOTIF_UPDATE -> {
+                                if (!isTrustedSession(fingerprint)) {
+                                    logIgnored(type, fingerprint)
+                                    return@consumeEach
+                                }
+                                val payload = dataObj?.let { ProtocolEnvelope.decodePayload<NotifPostPayload>(it) }
+                                if (fingerprint != null && payload != null) {
+                                    services.notificationMirrorService?.handleNotifUpdate(fingerprint, payload)
+                                }
+                            }
+
+                            MessageTypes.NOTIF_DISMISS -> {
+                                if (!isTrustedSession(fingerprint)) {
+                                    logIgnored(type, fingerprint)
+                                    return@consumeEach
+                                }
+                                val payload = dataObj?.let { ProtocolEnvelope.decodePayload<NotifDismissPayload>(it) }
+                                if (payload != null) {
+                                    services.notificationMirrorService?.handleRemoteDismiss(payload)
+                                }
+                            }
+
+                            MessageTypes.NOTIF_REPLY -> {
+                                if (!isTrustedSession(fingerprint)) {
+                                    logIgnored(type, fingerprint)
+                                    return@consumeEach
+                                }
+                                val payload = dataObj?.let { ProtocolEnvelope.decodePayload<NotifReplyPayload>(it) }
+                                if (fingerprint != null && payload != null) {
+                                    services.notificationMirrorService?.handleInboundReply(fingerprint, payload)
+                                }
+                            }
+
+                            MessageTypes.NOTIF_HOLD_STATE -> {
+                                if (!isTrustedSession(fingerprint)) {
+                                    logIgnored(type, fingerprint)
+                                    return@consumeEach
+                                }
+                                val payload = dataObj?.let { ProtocolEnvelope.decodePayload<NotifHoldStatePayload>(it) }
+                                if (payload != null) {
+                                    services.notificationMirrorService?.handleInboundHoldState(payload)
+                                }
+                            }
+
+                            MessageTypes.PROXIMITY_STATE -> {
+                                if (!isTrustedSession(fingerprint)) {
+                                    logIgnored(type, fingerprint)
+                                    return@consumeEach
+                                }
+                                val payload = dataObj?.let { ProtocolEnvelope.decodePayload<ProximityStatePayload>(it) }
+                                if (fingerprint != null && payload != null) {
+                                    services.notificationMirrorService?.handleProximityState(fingerprint, payload)
+                                }
+                            }
+
+                            // ---- PC Camera Roll & Auto Photo Backup (TRUSTED ONLY) ----
+                            MessageTypes.PHOTOS_LIST -> {
+                                if (!isTrustedSession(fingerprint)) {
+                                    logIgnored(type, fingerprint)
+                                    return@consumeEach
+                                }
+                                val payload = dataObj?.let { ProtocolEnvelope.decodePayload<PhotosListRequestPayload>(it) }
+                                if (fingerprint != null && payload != null) {
+                                    services.photoGalleryService?.handleInboundListRequest(fingerprint, payload)
+                                }
+                            }
+
+                            MessageTypes.PHOTOS_LIST_REPLY -> {
+                                if (!isTrustedSession(fingerprint)) {
+                                    logIgnored(type, fingerprint)
+                                    return@consumeEach
+                                }
+                                val payload = dataObj?.let { ProtocolEnvelope.decodePayload<PhotosListReplyPayload>(it) }
+                                if (payload != null) {
+                                    services.photoGalleryService?.handlePhotosListReply(payload)
+                                }
+                            }
+
+                            MessageTypes.PHOTOS_THUMBS -> {
+                                if (!isTrustedSession(fingerprint)) {
+                                    logIgnored(type, fingerprint)
+                                    return@consumeEach
+                                }
+                                val payload = dataObj?.let { ProtocolEnvelope.decodePayload<PhotosThumbsRequestPayload>(it) }
+                                if (fingerprint != null && payload != null) {
+                                    services.photoGalleryService?.handleInboundThumbsRequest(fingerprint, payload)
+                                }
+                            }
+
+                            MessageTypes.PHOTOS_BACKUP_MANIFEST -> {
+                                if (!isTrustedSession(fingerprint)) {
+                                    logIgnored(type, fingerprint)
+                                    return@consumeEach
+                                }
+                                val payload = dataObj?.let { ProtocolEnvelope.decodePayload<PhotosBackupManifestPayload>(it) }
+                                if (fingerprint != null && payload != null) {
+                                    services.photoBackupService?.handleBackupManifest(fingerprint, payload)
+                                }
+                            }
+
+                            MessageTypes.PHOTOS_BACKUP_ACK -> {
+                                if (!isTrustedSession(fingerprint)) {
+                                    logIgnored(type, fingerprint)
+                                    return@consumeEach
+                                }
+                                val payload = dataObj?.let { ProtocolEnvelope.decodePayload<PhotosBackupAckPayload>(it) }
+                                if (fingerprint != null && payload != null) {
+                                    services.photoBackupService?.handleInboundBackupAck(fingerprint, payload)
+                                }
+                            }
+
+                            // ---- Two-Way Media Controls & Pro Play on Phone (TRUSTED ONLY) ----
+                            MessageTypes.MEDIA_STATE -> {
+                                if (!isTrustedSession(fingerprint)) {
+                                    logIgnored(type, fingerprint)
+                                    return@consumeEach
+                                }
+                                val payload = dataObj?.let { ProtocolEnvelope.decodePayload<MediaStatePayload>(it) }
+                                if (fingerprint != null && payload != null) {
+                                    services.mediaContinuityService?.handleInboundMediaState(fingerprint, payload)
+                                }
+                            }
+
+                            MessageTypes.MEDIA_COMMAND -> {
+                                if (!isTrustedSession(fingerprint)) {
+                                    logIgnored(type, fingerprint)
+                                    return@consumeEach
+                                }
+                                val payload = dataObj?.let { ProtocolEnvelope.decodePayload<MediaCommandPayload>(it) }
+                                if (fingerprint != null && payload != null) {
+                                    services.mediaContinuityService?.handleInboundMediaCommand(fingerprint, payload)
+                                }
+                            }
+
+                            MessageTypes.PLAY_ON_PHONE_OFFER -> {
+                                if (!isTrustedSession(fingerprint)) {
+                                    logIgnored(type, fingerprint)
+                                    return@consumeEach
+                                }
+                                val payload = dataObj?.let { ProtocolEnvelope.decodePayload<PlayOnPhoneOfferPayload>(it) }
+                                if (fingerprint != null && payload != null) {
+                                    services.mediaContinuityService?.handleInboundPlayOnPhoneOffer(fingerprint, payload)
+                                }
+                            }
+
+                            MessageTypes.PLAY_ON_PHONE_START -> {
+                                if (!isTrustedSession(fingerprint)) {
+                                    logIgnored(type, fingerprint)
+                                    return@consumeEach
+                                }
+                                val payload = dataObj?.let { ProtocolEnvelope.decodePayload<PlayOnPhoneStartPayload>(it) }
+                                if (fingerprint != null && payload != null) {
+                                    services.mediaContinuityService?.handleInboundPlayOnPhoneStart(fingerprint, payload)
                                 }
                             }
 
@@ -500,10 +912,8 @@ fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.
                         Logger.i("WebSocket handler error (${e::class.simpleName}): ${e.message}")
                     }
                 } else if (frame is Frame.Binary) {
-                    // Binary frames are the mirror stream's data plane, so they are paused with
-                    // the rest of the feature: dropped BEFORE decoding (a paused feature must
-                    // not cost CPU per frame, and the engine must never see unauthenticated
-                    // input).
+                    // Binary frames are the mirror stream's data plane: strictly trust-gated and
+                    // size-bounded (MAX_MIRROR_FRAME_BYTES) before reaching the mirror engine.
                     if (PausedFeatures.isPaused(PausedFeatures.SCREEN_MIRROR)) {
                         if (!pausedTrafficLogged) {
                             pausedTrafficLogged = true
@@ -513,7 +923,11 @@ fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.
                         logIgnored("binary-frame", fingerprint)
                     } else {
                         val bytes = frame.readBytes()
-                        mirrorEngine.receiveFrame(bytes)
+                        if (bytes.size > IMirrorEngine.MAX_MIRROR_FRAME_BYTES) {
+                            Logger.w("Dropped oversized mirror frame (${bytes.size} bytes) from FP: $fingerprint")
+                        } else if (bytes.isNotEmpty()) {
+                            mirrorEngine.receiveFrame(bytes)
+                        }
                     }
                 }
             }
@@ -524,6 +938,14 @@ fun Route.webSocketRoutes(pairingEngine: com.dexstudios.dex.core.domain.pairing.
                 // Ownership-checked: a delayed cleanup from a superseded connection must not
                 // evict the newer connection that took this fingerprint's slot.
                 WebSocketConnectionManager.unregister(fingerprint, this)
+                if (!WebSocketConnectionManager.isConnected(fingerprint)) {
+                    services.capabilityRegistry?.removePeer(fingerprint)
+                    services.batteryMonitorService?.onPeerDisconnected(fingerprint)
+                    services.mediaContinuityService?.onPeerDisconnected(fingerprint)
+                    withContext(NonCancellable) {
+                        runCatching { services.notificationMirrorService?.onPeerDisconnected(fingerprint) }
+                    }
+                }
             }
             Logger.i("WebSocket connection closed: ${call.request.local.remoteHost} (FP: $fingerprint)")
         }

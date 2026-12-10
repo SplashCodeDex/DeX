@@ -1,4 +1,6 @@
-//! DeX cloud peer binary (plan 032): streaming E2EE relay + NAT-punch rendezvous + sync host.
+//! DeX cloud peer binary (plan 032 + roadmap Wave 2):
+//! streaming E2EE relay + NAT-punch rendezvous + HLC sync host + multi-device
+//! roster presence + Pro WAN Offline-Queue E2EE Control Mailbox.
 //!
 //! Environment contract:
 //!   DEX_PORT               — listen port (default 8443; falls back to PORT if set; 0 picks ephemeral port)
@@ -8,18 +10,23 @@
 //!   DEX_FIXTURE_AUTH       — "1" enables the fixture verifier when DEX_DEV="1" is also set
 //!   DEX_DEV                — "1" required alongside DEX_FIXTURE_AUTH="1"
 //!   DEX_FIXTURE_TOKENS     — dev-only comma-separated `token=sub` pairs
+//!   DEX_REQUIRE_PRO        — "1"/"true" enables Pro tier enforcement on WAN relay/punch/mailbox (default off for self-hosted)
+//!   DEX_PRO_TENANTS        — optional comma-separated Pro tenant `googleSub` allowlist
+//!   DEX_ENTITLEMENT_SECRET — optional HMAC-SHA256 secret verifying `X-DeX-Entitlement` headers
 
 use std::net::SocketAddr;
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use dex_server::auth::{
-    FixtureIdTokenVerifier, GoogleIdTokenVerifier, IdTokenVerifier, parse_fixture_tokens,
+    FixtureIdTokenVerifier, GoogleIdTokenVerifier, IdTokenVerifier, ServerEntitlementPolicy,
+    parse_fixture_tokens,
 };
-use dex_server::build_app_with_stores;
+use dex_server::build_app_full;
+use dex_server::mailbox::MailboxStore;
 use dex_server::punch::PunchTable;
 use dex_server::relay::RelaySessionRegistry;
-use dex_server::sync_store::SyncHostStore;
+use dex_server::sync_store::{RosterPresenceTable, SyncHostStore};
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -72,6 +79,15 @@ async fn main() -> ExitCode {
         }
     };
 
+    let entitlement = Arc::new(ServerEntitlementPolicy::from_env());
+    if entitlement.requires_pro() {
+        eprintln!("INFO: Pro entitlement enforcement enabled for WAN relay/punch/mailbox");
+    } else {
+        eprintln!(
+            "INFO: self-hosted entitlement default active (all authenticated tenants allowed)"
+        );
+    }
+
     let addr: SocketAddr = match format!("{host}:{port}").parse() {
         Ok(a) => a,
         Err(e) => {
@@ -91,22 +107,35 @@ async fn main() -> ExitCode {
         eprintln!("INFO: dex-server listening on {local_addr}");
     }
 
+    let roster_table = Arc::new(RosterPresenceTable::new());
+    let punch_table = Arc::new(PunchTable::new());
     let relay_registry = Arc::new(RelaySessionRegistry::new());
+    let mailbox_store = Arc::new(MailboxStore::new());
+
     let reaper_registry = Arc::clone(&relay_registry);
+    let reaper_punch = Arc::clone(&punch_table);
+    let reaper_roster = Arc::clone(&roster_table);
+    let reaper_mailbox = Arc::clone(&mailbox_store);
     let reaper = tokio::spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(60));
         interval.tick().await;
         loop {
             interval.tick().await;
             reaper_registry.sweep_expired();
+            reaper_punch.sweep_expired();
+            reaper_roster.sweep_expired();
+            reaper_mailbox.sweep_expired();
         }
     });
 
-    let app = build_app_with_stores(
+    let app = build_app_full(
         verifier,
         sync_store,
-        Arc::new(PunchTable::new()),
+        roster_table,
+        punch_table,
         relay_registry,
+        mailbox_store,
+        entitlement,
     );
     let serve_result = axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())

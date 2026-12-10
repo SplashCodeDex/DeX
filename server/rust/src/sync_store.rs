@@ -4,21 +4,32 @@
 //! enforced at the door, monotonic per-tenant delta sequence, and per-tenant
 //! record cap that rejects new distinct keys without wedging existing updates.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::ops::Bound;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::protocol::{sync_collections, sync_limits};
+use crate::protocol::{capabilities, field_names, sync_collections, sync_limits, sync_privacy};
+use crate::punch::{ClockFn, DEFAULT_SWEEP_INTERVAL_MS, system_clock_ms};
 
 /// Hard per-tenant record cap across all collections combined.
 pub const MAX_RECORDS_PER_TENANT: usize = 20_000;
+
+/// Multi-device live roster presence defaults (memory-only, strict tenant isolation).
+pub const ROSTER_PRESENCE_TTL_MS: i64 = 15 * 60 * 1_000;
+pub const MAX_ROSTER_DEVICES_PER_TENANT: usize = 64;
+pub const MAX_ROSTER_DEVICES_GLOBAL: usize = 10_000;
+pub const MAX_CAPABILITIES_PER_DEVICE: usize = 32;
+pub const MAX_ALIAS_LENGTH: usize = 128;
+pub const MAX_FINGERPRINT_LENGTH: usize = 256;
+pub const MAX_PLATFORM_LENGTH: usize = 64;
+pub const MAX_MODEL_LENGTH: usize = 128;
 
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(1);
 
@@ -54,7 +65,8 @@ pub struct SyncRecord {
 }
 
 impl SyncRecord {
-    /// Mirrors Kotlin `SyncRecord.init` invariants so malformed records fail JSON decode.
+    /// Mirrors Kotlin `SyncRecord.init` and `SyncEngine` privacy-law invariants so
+    /// malformed records or content/secret-bearing payloads fail at the door.
     pub fn validate(&self) -> Result<(), &'static str> {
         if self.collection.trim().is_empty() {
             return Err("collection must be named");
@@ -64,6 +76,20 @@ impl SyncRecord {
         }
         if self.device_id.trim().is_empty() {
             return Err("deviceId must be named");
+        }
+        if let Some(ref payload) = self.payload {
+            match sync_privacy::find_forbidden_field(
+                payload,
+                sync_privacy::is_forbidden_metadata_field,
+            ) {
+                Ok(None) => {}
+                Ok(Some(_)) => {
+                    return Err(
+                        "privacy law: forbidden content or identity secret field in payload",
+                    );
+                }
+                Err(e) => return Err(e),
+            }
         }
         Ok(())
     }
@@ -329,8 +355,8 @@ fn atomic_write_file(target: &Path, bytes: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Pure-Rust FIPS 180-4 SHA-256 returning lowercase 64-char hex.
-pub fn sha256_hex(input: &[u8]) -> String {
+/// Pure-Rust FIPS 180-4 SHA-256 returning the 32-byte digest.
+pub fn sha256_bytes(input: &[u8]) -> [u8; 32] {
     const K: [u32; 64] = [
         0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
         0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
@@ -409,13 +435,21 @@ pub fn sha256_hex(input: &[u8]) -> String {
         h[7] = h[7].wrapping_add(hh);
     }
 
+    let mut digest = [0u8; 32];
+    for (idx, word) in h.iter().enumerate() {
+        digest[idx * 4..(idx + 1) * 4].copy_from_slice(&word.to_be_bytes());
+    }
+    digest
+}
+
+/// Pure-Rust FIPS 180-4 SHA-256 returning lowercase 64-char hex.
+pub fn sha256_hex(input: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
+    let digest = sha256_bytes(input);
     let mut out = String::with_capacity(64);
-    for word in h {
-        for byte in word.to_be_bytes() {
-            out.push(HEX[(byte >> 4) as usize] as char);
-            out.push(HEX[(byte & 0x0f) as usize] as char);
-        }
+    for byte in digest {
+        out.push(HEX[(byte >> 4) as usize] as char);
+        out.push(HEX[(byte & 0x0f) as usize] as char);
     }
     out
 }
@@ -473,7 +507,7 @@ impl SyncHostStore {
     }
 
     pub fn merge(&self, tenant: &str, incoming: SyncRecord) -> bool {
-        if !sync_collections::is_legal(&incoming.collection) {
+        if !sync_collections::is_legal(&incoming.collection) || incoming.validate().is_err() {
             return false;
         }
         let state = self.get_or_create_tenant(tenant);
@@ -492,7 +526,7 @@ impl SyncHostStore {
         if deltas.is_empty()
             || !deltas
                 .iter()
-                .any(|d| sync_collections::is_legal(&d.collection))
+                .any(|d| sync_collections::is_legal(&d.collection) && d.validate().is_ok())
         {
             return 0;
         }
@@ -526,7 +560,7 @@ impl SyncHostStore {
         let epoch_mismatch = client_epoch.is_some_and(|e| !e.is_empty() && e != self.epoch);
         let has_legal = deltas
             .iter()
-            .any(|d| sync_collections::is_legal(&d.collection));
+            .any(|d| sync_collections::is_legal(&d.collection) && d.validate().is_ok());
 
         if !has_legal {
             let Some(state) = self.tenant_lock(tenant) else {
@@ -584,7 +618,7 @@ impl SyncHostStore {
     }
 
     fn merge_locked(state: &mut TenantState, incoming: SyncRecord) -> bool {
-        if !sync_collections::is_legal(&incoming.collection) {
+        if !sync_collections::is_legal(&incoming.collection) || incoming.validate().is_err() {
             return false;
         }
 
@@ -733,6 +767,581 @@ impl SyncHostStore {
         {
             eprintln!("ERROR: failed to remove persisted sync tenant state: {e}");
         }
+    }
+
+    /// Projects non-tombstone records in the `"devices"` collection for `tenant` into
+    /// offline roster metadata cards (strictly sanitized; never leaks identity secrets).
+    pub fn synced_device_cards(&self, tenant: &str) -> Vec<DeviceRosterEntry> {
+        let Some(state) = self.tenant_lock(tenant) else {
+            return Vec::new();
+        };
+        let guard = state.read().expect("tenant rwlock poisoned");
+        let Some(devices) = guard.collections.get(sync_collections::DEVICES) else {
+            return Vec::new();
+        };
+        let mut cards = Vec::with_capacity(devices.len());
+        for (fingerprint, seq_rec) in devices {
+            let Some(Value::Object(map)) = seq_rec.record.payload.as_ref() else {
+                continue;
+            };
+            let alias = map
+                .get(field_names::ALIAS)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && s.len() <= MAX_ALIAS_LENGTH)
+                .unwrap_or(fingerprint.as_str())
+                .to_string();
+
+            let raw_role = map
+                .get(field_names::DEVICE_ROLE)
+                .and_then(Value::as_str)
+                .map(|s| s.trim().to_ascii_lowercase());
+            let raw_type = map
+                .get("deviceType")
+                .and_then(Value::as_str)
+                .map(|s| s.trim().to_ascii_lowercase());
+
+            let device_role = normalize_device_role(raw_role.as_deref(), raw_type.as_deref())
+                .unwrap_or_else(|| field_names::ROLE_DESKTOP.to_string());
+            let device_type = raw_type
+                .filter(|t| !t.is_empty() && t.len() <= 32)
+                .unwrap_or_else(|| default_device_type_for_role(&device_role).to_string());
+
+            let platform = map
+                .get(field_names::PLATFORM)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && s.len() <= MAX_PLATFORM_LENGTH)
+                .map(str::to_string);
+
+            let device_model = map
+                .get("deviceModel")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && s.len() <= MAX_MODEL_LENGTH)
+                .map(str::to_string);
+
+            let mut cap_set = BTreeSet::new();
+            if let Some(Value::Array(arr)) = map.get(field_names::CAPABILITIES) {
+                for v in arr {
+                    if let Some(cap) = v.as_str().map(str::trim)
+                        && capabilities::is_valid_capability_id(cap)
+                    {
+                        cap_set.insert(cap.to_string());
+                        if cap_set.len() >= MAX_CAPABILITIES_PER_DEVICE {
+                            break;
+                        }
+                    }
+                }
+            }
+            let capabilities_vec: Vec<String> = cap_set.into_iter().collect();
+
+            let protocol_version = map
+                .get(field_names::PROTOCOL_VERSION)
+                .and_then(Value::as_u64)
+                .and_then(|v| u32::try_from(v).ok())
+                .filter(|&v| v >= 1)
+                .unwrap_or(if capabilities_vec.is_empty() {
+                    1
+                } else {
+                    capabilities::CURRENT_PROTOCOL_VERSION
+                });
+
+            cards.push(DeviceRosterEntry {
+                fingerprint: fingerprint.clone(),
+                alias,
+                device_type,
+                device_role,
+                platform,
+                device_model,
+                protocol_version,
+                capabilities: capabilities_vec,
+                online: false,
+                last_seen_ms: seq_rec.record.hlc.physical,
+            });
+        }
+        cards
+    }
+}
+
+// -----------------------------------------------------------------------------
+// Multi-device live roster & capability metadata (memory-only, tenant-isolated)
+// -----------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceRosterEntry {
+    pub fingerprint: String,
+    pub alias: String,
+    pub device_type: String,
+    pub device_role: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_model: Option<String>,
+    pub protocol_version: u32,
+    #[serde(default)]
+    pub capabilities: Vec<String>,
+    pub online: bool,
+    pub last_seen_ms: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RosterPresenceAnnouncement {
+    pub fingerprint: String,
+    pub alias: String,
+    #[serde(default)]
+    pub device_role: Option<String>,
+    #[serde(default)]
+    pub device_type: Option<String>,
+    #[serde(default)]
+    pub platform: Option<String>,
+    #[serde(default)]
+    pub device_model: Option<String>,
+    #[serde(default)]
+    pub protocol_version: Option<u32>,
+    #[serde(default)]
+    pub capabilities: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NormalizedPresence {
+    pub fingerprint: String,
+    pub alias: String,
+    pub device_type: String,
+    pub device_role: String,
+    pub platform: Option<String>,
+    pub device_model: Option<String>,
+    pub protocol_version: u32,
+    pub capabilities: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct RosterQuery {
+    pub roles: Vec<String>,
+    pub capability: Option<String>,
+    pub online_only: bool,
+    pub exclude_fingerprint: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RosterRegisterError {
+    TenantCapReached,
+    TableFull,
+}
+
+fn has_ascii_control(s: &str) -> bool {
+    s.bytes().any(|b| b < 0x20 || b == 0x7f)
+}
+
+fn normalize_device_role(role: Option<&str>, device_type: Option<&str>) -> Option<String> {
+    if let Some(raw) = role {
+        let lower = raw.trim().to_ascii_lowercase();
+        if field_names::is_known_device_role(&lower) {
+            return Some(lower);
+        }
+        return None;
+    }
+    if let Some(raw) = device_type {
+        let lower = raw.trim().to_ascii_lowercase();
+        let mapped = match lower.as_str() {
+            "mobile" => field_names::ROLE_PHONE,
+            "pc" | "workstation" => field_names::ROLE_DESKTOP,
+            other => other,
+        };
+        if field_names::is_known_device_role(mapped) {
+            return Some(mapped.to_string());
+        }
+    }
+    None
+}
+
+fn default_device_type_for_role(role: &str) -> &'static str {
+    match role {
+        field_names::ROLE_DESKTOP | field_names::ROLE_LAPTOP => "desktop",
+        field_names::ROLE_PHONE => "phone",
+        field_names::ROLE_TABLET => "tablet",
+        field_names::ROLE_WATCH => "watch",
+        _ => "desktop",
+    }
+}
+
+impl RosterPresenceAnnouncement {
+    pub fn validate_and_normalize(self) -> Result<NormalizedPresence, &'static str> {
+        let fingerprint = self.fingerprint.trim().to_string();
+        if fingerprint.is_empty()
+            || fingerprint.len() > MAX_FINGERPRINT_LENGTH
+            || has_ascii_control(&fingerprint)
+        {
+            return Err("invalid fingerprint");
+        }
+
+        let alias = self.alias.trim().to_string();
+        if alias.is_empty() || alias.len() > MAX_ALIAS_LENGTH || has_ascii_control(&alias) {
+            return Err("invalid alias");
+        }
+
+        let device_role =
+            normalize_device_role(self.device_role.as_deref(), self.device_type.as_deref())
+                .ok_or("deviceRole must be one of phone, tablet, laptop, desktop, watch")?;
+
+        let device_type = match self.device_type.as_deref().map(str::trim) {
+            Some(raw) if !raw.is_empty() => {
+                let lower = raw.to_ascii_lowercase();
+                if lower.len() > 32
+                    || !lower.bytes().all(|b| {
+                        b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_'
+                    })
+                {
+                    return Err("invalid deviceType");
+                }
+                lower
+            }
+            _ => default_device_type_for_role(&device_role).to_string(),
+        };
+
+        let platform = match self.platform.as_deref().map(str::trim) {
+            Some(raw) if !raw.is_empty() => {
+                if raw.len() > MAX_PLATFORM_LENGTH || has_ascii_control(raw) {
+                    return Err("invalid platform");
+                }
+                Some(raw.to_string())
+            }
+            _ => None,
+        };
+
+        let device_model = match self.device_model.as_deref().map(str::trim) {
+            Some(raw) if !raw.is_empty() => {
+                if raw.len() > MAX_MODEL_LENGTH || has_ascii_control(raw) {
+                    return Err("invalid deviceModel");
+                }
+                Some(raw.to_string())
+            }
+            _ => None,
+        };
+
+        let protocol_version = self
+            .protocol_version
+            .unwrap_or(capabilities::CURRENT_PROTOCOL_VERSION);
+        if protocol_version == 0 {
+            return Err("protocolVersion must be >= 1");
+        }
+
+        if self.capabilities.len() > MAX_CAPABILITIES_PER_DEVICE * 2 {
+            return Err("too many capabilities announced");
+        }
+        let mut cap_set = BTreeSet::new();
+        for raw_cap in self.capabilities {
+            let cap = raw_cap.trim();
+            if !capabilities::is_valid_capability_id(cap) {
+                return Err("invalid capability identifier");
+            }
+            cap_set.insert(cap.to_string());
+            if cap_set.len() > MAX_CAPABILITIES_PER_DEVICE {
+                return Err("too many capabilities announced");
+            }
+        }
+
+        Ok(NormalizedPresence {
+            fingerprint,
+            alias,
+            device_type,
+            device_role,
+            platform,
+            device_model,
+            protocol_version,
+            capabilities: cap_set.into_iter().collect(),
+        })
+    }
+}
+
+type RosterKey = (String, String);
+
+#[derive(Debug, Clone)]
+struct LiveRosterRecord {
+    tenant: String,
+    entry: DeviceRosterEntry,
+}
+
+#[derive(Default)]
+struct RosterState {
+    entries: HashMap<RosterKey, LiveRosterRecord>,
+    tenant_counts: HashMap<String, usize>,
+}
+
+/// Bounded, tenant-isolated, memory-only live roster presence & capability registry.
+/// Supports full multi-device parity (`desktop` <-> `desktop`, `phone` <-> `tablet`/`phone`)
+/// without ever storing or advertising identity secrets.
+pub struct RosterPresenceTable {
+    max_devices_per_tenant: usize,
+    max_devices_global: usize,
+    ttl_ms: i64,
+    sweep_interval_ms: i64,
+    clock: ClockFn,
+    last_sweep_ms: AtomicI64,
+    state: Mutex<RosterState>,
+}
+
+impl Default for RosterPresenceTable {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl RosterPresenceTable {
+    pub fn new() -> Self {
+        Self::with_config(
+            MAX_ROSTER_DEVICES_PER_TENANT,
+            MAX_ROSTER_DEVICES_GLOBAL,
+            ROSTER_PRESENCE_TTL_MS,
+            DEFAULT_SWEEP_INTERVAL_MS,
+            Arc::new(system_clock_ms),
+        )
+    }
+
+    pub fn with_config(
+        max_devices_per_tenant: usize,
+        max_devices_global: usize,
+        ttl_ms: i64,
+        sweep_interval_ms: i64,
+        clock: ClockFn,
+    ) -> Self {
+        Self {
+            max_devices_per_tenant,
+            max_devices_global,
+            ttl_ms,
+            sweep_interval_ms,
+            clock,
+            last_sweep_ms: AtomicI64::new(0),
+            state: Mutex::new(RosterState::default()),
+        }
+    }
+
+    fn is_stale(&self, rec: &LiveRosterRecord, now: i64) -> bool {
+        now - rec.entry.last_seen_ms > self.ttl_ms
+    }
+
+    fn maybe_sweep(&self, now: i64) {
+        let prev = self.last_sweep_ms.load(Ordering::Relaxed);
+        if now.saturating_sub(prev) >= self.sweep_interval_ms
+            && self
+                .last_sweep_ms
+                .compare_exchange(prev, now, Ordering::AcqRel, Ordering::Relaxed)
+                .is_ok()
+        {
+            let mut guard = self.state.lock().expect("roster mutex poisoned");
+            self.sweep_locked(&mut guard, now);
+        }
+    }
+
+    pub fn sweep_expired(&self) {
+        let now = (self.clock)();
+        let mut guard = self.state.lock().expect("roster mutex poisoned");
+        self.sweep_locked(&mut guard, now);
+    }
+
+    fn sweep_locked(&self, state: &mut RosterState, now: i64) {
+        self.last_sweep_ms.store(now, Ordering::Release);
+        let ttl_ms = self.ttl_ms;
+        let mut stale_tenants = Vec::new();
+        state.entries.retain(|_, rec| {
+            let stale = now.saturating_sub(rec.entry.last_seen_ms) > ttl_ms;
+            if stale {
+                stale_tenants.push(rec.tenant.clone());
+            }
+            !stale
+        });
+        for tenant in stale_tenants {
+            Self::decrement_tenant_locked(&mut state.tenant_counts, &tenant);
+        }
+    }
+
+    fn increment_tenant_locked(counts: &mut HashMap<String, usize>, tenant: &str) {
+        *counts.entry(tenant.to_string()).or_insert(0) += 1;
+    }
+
+    fn decrement_tenant_locked(counts: &mut HashMap<String, usize>, tenant: &str) {
+        if let Some(count) = counts.get_mut(tenant) {
+            if *count <= 1 {
+                counts.remove(tenant);
+            } else {
+                *count -= 1;
+            }
+        }
+    }
+
+    pub fn announce(
+        &self,
+        tenant: &str,
+        presence: NormalizedPresence,
+    ) -> Result<DeviceRosterEntry, RosterRegisterError> {
+        let now = (self.clock)();
+        self.maybe_sweep(now);
+        let mut guard = self.state.lock().expect("roster mutex poisoned");
+        let key = (tenant.to_string(), presence.fingerprint.clone());
+
+        let mut existing = guard.entries.get(&key).cloned();
+        if let Some(ref rec) = existing
+            && self.is_stale(rec, now)
+        {
+            guard.entries.remove(&key);
+            Self::decrement_tenant_locked(&mut guard.tenant_counts, &rec.tenant);
+            existing = None;
+        }
+
+        let is_refresh = existing.is_some();
+        let tenant_count = guard.tenant_counts.get(tenant).copied().unwrap_or(0);
+        if !is_refresh
+            && (tenant_count >= self.max_devices_per_tenant
+                || guard.entries.len() >= self.max_devices_global)
+        {
+            self.sweep_locked(&mut guard, now);
+            existing = guard.entries.get(&key).cloned();
+            let refresh_after_sweep = existing.is_some();
+            let tenant_count = guard.tenant_counts.get(tenant).copied().unwrap_or(0);
+            if !refresh_after_sweep && tenant_count >= self.max_devices_per_tenant {
+                return Err(RosterRegisterError::TenantCapReached);
+            }
+            if !refresh_after_sweep && guard.entries.len() >= self.max_devices_global {
+                return Err(RosterRegisterError::TableFull);
+            }
+        }
+
+        if existing.is_none() {
+            Self::increment_tenant_locked(&mut guard.tenant_counts, tenant);
+        }
+
+        let entry = DeviceRosterEntry {
+            fingerprint: presence.fingerprint,
+            alias: presence.alias,
+            device_type: presence.device_type,
+            device_role: presence.device_role,
+            platform: presence.platform,
+            device_model: presence.device_model,
+            protocol_version: presence.protocol_version,
+            capabilities: presence.capabilities,
+            online: true,
+            last_seen_ms: now,
+        };
+        guard.entries.insert(
+            key,
+            LiveRosterRecord {
+                tenant: tenant.to_string(),
+                entry: entry.clone(),
+            },
+        );
+        Ok(entry)
+    }
+
+    pub fn remove(&self, tenant: &str, fingerprint: &str) -> bool {
+        let now = (self.clock)();
+        self.maybe_sweep(now);
+        let mut guard = self.state.lock().expect("roster mutex poisoned");
+        let key = (tenant.to_string(), fingerprint.to_string());
+        let Some(removed) = guard.entries.remove(&key) else {
+            return false;
+        };
+        Self::decrement_tenant_locked(&mut guard.tenant_counts, &removed.tenant);
+        !self.is_stale(&removed, now)
+    }
+
+    pub fn list_online(&self, tenant: &str) -> Vec<DeviceRosterEntry> {
+        let now = (self.clock)();
+        self.maybe_sweep(now);
+        let mut guard = self.state.lock().expect("roster mutex poisoned");
+        let mut stale_keys = Vec::new();
+        let mut live = Vec::new();
+        for (key, rec) in &guard.entries {
+            if key.0 != tenant {
+                continue;
+            }
+            if self.is_stale(rec, now) {
+                stale_keys.push(key.clone());
+            } else {
+                live.push(rec.entry.clone());
+            }
+        }
+        for key in stale_keys {
+            if let Some(removed) = guard.entries.remove(&key) {
+                Self::decrement_tenant_locked(&mut guard.tenant_counts, &removed.tenant);
+            }
+        }
+        live
+    }
+
+    /// Combines live presence (`online: true`) with synced `"devices"` cards (`online: false`)
+    /// for `tenant` and applies role/capability/online/exclude filters.
+    pub fn merged_roster(
+        &self,
+        tenant: &str,
+        synced_cards: Vec<DeviceRosterEntry>,
+        query: &RosterQuery,
+    ) -> Vec<DeviceRosterEntry> {
+        let mut by_fp: HashMap<String, DeviceRosterEntry> = HashMap::new();
+        for card in synced_cards {
+            by_fp.insert(card.fingerprint.clone(), card);
+        }
+        for mut live in self.list_online(tenant) {
+            if let Some(synced) = by_fp.get(&live.fingerprint) {
+                if live.platform.is_none() {
+                    live.platform = synced.platform.clone();
+                }
+                if live.device_model.is_none() {
+                    live.device_model = synced.device_model.clone();
+                }
+            }
+            by_fp.insert(live.fingerprint.clone(), live);
+        }
+
+        let mut results: Vec<DeviceRosterEntry> = by_fp
+            .into_values()
+            .filter(|entry| {
+                if query.online_only && !entry.online {
+                    return false;
+                }
+                if let Some(ref excluded) = query.exclude_fingerprint
+                    && entry.fingerprint == *excluded
+                {
+                    return false;
+                }
+                if !query.roles.is_empty() && !query.roles.iter().any(|r| r == &entry.device_role) {
+                    return false;
+                }
+                if let Some(ref cap) = query.capability
+                    && !entry.capabilities.iter().any(|c| c == cap)
+                {
+                    return false;
+                }
+                true
+            })
+            .collect();
+
+        results.sort_by(|a, b| {
+            b.online
+                .cmp(&a.online)
+                .then_with(|| b.last_seen_ms.cmp(&a.last_seen_ms))
+                .then_with(|| a.fingerprint.cmp(&b.fingerprint))
+        });
+        results
+    }
+
+    pub fn size(&self) -> usize {
+        self.state
+            .lock()
+            .expect("roster mutex poisoned")
+            .entries
+            .len()
+    }
+
+    pub fn tenant_count(&self, tenant: &str) -> usize {
+        self.state
+            .lock()
+            .expect("roster mutex poisoned")
+            .tenant_counts
+            .get(tenant)
+            .copied()
+            .unwrap_or(0)
     }
 }
 
@@ -1010,5 +1619,267 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn privacy_law_rejects_forbidden_fields_at_any_depth() {
+        let store = SyncHostStore::new();
+        for forbidden in [
+            "imageBase64",
+            "token",
+            "pairToken",
+            "text",
+            "content",
+            "bytes",
+            "identityHash",
+            "googleSub",
+        ] {
+            let mut nested_obj = serde_json::Map::new();
+            nested_obj.insert(forbidden.to_string(), json!("secret"));
+            let rec = SyncRecord {
+                collection: "devices".to_string(),
+                key: format!("fp-{forbidden}"),
+                hlc: HlcTimestamp {
+                    physical: 1_000,
+                    counter: 0,
+                },
+                device_id: "dev-a".to_string(),
+                payload: Some(
+                    json!({ "alias": "PC", "nested": [{ "inner": Value::Object(nested_obj) }] }),
+                ),
+            };
+            assert!(
+                rec.validate().is_err(),
+                "expected privacy law rejection for {forbidden}"
+            );
+            assert!(!store.merge("sub-priv", rec));
+            assert!(
+                store
+                    .record("sub-priv", "devices", &format!("fp-{forbidden}"))
+                    .is_none()
+            );
+        }
+    }
+
+    #[test]
+    fn multi_device_roster_supports_pc_to_pc_and_phone_to_tablet_with_tenant_isolation() {
+        let now = Arc::new(AtomicI64::new(10_000));
+        let clk = Arc::clone(&now);
+        let roster = RosterPresenceTable::with_config(
+            16,
+            100,
+            60_000,
+            60_000,
+            Arc::new(move || clk.load(Ordering::Relaxed)),
+        );
+        let sync_store = SyncHostStore::new();
+
+        // Synced offline laptop + tombstoned old phone under sub-alice
+        assert!(sync_store.merge(
+            "sub-alice",
+            SyncRecord {
+                collection: "devices".to_string(),
+                key: "fp-win-pc".to_string(),
+                hlc: HlcTimestamp {
+                    physical: 5_000,
+                    counter: 0,
+                },
+                device_id: "fp-win-pc".to_string(),
+                payload: Some(json!({
+                    "alias": "Windows Rig",
+                    "deviceType": "desktop",
+                    "deviceRole": "desktop",
+                    "platform": "windows",
+                    "deviceModel": "Custom PC",
+                    "protocolVersion": 2,
+                    "capabilities": ["peer.pc_to_pc", "queue.offline", "clipboard.image"]
+                })),
+            }
+        ));
+        assert!(sync_store.merge(
+            "sub-alice",
+            SyncRecord {
+                collection: "devices".to_string(),
+                key: "fp-retired".to_string(),
+                hlc: HlcTimestamp {
+                    physical: 6_000,
+                    counter: 0,
+                },
+                device_id: "fp-retired".to_string(),
+                payload: None, // tombstone must never appear
+            }
+        ));
+
+        // Live announcements: macOS laptop (PC-to-PC), Android phone, Android tablet
+        let mac = RosterPresenceAnnouncement {
+            fingerprint: "fp-mac-book".to_string(),
+            alias: "MacBook Pro".to_string(),
+            device_role: Some("laptop".to_string()),
+            device_type: Some("desktop".to_string()),
+            platform: Some("macos".to_string()),
+            device_model: Some("MacBookPro18,1".to_string()),
+            protocol_version: Some(2),
+            capabilities: vec![
+                capabilities::PEER_PC_TO_PC.to_string(),
+                capabilities::QUEUE_OFFLINE.to_string(),
+                capabilities::BATTERY_ALERTS.to_string(),
+                capabilities::PEER_PC_TO_PC.to_string(), // duplicate deduplicated
+            ],
+        }
+        .validate_and_normalize()
+        .unwrap();
+        let phone = RosterPresenceAnnouncement {
+            fingerprint: "fp-pixel".to_string(),
+            alias: "Pixel 9".to_string(),
+            device_role: Some("phone".to_string()),
+            device_type: None,
+            platform: Some("android".to_string()),
+            device_model: Some("Pixel 9 Pro".to_string()),
+            protocol_version: Some(2),
+            capabilities: vec![
+                capabilities::CLIPBOARD_IMAGE.to_string(),
+                capabilities::HANDOFF_OPEN.to_string(),
+                capabilities::QUEUE_OFFLINE.to_string(),
+            ],
+        }
+        .validate_and_normalize()
+        .unwrap();
+        let tablet = RosterPresenceAnnouncement {
+            fingerprint: "fp-tab".to_string(),
+            alias: "Galaxy Tab".to_string(),
+            device_role: Some("tablet".to_string()),
+            device_type: None,
+            platform: Some("android".to_string()),
+            device_model: None,
+            protocol_version: Some(2),
+            capabilities: vec![
+                capabilities::CLIPBOARD_IMAGE.to_string(),
+                capabilities::HANDOFF_OPEN.to_string(),
+            ],
+        }
+        .validate_and_normalize()
+        .unwrap();
+
+        roster.announce("sub-alice", mac).unwrap();
+        roster.announce("sub-alice", phone).unwrap();
+        roster.announce("sub-alice", tablet).unwrap();
+
+        // Bob announces same fingerprint "fp-mac-book" — strictly isolated!
+        let bob_pc = RosterPresenceAnnouncement {
+            fingerprint: "fp-mac-book".to_string(),
+            alias: "Bob Desktop".to_string(),
+            device_role: Some("desktop".to_string()),
+            device_type: None,
+            platform: Some("windows".to_string()),
+            device_model: None,
+            protocol_version: Some(2),
+            capabilities: vec![capabilities::PEER_PC_TO_PC.to_string()],
+        }
+        .validate_and_normalize()
+        .unwrap();
+        roster.announce("sub-bob", bob_pc).unwrap();
+
+        // Alice PC-to-PC filter (desktop + laptop) returns live MacBook + offline Windows PC, excludes Bob & retired.
+        let pc_peers = roster.merged_roster(
+            "sub-alice",
+            sync_store.synced_device_cards("sub-alice"),
+            &RosterQuery {
+                roles: vec!["desktop".to_string(), "laptop".to_string()],
+                capability: Some(capabilities::PEER_PC_TO_PC.to_string()),
+                online_only: false,
+                exclude_fingerprint: None,
+            },
+        );
+        assert_eq!(pc_peers.len(), 2);
+        assert_eq!(pc_peers[0].fingerprint, "fp-mac-book");
+        assert!(pc_peers[0].online);
+        assert_eq!(pc_peers[0].alias, "MacBook Pro");
+        assert_eq!(pc_peers[0].capabilities.len(), 3);
+        assert_eq!(pc_peers[1].fingerprint, "fp-win-pc");
+        assert!(!pc_peers[1].online);
+
+        // Alice Phone-to-Phone/Tablet filter returns phone + tablet (excluding self fp-pixel -> only tablet).
+        let mobile_peers = roster.merged_roster(
+            "sub-alice",
+            sync_store.synced_device_cards("sub-alice"),
+            &RosterQuery {
+                roles: vec!["phone".to_string(), "tablet".to_string()],
+                capability: Some(capabilities::HANDOFF_OPEN.to_string()),
+                online_only: true,
+                exclude_fingerprint: Some("fp-pixel".to_string()),
+            },
+        );
+        assert_eq!(mobile_peers.len(), 1);
+        assert_eq!(mobile_peers[0].fingerprint, "fp-tab");
+        assert_eq!(mobile_peers[0].device_role, "tablet");
+
+        // Bob only sees Bob's own desktop; deleting Alice's fingerprint as Bob does not touch Alice.
+        let bob_roster = roster.merged_roster(
+            "sub-bob",
+            sync_store.synced_device_cards("sub-bob"),
+            &RosterQuery::default(),
+        );
+        assert_eq!(bob_roster.len(), 1);
+        assert_eq!(bob_roster[0].alias, "Bob Desktop");
+        assert!(roster.remove("sub-bob", "fp-mac-book"));
+        assert!(!roster.remove("sub-bob", "fp-pixel"));
+        assert_eq!(roster.tenant_count("sub-alice"), 3);
+        assert_eq!(roster.tenant_count("sub-bob"), 0);
+    }
+
+    #[test]
+    fn roster_enforces_ttl_eviction_per_tenant_cap_and_reclaim() {
+        let now = Arc::new(AtomicI64::new(1_000));
+        let clk = Arc::clone(&now);
+        let roster = RosterPresenceTable::with_config(
+            2,
+            3,
+            5_000,
+            60_000,
+            Arc::new(move || clk.load(Ordering::Relaxed)),
+        );
+
+        let mk = |fp: &str| {
+            RosterPresenceAnnouncement {
+                fingerprint: fp.to_string(),
+                alias: fp.to_string(),
+                device_role: Some("desktop".to_string()),
+                device_type: None,
+                platform: None,
+                device_model: None,
+                protocol_version: Some(2),
+                capabilities: vec![capabilities::PEER_PC_TO_PC.to_string()],
+            }
+            .validate_and_normalize()
+            .unwrap()
+        };
+
+        assert!(roster.announce("sub-a", mk("fp-1")).is_ok());
+        assert!(roster.announce("sub-a", mk("fp-2")).is_ok());
+        assert_eq!(
+            roster.announce("sub-a", mk("fp-3")).err(),
+            Some(RosterRegisterError::TenantCapReached)
+        );
+        // Refreshing existing device succeeds even at cap.
+        assert!(roster.announce("sub-a", mk("fp-1")).is_ok());
+
+        // Third global slot taken by sub-b; fourth fails with TableFull.
+        assert!(roster.announce("sub-b", mk("fp-b1")).is_ok());
+        assert_eq!(
+            roster.announce("sub-c", mk("fp-c1")).err(),
+            Some(RosterRegisterError::TableFull)
+        );
+
+        // Advance clock past TTL while at global cap (3/3):
+        // announcing sub-c triggers forced global sweep reclaiming all 3 stale entries.
+        now.fetch_add(5_001, Ordering::Relaxed);
+        assert!(roster.announce("sub-c", mk("fp-c1")).is_ok());
+        assert_eq!(roster.size(), 1);
+        assert!(roster.list_online("sub-a").is_empty());
+
+        // Advance clock again -> read-time lazy eviction clears sub-c between sweeps.
+        now.fetch_add(5_001, Ordering::Relaxed);
+        assert!(roster.list_online("sub-c").is_empty());
+        assert_eq!(roster.size(), 0);
     }
 }

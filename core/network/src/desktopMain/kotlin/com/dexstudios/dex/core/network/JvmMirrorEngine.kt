@@ -18,12 +18,17 @@ class JvmMirrorEngine : IMirrorEngine {
         _config.value = MirrorConfig(width, height, fps)
     }
 
+    override fun updateStreamConfig(config: MirrorConfig) {
+        _config.value = config
+    }
+
     override fun stop() {
         _latestFrame.value = null
         _config.value = null
     }
 
     override fun receiveFrame(frame: ByteArray) {
+        if (frame.isEmpty() || frame.size > IMirrorEngine.MAX_MIRROR_FRAME_BYTES) return
         _latestFrame.value = frame
     }
 }

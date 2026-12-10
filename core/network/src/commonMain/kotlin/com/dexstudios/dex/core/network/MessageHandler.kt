@@ -2,10 +2,37 @@ package com.dexstudios.dex.core.network
 
 import co.touchlab.kermit.Logger
 import com.dexstudios.dex.auth.AuthState
+import com.dexstudios.dex.core.domain.capability.CapabilityRegistry
 import com.dexstudios.dex.core.network.engine.IPlatformEngine
+import com.dexstudios.dex.core.network.services.BatteryMonitorService
+import com.dexstudios.dex.core.network.services.ClipboardHubService
+import com.dexstudios.dex.core.network.services.HandoffService
+import com.dexstudios.dex.core.network.services.MediaContinuityService
+import com.dexstudios.dex.core.network.services.NotificationMirrorService
+import com.dexstudios.dex.core.network.services.PhotoBackupService
+import com.dexstudios.dex.core.network.services.PhotoGalleryService
+import com.dexstudios.dex.core.protocol.ClipboardPushPayload
 import com.dexstudios.dex.core.protocol.FieldNames
+import com.dexstudios.dex.core.protocol.HandoffOpenPayload
+import com.dexstudios.dex.core.protocol.HelloCapsPayload
+import com.dexstudios.dex.core.protocol.MediaCommandPayload
+import com.dexstudios.dex.core.protocol.MediaStatePayload
 import com.dexstudios.dex.core.protocol.MessageTypes
+import com.dexstudios.dex.core.protocol.MirrorConfigPayload
+import com.dexstudios.dex.core.protocol.NotifDismissPayload
+import com.dexstudios.dex.core.protocol.NotifHoldStatePayload
+import com.dexstudios.dex.core.protocol.NotifPostPayload
+import com.dexstudios.dex.core.protocol.NotifReplyPayload
+import com.dexstudios.dex.core.protocol.PhotosBackupAckPayload
+import com.dexstudios.dex.core.protocol.PhotosBackupManifestPayload
+import com.dexstudios.dex.core.protocol.PhotosListReplyPayload
+import com.dexstudios.dex.core.protocol.PhotosListRequestPayload
+import com.dexstudios.dex.core.protocol.PhotosThumbsRequestPayload
+import com.dexstudios.dex.core.protocol.PlayOnPhoneOfferPayload
+import com.dexstudios.dex.core.protocol.PlayOnPhoneStartPayload
 import com.dexstudios.dex.core.protocol.ProtocolEnvelope
+import com.dexstudios.dex.core.protocol.ProximityStatePayload
+import com.dexstudios.dex.core.protocol.TelemetryPayload
 import io.ktor.util.date.getTimeMillis
 import io.ktor.util.generateNonceBlocking
 import kotlinx.coroutines.CompletableDeferred
@@ -32,6 +59,14 @@ class MessageHandler(
     // as a unit (tests supervise/await it instead of leaking untracked IO coroutines that
     // outlive teardown and crash the NEXT test with exceptions from deleted temp dirs).
     private val handlerScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val capabilityRegistry: CapabilityRegistry? = null,
+    private val clipboardHubService: ClipboardHubService? = null,
+    private val handoffService: HandoffService? = null,
+    private val notificationMirrorService: NotificationMirrorService? = null,
+    private val photoGalleryService: PhotoGalleryService? = null,
+    private val photoBackupService: PhotoBackupService? = null,
+    private val mediaContinuityService: MediaContinuityService? = null,
+    private val batteryMonitorService: BatteryMonitorService? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -43,11 +78,41 @@ class MessageHandler(
     var onSendMessage: ((String) -> Unit)? = null
 
     /**
-     * Supplies the fingerprint of the PC the socket is currently connected to, so inbound
-     * pairing grants (pair-accepted) can be persisted against the right peer entry.
+     * Supplies the fingerprint of the peer the socket is currently connected to, so inbound
+     * pairing grants (`pair-accepted`) and Wave 2 feature events bind to the right peer entry.
      * Wired by WebSocketEngine when it opens a session.
      */
     var peerFingerprintProvider: (() -> String?)? = null
+
+    /** Supplies the alias of the connected peer when known. */
+    var peerAliasProvider: (() -> String?)? = null
+
+    /**
+     * Supplies live trust state for the active client WebSocket session.
+     * Wired by [WebSocketEngine.start] to `{ isSessionTrusted }`. When `false`, ONLY the
+     * pairing/identity handshake messages (`pair-prompt`, `pair-cancelled`, `pair-accepted`,
+     * `identity-challenge`, `trust-check`, `unpair`) are permitted — all side-effect and
+     * Wave 1/2 feature frames are dropped and logged.
+     */
+    var isPeerTrustedProvider: (() -> Boolean)? = null
+
+    /** Invoked when the client socket proves trust (`pair-accepted` or HMAC-verified `trust-check`). */
+    var onSessionTrusted: ((String) -> Unit)? = null
+
+    /** Invoked when the peer reports distrust or unpairs so [WebSocketEngine] downgrades session trust. */
+    var onSessionDistrusted: ((String) -> Unit)? = null
+
+    @Volatile
+    private var pendingChallengeNonce: ByteArray? = null
+
+    /** Clears any retained `identity-challenge` nonce (called on disconnect/reset). */
+    fun clearPendingIdentityChallenge() {
+        pendingChallengeNonce = null
+    }
+
+    private fun currentPeerFingerprint(fallbackIp: String): String = peerFingerprintProvider?.invoke()?.takeIf { it.isNotBlank() } ?: fallbackIp
+
+    private fun currentPeerAlias(): String = peerAliasProvider?.invoke()?.takeIf { it.isNotBlank() } ?: "Paired Device"
 
     fun handleMessage(text: String, senderIp: String, senderPort: Int) {
         try {
@@ -55,6 +120,13 @@ class MessageHandler(
             val envelope = ProtocolEnvelope.decode(text) ?: return
             val type = envelope.type ?: return
             val dataElement = envelope.data ?: return
+            val peerFp = currentPeerFingerprint(senderIp)
+            val peerAlias = currentPeerAlias()
+
+            if (isPeerTrustedProvider?.invoke() == false && type !in UNTRUSTED_CLIENT_ALLOWED_TYPES) {
+                Logger.i("Ignored $type from untrusted server session FP: $peerFp")
+                return
+            }
 
             when (type) {
                 MessageTypes.PAIR_PROMPT -> handlePairPrompt(dataElement)
@@ -85,13 +157,11 @@ class MessageHandler(
 
                 MessageTypes.RELAY_OFFER -> handleRelayOffer(dataElement)
 
-                MessageTypes.SET_CLIPBOARD -> handleSetClipboard(dataElement)
+                MessageTypes.SET_CLIPBOARD -> handleSetClipboard(dataElement, peerFp, peerAlias)
 
                 MessageTypes.WALLPAPER_UPDATED -> WallpaperState.notifyUpdated()
 
-                // Screen mirroring is PAUSED (see PausedFeatures.SCREEN_MIRROR): the capture
-                // side must not start, whatever the other end sends — a paused feature never
-                // asks for MediaProjection consent and never streams frames.
+                // Play-Store-safe view-only Screen Mirroring (Phase 8): guarded by PausedFeatures.
                 MessageTypes.MIRROR_START, MessageTypes.MIRROR_STOP -> {
                     if (PausedFeatures.isPaused(PausedFeatures.SCREEN_MIRROR)) {
                         Logger.i("Ignored $type — ${PausedFeatures.pauseNotice(PausedFeatures.SCREEN_MIRROR)}")
@@ -102,8 +172,178 @@ class MessageHandler(
                     }
                 }
 
+                MessageTypes.MIRROR_CONFIG -> {
+                    if (!PausedFeatures.isPaused(PausedFeatures.SCREEN_MIRROR)) {
+                        val cfg = ProtocolEnvelope.decodePayload<MirrorConfigPayload>(dataElement)
+                        if (cfg != null) {
+                            Logger.i("Received mirror-config: ${cfg.width}x${cfg.height}@${cfg.fps}fps codec=${cfg.codec}")
+                        }
+                    }
+                }
+
                 MessageTypes.LIST_SHARED_FOLDERS, MessageTypes.BROWSE_FOLDER, MessageTypes.PULL_FILES, MessageTypes.PULL_CANCEL, MessageTypes.GRANT_SHARED_FOLDER ->
                     engine.handleFileExplorerRequest(type, dataElement)
+
+                // ---- Wave 1/2 Roadmap Features ----
+                MessageTypes.HELLO_CAPS -> {
+                    val payload = ProtocolEnvelope.decodePayload<HelloCapsPayload>(dataElement)
+                    if (payload != null) {
+                        capabilityRegistry?.recordRemoteHello(peerFp, payload)
+                    }
+                }
+
+                MessageTypes.CLIPBOARD_PUSH -> {
+                    val payload = ProtocolEnvelope.decodePayload<ClipboardPushPayload>(dataElement)
+                    if (payload != null) {
+                        val hub = clipboardHubService
+                        if (hub != null) {
+                            handlerScope.launch {
+                                hub.handleInboundPush(peerFp, peerAlias, payload)
+                            }
+                        } else if (!payload.sensitive && payload.kind.equals(FieldNames.KIND_TEXT, ignoreCase = true)) {
+                            val clipText = payload.text
+                            if (!clipText.isNullOrBlank()) {
+                                engine.setClipboardText(clipText)
+                                ClipboardSyncState.emitReceived(clipText)
+                            }
+                        }
+                    }
+                }
+
+                MessageTypes.HANDOFF_OPEN -> {
+                    val payload = ProtocolEnvelope.decodePayload<HandoffOpenPayload>(dataElement)
+                    if (payload != null) {
+                        handoffService?.let { svc ->
+                            handlerScope.launch { svc.handleInboundHandoff(peerFp, peerAlias, payload) }
+                        }
+                    }
+                }
+
+                MessageTypes.NOTIF_POST -> {
+                    val payload = ProtocolEnvelope.decodePayload<NotifPostPayload>(dataElement)
+                    if (payload != null) {
+                        notificationMirrorService?.let { svc ->
+                            handlerScope.launch { svc.handleNotifPost(peerFp, payload) }
+                        }
+                    }
+                }
+
+                MessageTypes.NOTIF_UPDATE -> {
+                    val payload = ProtocolEnvelope.decodePayload<NotifPostPayload>(dataElement)
+                    if (payload != null) {
+                        notificationMirrorService?.let { svc ->
+                            handlerScope.launch { svc.handleNotifUpdate(peerFp, payload) }
+                        }
+                    }
+                }
+
+                MessageTypes.NOTIF_DISMISS -> {
+                    val payload = ProtocolEnvelope.decodePayload<NotifDismissPayload>(dataElement)
+                    if (payload != null) {
+                        notificationMirrorService?.let { svc ->
+                            handlerScope.launch { svc.handleRemoteDismiss(payload) }
+                        }
+                    }
+                }
+
+                MessageTypes.NOTIF_REPLY -> {
+                    val payload = ProtocolEnvelope.decodePayload<NotifReplyPayload>(dataElement)
+                    if (payload != null) {
+                        notificationMirrorService?.handleInboundReply(peerFp, payload)
+                    }
+                }
+
+                MessageTypes.NOTIF_HOLD_STATE -> {
+                    val payload = ProtocolEnvelope.decodePayload<NotifHoldStatePayload>(dataElement)
+                    if (payload != null) {
+                        notificationMirrorService?.handleInboundHoldState(payload)
+                    }
+                }
+
+                MessageTypes.PROXIMITY_STATE -> {
+                    val payload = ProtocolEnvelope.decodePayload<ProximityStatePayload>(dataElement)
+                    if (payload != null) {
+                        notificationMirrorService?.let { svc ->
+                            handlerScope.launch { svc.handleProximityState(peerFp, payload) }
+                        }
+                    }
+                }
+
+                MessageTypes.PHOTOS_LIST -> {
+                    val payload = ProtocolEnvelope.decodePayload<PhotosListRequestPayload>(dataElement)
+                    if (payload != null) {
+                        photoGalleryService?.handleInboundListRequest(peerFp, payload)
+                    }
+                }
+
+                MessageTypes.PHOTOS_LIST_REPLY -> {
+                    val payload = ProtocolEnvelope.decodePayload<PhotosListReplyPayload>(dataElement)
+                    if (payload != null) {
+                        photoGalleryService?.let { svc ->
+                            handlerScope.launch { svc.handlePhotosListReply(payload) }
+                        }
+                    }
+                }
+
+                MessageTypes.PHOTOS_THUMBS -> {
+                    val payload = ProtocolEnvelope.decodePayload<PhotosThumbsRequestPayload>(dataElement)
+                    if (payload != null) {
+                        photoGalleryService?.handleInboundThumbsRequest(peerFp, payload)
+                    }
+                }
+
+                MessageTypes.PHOTOS_BACKUP_MANIFEST -> {
+                    val payload = ProtocolEnvelope.decodePayload<PhotosBackupManifestPayload>(dataElement)
+                    if (payload != null) {
+                        photoBackupService?.let { svc ->
+                            handlerScope.launch { svc.handleBackupManifest(peerFp, payload) }
+                        }
+                    }
+                }
+
+                MessageTypes.PHOTOS_BACKUP_ACK -> {
+                    val payload = ProtocolEnvelope.decodePayload<PhotosBackupAckPayload>(dataElement)
+                    if (payload != null) {
+                        photoBackupService?.handleInboundBackupAck(peerFp, payload)
+                    }
+                }
+
+                MessageTypes.MEDIA_STATE -> {
+                    val payload = ProtocolEnvelope.decodePayload<MediaStatePayload>(dataElement)
+                    if (payload != null) {
+                        mediaContinuityService?.handleInboundMediaState(peerFp, payload)
+                    }
+                }
+
+                MessageTypes.MEDIA_COMMAND -> {
+                    val payload = ProtocolEnvelope.decodePayload<MediaCommandPayload>(dataElement)
+                    if (payload != null) {
+                        mediaContinuityService?.let { svc ->
+                            handlerScope.launch { svc.handleInboundMediaCommand(peerFp, payload) }
+                        }
+                    }
+                }
+
+                MessageTypes.PLAY_ON_PHONE_OFFER -> {
+                    val payload = ProtocolEnvelope.decodePayload<PlayOnPhoneOfferPayload>(dataElement)
+                    if (payload != null) {
+                        mediaContinuityService?.handleInboundPlayOnPhoneOffer(peerFp, payload)
+                    }
+                }
+
+                MessageTypes.PLAY_ON_PHONE_START -> {
+                    val payload = ProtocolEnvelope.decodePayload<PlayOnPhoneStartPayload>(dataElement)
+                    if (payload != null) {
+                        mediaContinuityService?.handleInboundPlayOnPhoneStart(peerFp, payload)
+                    }
+                }
+
+                MessageTypes.TELEMETRY -> {
+                    val payload = ProtocolEnvelope.decodePayload<TelemetryPayload>(dataElement)
+                    if (payload != null) {
+                        batteryMonitorService?.onRemoteTelemetry(peerFp, peerAlias, payload)
+                    }
+                }
 
                 else -> {
                     Logger.i("Unknown message type received: $type")
@@ -199,6 +439,7 @@ class MessageHandler(
             DeviceManager.savePairedFingerprint(pcFingerprint)
             DeviceManager.savePairedToken(pcFingerprint, token)
             Logger.i("Pairing token stored for PC $pcFingerprint")
+            onSessionTrusted?.invoke(pcFingerprint)
         }
     }
 
@@ -213,13 +454,19 @@ class MessageHandler(
         if (sub.isBlank() || nonce.isBlank()) return
 
         runCatching {
-            val mac = HashUtils.hmacSha256Base64(sub, java.util.Base64.getDecoder().decode(nonce))
+            val nonceBytes = java.util.Base64.getDecoder().decode(nonce)
+            if (nonceBytes.isEmpty()) return
+            pendingChallengeNonce = nonceBytes
+            val mac = HashUtils.hmacSha256Base64(sub, nonceBytes)
             onSendMessage?.invoke(
                 ProtocolEnvelope.envelopeOf(MessageTypes.IDENTITY_PROOF) {
                     put(FieldNames.MAC, mac)
                 },
             )
-        }.onFailure { Logger.i("Failed to answer identity challenge: ${it.message}") }
+        }.onFailure {
+            pendingChallengeNonce = null
+            Logger.i("Failed to answer identity challenge: ${it.message}")
+        }
     }
 
     private fun handlePrepareUpload(dataElement: JsonElement, senderIp: String) {
@@ -294,34 +541,93 @@ class MessageHandler(
     private fun handleUnpair(dataElement: JsonElement) {
         val fingerprint = (dataElement as? JsonObject)?.get(FieldNames.FINGERPRINT)?.jsonPrimitive?.contentOrNull
         if (!fingerprint.isNullOrBlank()) {
-            handlerScope.launch { DeviceManager.removePairedFingerprint(fingerprint) }
+            pendingChallengeNonce = null
+            capabilityRegistry?.removePeer(fingerprint)
+            batteryMonitorService?.onPeerDisconnected(fingerprint)
+            mediaContinuityService?.onPeerDisconnected(fingerprint)
+            onSessionDistrusted?.invoke(fingerprint)
+            handlerScope.launch {
+                DeviceManager.removePairedFingerprint(fingerprint)
+                notificationMirrorService?.onPeerDisconnected(fingerprint)
+            }
             Logger.i("PC $fingerprint requested unpair; removed from local trusted list")
         }
     }
 
     private fun handleTrustCheck(dataElement: JsonElement) {
-        val isTrustedByPC = (dataElement as? JsonObject)?.get(FieldNames.IS_TRUSTED)?.jsonPrimitive?.contentOrNull?.toBoolean() ?: false
-        val fingerprint = (dataElement as? JsonObject)?.get(FieldNames.FINGERPRINT)?.jsonPrimitive?.contentOrNull
+        val obj = dataElement as? JsonObject ?: return
+        val isTrustedByPC = obj[FieldNames.IS_TRUSTED]?.jsonPrimitive?.contentOrNull?.toBoolean() ?: false
+        val fingerprint = obj[FieldNames.FINGERPRINT]?.jsonPrimitive?.contentOrNull
+        val serverMac = obj[FieldNames.MAC]?.jsonPrimitive?.contentOrNull
         if (!isTrustedByPC && !fingerprint.isNullOrBlank()) {
+            pendingChallengeNonce = null
+            onSessionDistrusted?.invoke(fingerprint)
             if (AuthState.pairedFingerprints.value.contains(fingerprint)) {
                 Logger.i("PC $fingerprint reported we are not trusted. Downgrading local trust.")
+                capabilityRegistry?.removePeer(fingerprint)
                 handlerScope.launch {
                     DeviceManager.removePairedFingerprint(fingerprint)
                 }
             }
+        } else if (isTrustedByPC) {
+            val trustedFp = peerFingerprintProvider?.invoke() ?: fingerprint
+            if (trustedFp.isNullOrBlank()) return
+
+            // Upgrade an untrusted session ONLY on cryptographic mutual same-account HMAC proof
+            // (`mac == HMAC-SHA256(googleSub, "server:" + nonce)`) or when this peer is already
+            // locally paired. A bare forged `trust-check { isTrusted: true }` from an unpaired
+            // peer MUST NEVER upgrade session trust.
+            val verifiedByServerHmac = verifyServerTrustMac(serverMac)
+            val alreadyPairedLocally = AuthState.pairedFingerprints.value.contains(trustedFp)
+            if (verifiedByServerHmac || alreadyPairedLocally) {
+                if (verifiedByServerHmac) {
+                    pendingChallengeNonce = null
+                }
+                onSessionTrusted?.invoke(trustedFp)
+            } else {
+                Logger.i("Ignored unauthenticated trust-check=true from unpaired peer $trustedFp")
+            }
         }
     }
 
-    /** The PC pushed clipboard text over the WebSocket - write it to the phone's clipboard. */
-    private fun handleSetClipboard(dataElement: JsonElement) {
+    private fun verifyServerTrustMac(presentedBase64: String?): Boolean {
+        val nonce = pendingChallengeNonce ?: return false
+        val sub = deviceConfig.googleSub
+        if (sub.isBlank() || presentedBase64.isNullOrBlank()) return false
+        val presented = runCatching { java.util.Base64.getDecoder().decode(presentedBase64) }.getOrNull() ?: return false
+        val expectedBase64 = runCatching {
+            HashUtils.hmacSha256Base64(sub, SERVER_MAC_PREFIX + nonce)
+        }.getOrNull() ?: return false
+        val expected = runCatching { java.util.Base64.getDecoder().decode(expectedBase64) }.getOrNull() ?: return false
+        return constantTimeEquals(presented, expected)
+    }
+
+    private fun constantTimeEquals(a: ByteArray, b: ByteArray): Boolean {
+        if (a.size != b.size) return false
+        var diff = 0
+        for (i in a.indices) {
+            diff = diff or (a[i].toInt() xor b[i].toInt())
+        }
+        return diff == 0
+    }
+
+    /** The peer pushed clipboard text over the WebSocket - apply it and record via ClipboardHubService if attached. */
+    private fun handleSetClipboard(dataElement: JsonElement, senderFingerprint: String, senderAlias: String) {
         val text = (dataElement as? JsonObject)?.get(FieldNames.TEXT)?.jsonPrimitive?.contentOrNull
         if (text.isNullOrBlank()) {
             Logger.i("set-clipboard with empty text, ignoring")
             return
         }
-        engine.setClipboardText(text)
-        ClipboardSyncState.emitReceived(text)
-        Logger.i("Clipboard synced from Phone")
+        val hub = clipboardHubService
+        if (hub != null) {
+            handlerScope.launch {
+                hub.handleInboundLegacyText(senderFingerprint, senderAlias, text)
+            }
+        } else {
+            engine.setClipboardText(text)
+            ClipboardSyncState.emitReceived(text)
+        }
+        Logger.i("Clipboard synced from peer $senderFingerprint")
     }
 
     /** The PC acknowledged (or failed) the relay-transfer fallback. */
@@ -379,5 +685,15 @@ class MessageHandler(
     private companion object {
         const val PAIR_PROMPT_TIMEOUT_MS = 60_000L
         const val PROMPT_TIMEOUT_MS = 60_000L
+        val SERVER_MAC_PREFIX = "server:".encodeToByteArray()
+
+        val UNTRUSTED_CLIENT_ALLOWED_TYPES = setOf(
+            MessageTypes.PAIR_PROMPT,
+            MessageTypes.PAIR_CANCELLED,
+            MessageTypes.PAIR_ACCEPTED,
+            MessageTypes.IDENTITY_CHALLENGE,
+            MessageTypes.TRUST_CHECK,
+            MessageTypes.UNPAIR,
+        )
     }
 }

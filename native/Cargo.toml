@@ -1,0 +1,22 @@
+[workspace]
+resolver = "3"
+members = [
+    "dex-media",
+    "dex-store",
+    "dex-win-bridge",
+]
+# `dex-quic` remains a standalone crate so existing desktop/Android CI scripts
+# (`scripts/build-android-quic.sh`, `validate.yml`, `release-desktop.yml`) and
+# `NativeQuicBridge.kt` continue to find `native/dex-quic/target/{debug,release}`
+# and honor `native/dex-quic/Cargo.lock` without workspace warnings.
+exclude = ["dex-quic"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

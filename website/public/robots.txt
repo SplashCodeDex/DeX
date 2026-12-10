@@ -1,4 +1,4 @@
-# Indexing disabled while placeholder copy is in place.
+# Indexing disabled during pre-launch staging.
 # Switch back to "Allow: /" alongside site.indexingEnabled = true at launch.
 User-agent: *
 Disallow: /

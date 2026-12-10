@@ -206,6 +206,12 @@ impl PunchTable {
         Some(entry)
     }
 
+    pub fn sweep_expired(&self) {
+        let now = (self.clock)();
+        let mut guard = self.state.lock().expect("punch mutex poisoned");
+        self.sweep_locked(&mut guard, now);
+    }
+
     pub fn size(&self) -> usize {
         self.state
             .lock()

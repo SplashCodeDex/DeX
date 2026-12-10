@@ -4,6 +4,7 @@ import com.dexstudios.dex.core.network.RelayCrypto
 import com.dexstudios.dex.core.protocol.FieldNames
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.timeout
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -17,8 +18,12 @@ import io.ktor.http.isSuccess
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -62,6 +67,12 @@ class WanRelayClient(private val client: HttpClient, private val baseUrlProvider
         const val STREAM_CONNECT_TIMEOUT_MS = 10_000L
 
         const val STREAM_SOCKET_TIMEOUT_MS = 60_000L
+
+        /** Hard ciphertext cap for Pro WAN Control Mailbox items (256 KiB, matching server/rust). */
+        const val MAX_MAILBOX_CIPHERTEXT_BYTES = 256 * 1024
+
+        /** Hard TTL cap for Pro WAN Control Mailbox items (24 hours, matching server/rust). */
+        const val MAX_MAILBOX_TTL_MS = 24L * 60L * 60L * 1000L
     }
 
     /** A relay session opened for one E2EE transfer. */
@@ -255,5 +266,158 @@ class WanRelayClient(private val client: HttpClient, private val baseUrlProvider
         response.status.isSuccess()
     } catch (_: Exception) {
         false
+    }
+
+    /** Decrypted control mailbox item received via [drainControlMailbox]. */
+    data class DecryptedMailboxItem(
+        val id: String,
+        val senderFingerprint: String,
+        val recipientFingerprint: String,
+        val kind: String,
+        val plaintextUtf8: String,
+        val createdAtMs: Long,
+        val expiresAtMs: Long,
+    )
+
+    /**
+     * Pro WAN Offline-Queue E2EE Control Mailbox enqueue (`POST /relay/v1/mailbox/enqueue`).
+     *
+     * THE LAW: [plaintextEnvelopeJson] is sealed with AES-256-GCM ([RelayCrypto]) BEFORE leaving
+     * this device; only opaque `ciphertextB64` travels to the cloud relay.
+     */
+    suspend fun enqueueControlMailbox(
+        itemId: String,
+        senderFingerprint: String,
+        recipientFingerprint: String,
+        kind: String,
+        plaintextEnvelopeJson: String,
+        pairedToken: String,
+        ttlMs: Long? = null,
+    ): Boolean {
+        val base = baseUrlProvider().trim().trimEnd('/')
+        if (base.isBlank() || itemId.isBlank() || senderFingerprint.isBlank() || recipientFingerprint.isBlank() || pairedToken.isBlank()) {
+            return false
+        }
+        val token = tokenProvider()
+        if (token.isBlank()) return false
+
+        val plainBytes = plaintextEnvelopeJson.encodeToByteArray()
+        val key = RelayCrypto.deriveSessionKey(pairedToken, "mailbox:$itemId")
+        val maxCiphertext = MAX_MAILBOX_CIPHERTEXT_BYTES
+        val expectedSealedSize = RelayCrypto.NONCE_LENGTH_BYTES + plainBytes.size + RelayCrypto.TAG_LENGTH_BYTES
+        if (expectedSealedSize > maxCiphertext) return false
+
+        val sealedBuf = ByteArray(expectedSealedSize)
+        val sealedLen = RelayCrypto.sealFrameInto(
+            key = key,
+            seq = 0L,
+            plaintext = plainBytes,
+            plaintextOffset = 0,
+            plaintextLength = plainBytes.size,
+            out = sealedBuf,
+            outOffset = 0,
+        )
+        if (sealedLen > maxCiphertext) return false
+        val ciphertextB64 = java.util.Base64.getEncoder().encodeToString(sealedBuf.copyOf(sealedLen))
+
+        val effectiveTtlMs = ttlMs?.coerceIn(1L, MAX_MAILBOX_TTL_MS)
+        val bodyJson = buildJsonObject {
+            put("itemId", itemId)
+            put("senderFingerprint", senderFingerprint)
+            put("recipientFingerprint", recipientFingerprint)
+            put("kind", kind)
+            put("ciphertextB64", ciphertextB64)
+            if (effectiveTtlMs != null) {
+                put("ttlMs", effectiveTtlMs)
+            }
+        }.toString()
+
+        return runCatching {
+            val response = client.post("$base/relay/v1/mailbox/enqueue") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(bodyJson)
+                timeout { requestTimeoutMillis = REQUEST_TIMEOUT_MS }
+            }
+            response.status.isSuccess()
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Drains and locally decrypts pending E2EE control mailbox items for [recipientFingerprint]
+     * (`GET /relay/v1/mailbox/drain`). Items that fail AEAD authentication are skipped safely.
+     */
+    suspend fun drainControlMailbox(recipientFingerprint: String, pairedTokenForSender: (senderFingerprint: String) -> String?, limit: Int = 50): List<DecryptedMailboxItem> {
+        val base = baseUrlProvider().trim().trimEnd('/')
+        if (base.isBlank() || recipientFingerprint.isBlank()) return emptyList()
+        val token = tokenProvider()
+        if (token.isBlank()) return emptyList()
+
+        val encodedRecipient = java.net.URLEncoder.encode(recipientFingerprint, "UTF-8")
+        val boundedLimit = limit.coerceIn(1, 100)
+        val responseText = runCatching {
+            val response = client.get("$base/relay/v1/mailbox/drain?recipientFingerprint=$encodedRecipient&limit=$boundedLimit") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                timeout { requestTimeoutMillis = REQUEST_TIMEOUT_MS }
+            }
+            if (response.status.isSuccess()) response.bodyAsText() else null
+        }.getOrNull() ?: return emptyList()
+
+        val root = runCatching { json.parseToJsonElement(responseText).jsonObject }.getOrNull() ?: return emptyList()
+        val itemsArray = root["items"] as? JsonArray ?: return emptyList()
+        val results = mutableListOf<DecryptedMailboxItem>()
+        for (elem in itemsArray) {
+            val obj = elem as? JsonObject ?: continue
+            val id = obj["id"]?.jsonPrimitive?.content ?: continue
+            val senderFp = obj["senderFingerprint"]?.jsonPrimitive?.content ?: continue
+            val recipientFp = obj["recipientFingerprint"]?.jsonPrimitive?.content ?: recipientFingerprint
+            val kind = obj["kind"]?.jsonPrimitive?.content ?: "control"
+            val ciphertextB64 = obj["ciphertextB64"]?.jsonPrimitive?.content ?: continue
+            val createdAtMs = obj["createdAtMs"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+            val expiresAtMs = obj["expiresAtMs"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+            val pairedToken = pairedTokenForSender(senderFp)?.takeIf { it.isNotBlank() } ?: continue
+
+            val sealed = runCatching { java.util.Base64.getDecoder().decode(ciphertextB64) }.getOrNull() ?: continue
+            if (sealed.size < RelayCrypto.NONCE_LENGTH_BYTES + RelayCrypto.TAG_LENGTH_BYTES) continue
+            val key = RelayCrypto.deriveSessionKey(pairedToken, "mailbox:$id")
+            val plainOut = ByteArray(sealed.size)
+            val plainLen = runCatching {
+                RelayCrypto.openFrameInto(key, 0L, sealed, 0, sealed.size, plainOut, 0)
+            }.getOrNull() ?: continue
+            val plaintext = plainOut.copyOf(plainLen).decodeToString()
+            results.add(
+                DecryptedMailboxItem(
+                    id = id,
+                    senderFingerprint = senderFp,
+                    recipientFingerprint = recipientFp,
+                    kind = kind,
+                    plaintextUtf8 = plaintext,
+                    createdAtMs = createdAtMs,
+                    expiresAtMs = expiresAtMs,
+                ),
+            )
+        }
+        return results
+    }
+
+    /** Deletes/cancels a queued E2EE control mailbox item (`DELETE /relay/v1/mailbox/{id}`). */
+    suspend fun deleteControlMailboxItem(itemId: String, senderFingerprint: String? = null, recipientFingerprint: String? = null): Boolean {
+        val base = baseUrlProvider().trim().trimEnd('/')
+        if (base.isBlank() || itemId.isBlank()) return false
+        val token = tokenProvider()
+        if (token.isBlank()) return false
+        val encodedId = java.net.URLEncoder.encode(itemId, "UTF-8")
+        val params = buildList {
+            if (!senderFingerprint.isNullOrBlank()) add("senderFingerprint=${java.net.URLEncoder.encode(senderFingerprint, "UTF-8")}")
+            if (!recipientFingerprint.isNullOrBlank()) add("recipientFingerprint=${java.net.URLEncoder.encode(recipientFingerprint, "UTF-8")}")
+        }
+        val query = if (params.isEmpty()) "" else "?${params.joinToString("&")}"
+        return runCatching {
+            val response = client.delete("$base/relay/v1/mailbox/$encodedId$query") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                timeout { requestTimeoutMillis = REQUEST_TIMEOUT_MS }
+            }
+            response.status.isSuccess()
+        }.getOrDefault(false)
     }
 }

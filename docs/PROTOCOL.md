@@ -16,33 +16,41 @@
 
 - Connections are keyed by the `fingerprint` query parameter (`WebSocketConnectionManager`).
 - Unverified sockets are allowed to connect so they can pair; verified sockets present a token.
-- Frames: JSON text (`{"type": "...", "data": {...}}`) for control, binary for mirror video.
-- INBOUND trust gate: `set-clipboard`, `pull-progress`, `telemetry`, the `*-reply` family,
-  `device-roster`, `peer-endpoint` and `relay-transfer` are accepted ONLY from a session that
-  PROVED trust (paired token, same-account `identity-proof`, or PIN pairing). An untrusted socket
-  may run the pairing/identity handshake and nothing else; anything else is dropped and logged
+- Frames: JSON text (`{"type": "...", "data": {...}}`) for control; high-throughput binary media
+  streams (screen mirroring H.264/HEVC + Opus audio, batch photo thumbnails, and Play on Phone
+  video streams) travel over dedicated HTTP/3 QUIC streams (`DeXPorts.QUIC = 48423`) to avoid
+  WebSocket head-of-line blocking.
+- INBOUND trust gate: `hello-caps`, `set-clipboard`, `clipboard-push`, `handoff-open`,
+  `notif-*`, `proximity-state`, `photos-*`, `media-*`, `play-on-phone-*`, `pull-progress`,
+  `telemetry`, `mirror-*`, the `*-reply` family, `device-roster`, `peer-endpoint`, and
+  `relay-transfer` are accepted ONLY from a session that PROVED trust (paired token,
+  same-account `identity-proof`, or PIN pairing). An untrusted socket may run the
+  pairing/identity handshake and nothing else; anything else is dropped and logged
   (`WebSocketRoutes` carries the classification table). `pair-response` and `pin-digit-entered`
   are additionally bound to the fingerprint that owns the pending offer, so a stale or foreign
   peer can never resolve or drive the pairing in progress.
-- Screen mirroring is PAUSED in this release (`PausedFeatures.SCREEN_MIRROR`): `mirror-start`,
-  `mirror-config`, `mirror-stop` and inbound binary frames are dropped at the boundary.
+- Capability negotiation: immediately after a session proves trust, both peers exchange
+  `hello-caps` listing their supported capability identifiers (`Capabilities` in `core/protocol`).
+  Effective peer features are the intersection of local capabilities, remote capabilities, and
+  entitlement (`FeatureGate`).
 
 ## Message catalogue
 
 Direction is from the **desktop server** perspective. `→` = received by desktop,
-`←` = sent by desktop.
+`←` = sent by desktop, `↔` = bidirectional (including PC-to-PC and Phone-to-Phone parity).
 
 | Type | Dir | `data` fields | Purpose |
 |------|-----|---------------|---------|
-| `pair-request` | → | — | Phone asks to start PIN pairing |
-| `pair-prompt` | ← | `pin`, `alias`, `fingerprint` | Desktop offers its generated PIN (TTL 60 s) |
-| `pair-response` | → | `accepted: bool`, `pin?: string` | Phone's answer. Persisted ONLY if `pin` proves knowledge of the offered PIN; bare assertions are rejected (manual Accept still possible) |
-| `pair-accepted` | ← | `token`, `fingerprint` | Grant confirmation carrying the freshly minted per-device pairing token and the desktop's own fingerprint; receiver persists both so reconnects authenticate without re-pairing |
+| `hello-caps` | ↔ | `capabilities: string[]`, `protocolVersion: int`, `deviceRole?`, `platform?` | Capability negotiation exchanged immediately once a session becomes trusted |
+| `pair-request` | → | — | Peer asks to start PIN pairing |
+| `pair-prompt` | ← | `pin`, `alias`, `fingerprint` | Server offers its generated PIN (TTL 60 s) |
+| `pair-response` | → | `accepted: bool`, `pin?: string` | Peer's answer. Persisted ONLY if `pin` proves knowledge of the offered PIN; bare assertions are rejected (manual Accept still possible) |
+| `pair-accepted` | ← | `token`, `fingerprint` | Grant confirmation carrying the freshly minted per-device pairing token and the server's own fingerprint; receiver persists both so reconnects authenticate without re-pairing |
 | `identity-challenge` | ← | `nonce: base64` | Sent to untrusted sessions when we are signed in; proof-of-possession of the shared account ID |
 | `identity-proof` | → | `mac: base64(HMAC-SHA256(nonce, googleSub))` | Same-account proof. The sub itself never crosses the wire; success upgrades ONLY the live session (no persistence) |
-| `pin-digit-entered` | → | `digitCount: int` | Live keystroke telemetry while the phone types (note: field is `digitCount`, inside `data`); applied only from the peer that owns the pending offer |
+| `pin-digit-entered` | → | `digitCount: int` | Live keystroke telemetry while the peer types (note: field is `digitCount`, inside `data`); applied only from the peer that owns the pending offer |
 | `trust-check` | ↔ | `isTrusted: bool`, `fingerprint?: string` | Trust reconciliation; receiver downgrades local trust when peer reports distrust |
-| `unpair` | → | `fingerprint` (sender's OWN) | Peer-initiated revocation: desktop removes that pairing, downgrades the session, and never accepts a third-party fingerprint here |
+| `unpair` | → | `fingerprint` (sender's OWN) | Peer-initiated revocation: server removes that pairing, downgrades the session, and never accepts a third-party fingerprint here |
 | `prepare-upload` | ↔ | `PrepareUploadRequestDto { info: RegisterDto, files: Map<id, FileDto> }` | LocalSend v2 transfer offer |
 | `pull-progress` | → | `doneFiles`, `totalFiles`, `sentBytes`, `totalBytes`, `currentFile`, `state` (`done`/`cancelled`/`failed` terminal) | Phone reports pull progress; folded into `FileExplorerService.updatePullProgress` |
 | `device-roster` | ↔ | `{}` request / `{devices: [{fingerprint, alias, deviceType}]}` | Same-account roster refresh (also periodic 60 s keepalive); membership derived only from PROVEN session identity |
@@ -51,11 +59,43 @@ Direction is from the **desktop server** perspective. `→` = received by deskto
 | `peer-endpoint` | → | `{peerFingerprint, ip, port}` | Punch peer announces where to hit it |
 | `relay-started` / `relay-error` | ← | — | Relay-transfer fallback ack |
 | `relay-offer` | ↔ | `sessionId`, `streamToken`, `relayUrl`, `fileName`, `size`, `fingerprint`, `alias?` | Cloud relay E2EE streaming transfer offer (Plan 032) |
-| `set-clipboard` | ← | `text` | Clipboard sync push (receiver remembers it to avoid echo) |
+| `set-clipboard` | ↔ | `text`, `imageBase64?` | Legacy clipboard sync push (retained for backward compatibility; echo-guarded) |
+| `clipboard-push` | ↔ | `id`, `kind` (`text`\|`image`), `text?`, `mime?`, `imageTransferId?`, `sensitive: bool`, `sourceApp?`, `incognito: bool`, `timestampMs?`, `byteSize?` | Clipboard Hub v2 push with privacy metadata, image transfer ref, and incognito flag |
+| `handoff-open` | ↔ | `url`, `kind` (`web`\|`map`\|`video`), `timestampSec?`, `title?` | Full Handoff open command (receivers MUST enforce strict `http`/`https`/`geo` scheme allowlist) |
+| `notif-post` / `notif-update` | → | `key`, `packageName`, `appName`, `title?`, `body?`, `timestampMs`, `iconHash?`, `iconBase64?`, `canReply`, `isOngoing`, `isIncomingCall`, `category?`, `messages?` | Real-time Android phone notification mirror push / in-place update |
+| `notif-dismiss` | ↔ | `key`, `packageName?` | Two-way notification dismissal |
+| `notif-reply` | ← | `key`, `replyText`, `requestId?` | Inline reply executed via Android `RemoteInput` (no SMS permissions) |
+| `notif-hold-state` | ↔ | `held: bool`, `reason` (`ble`\|`lan`\|`timeout`), `heldCount: int` | Walk-away notification hold status indicator |
+| `proximity-state` | → | `state` (`near`\|`away`\|`unknown`), `reason` (`ble`\|`lan`\|`timeout`), `timestampMs?` | Phone-reported proximity to paired PC (rotating BLE beacon or LAN fallback) |
+| `photos-list` | ← | `requestId`, `album?`, `cursor?`, `limit` | Request a page of phone Camera Roll / Screenshots / Album metadata |
+| `photos-list-reply` | → | `requestId`, `items: PhotoItemPayload[]`, `nextCursor?` | Paginated Camera Roll metadata response |
+| `photos-thumbs` | ← | `requestId`, `mediaIds: string[]`, `thumbSizePx`, `quicStreamPort?`, `quicStreamPath?` | Request batch thumbnail streaming over HTTP/3 QUIC |
+| `photos-backup-manifest` | → | `requestId`, `entries: [{mediaId, fileName, mimeType, size, takenAtMs, modifiedAtMs, blake3}]` | Auto Photo Backup candidate manifest for deduplication against PC backup index |
+| `photos-backup-ack` | ← | `requestId`, `acceptedIds`, `skippedIds`, `failedIds` | Deduplication & persistence acknowledgement for backup manifest entries |
+| `media-state` | ↔ | `sessionId?`, `appName?`, `title?`, `artist?`, `albumName?`, `albumArtHash?`, `playbackState` (`playing`\|`paused`\|`stopped`), `positionMs`, `durationMs`, `volume?`, `canSeek` | Two-way Now Playing media session state |
+| `media-command` | ↔ | `command` (`play`\|`pause`\|`toggle`\|`next`\|`previous`\|`seek`\|`set-volume`), `sessionId?`, `positionMs?`, `volume?` | Two-way Now Playing transport control command |
+| `play-on-phone-offer` | ← | `sessionId`, `mode` (`handoff`\|`local-stream`\|`live-capture`), `title?`, `url?`, `streamUrl?`, `quicStreamPort?`, `mimeType?`, `timestampSec?`, `codec?`, `audioEnabled`, `muteSource` | Desktop offers to hand off or stream current media to phone |
+| `play-on-phone-start` | → | `sessionId`, `accepted: bool`, `mode`, `reason?` | Phone accepts or declines Play on Phone session |
 | `wallpaper-updated` | ← | — | Invalidate wallpaper cache |
-| `mirror-start` / `mirror-stop` | ← | — | PAUSED in this release — dropped at the boundary (`PausedFeatures.SCREEN_MIRROR`); binary frames would follow on the same socket |
+| `mirror-start` / `mirror-stop` | ↔ | optional `quicStreamPort`, `codec`, `audioEnabled` | Play-Store-safe view-only screen mirroring lifecycle (`MediaProjection` + `AudioPlaybackCapture`); trust-gated |
+| `mirror-config` | ↔ | `width`, `height`, `fps`, `quicStreamPort?`, `codec` (`h264`\|`hevc`), `audioEnabled`, `audioCodec?` (`opus`), `bitrateBps?` | Screen mirroring video/audio stream parameters and QUIC media port metadata |
 | `list-shared-folders` / `browse-folder` / `pull-files` / `grant-shared-folder` | ← | request-scoped; replies carry `requestId` and resolve via `DexRequestStore` | File explorer over WS |
-| `telemetry` | → | optional `battery`, `wifiSsid`, `wifiRssi` | Periodic device telemetry |
+| `telemetry` | ↔ | optional `battery`, `isCharging`, `hasBattery`, `deviceRole` (`phone`\|`tablet`\|`laptop`\|`desktop`\|`watch`), `lowAlertThreshold`, `unplugTargetPct`, `wifiSsid`, `wifiRssi` | Periodic two-way device telemetry (phone → PC and laptop → phone) |
+
+## Canonical capability identifiers (`hello-caps`)
+
+Defined in `core/protocol/.../Capabilities.kt`:
+
+- `photos.browse`, `photos.backup`
+- `clipboard.image`, `clipboard.history`
+- `queue.offline`
+- `handoff.open`
+- `notifications.mirror`, `notifications.reply`
+- `proximity.ble`
+- `mirror.view`, `mirror.audio`
+- `media.control`, `media.play_on_phone`
+- `battery.alerts`
+- `peer.pc_to_pc`
 
 ## Pairing sequences
 

@@ -1,41 +1,57 @@
 ---
 import BrandMark from './BrandMark.astro';
 
-const tiles = [
+interface BentoTile {
+  readonly speed: 'slow' | 'medium' | 'fast';
+  readonly className: string;
+  readonly icon: string;
+  readonly iconClass: string;
+  readonly glow?: string;
+  readonly wide?: boolean;
+  readonly wideBgClass?: string;
+  readonly wideGradientClass?: string;
+  readonly title: string;
+  readonly titleClass: string;
+  readonly body: string;
+  readonly bodyClass: string;
+}
+
+const tiles: readonly BentoTile[] = [
   {
     speed: 'slow',
     className:
       'group relative flex flex-col justify-between overflow-hidden rounded-3xl glass-card glass-card-hover p-8 shadow-2xl md:col-span-2 md:row-span-2',
     icon: '<rect width="5" height="5" x="3" y="3" rx="1"></rect><rect width="5" height="5" x="16" y="3" rx="1"></rect><rect width="5" height="5" x="3" y="16" rx="1"></rect><path d="M21 16h-3a2 2 0 0 0-2 2v3"></path><path d="M21 21h.01"></path><path d="M12 7v3a2 2 0 0 1-2 2H7"></path><path d="M3 12h.01"></path><path d="M12 3h.01"></path><path d="M12 16v.01"></path><path d="M9 21h6"></path><path d="M8 21v-3a2 2 0 0 0-2-2H3"></path>',
-    iconClass: 'mb-4 h-12 w-12 text-primary-500 drop-shadow-md transition-transform duration-500 group-hover:scale-110 group-hover:translate-x-1',
+    iconClass:
+      'mb-4 h-12 w-12 text-primary-500 drop-shadow-md transition-transform duration-500 group-hover:scale-110 group-hover:translate-x-1',
     glow: '<div class="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-primary-500/30 blur-3xl transition-all group-hover:bg-primary-500/50"></div>',
-    title: 'Pair in seconds',
+    title: 'Full Wi-Fi speed & instant pairing',
     titleClass: 'mb-2 text-2xl font-bold text-foreground',
-    body: 'Scan a code with your phone camera or type a short PIN. Your devices remember each other after that — no accounts, no signing in. Think AirDrop, but for Android and PC.',
+    body: 'Scan a QR code or type a 6-digit PIN once — no account required. Drop videos and folders onto the floating glass dock over fast HTTP/3 QUIC, with built-in LocalSend v2 interoperability.',
     bodyClass: 'text-muted-foreground text-lg leading-relaxed',
   },
   {
     speed: 'fast',
     className:
       'group relative flex flex-col justify-between overflow-hidden rounded-3xl glass-card glass-card-hover p-6 shadow-2xl lg:col-span-1 lg:row-span-1',
-    icon: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path><path d="M8 16H3v5"></path>',
-    iconClass: 'h-8 w-8 text-blue-400 drop-shadow-md transition-transform duration-700 group-hover:rotate-180',
-    glow: '',
-    title: 'Clipboard sync',
+    icon: '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="m9 14 2 2 4-4"></path>',
+    iconClass:
+      'h-8 w-8 text-blue-400 drop-shadow-md transition-transform duration-500 group-hover:scale-110',
+    title: 'Clipboard Hub',
     titleClass: 'mb-1 text-lg font-bold text-foreground',
-    body: 'Copy on your phone, paste on your desktop.',
+    body: 'Two-way text & screenshot sync with smart links, automatic password/2FA protection, and Pro unlimited pinned history.',
     bodyClass: 'text-sm text-muted-foreground',
   },
   {
     speed: 'medium',
     className:
       'group relative flex flex-col justify-between overflow-hidden rounded-3xl glass-card glass-card-hover p-6 shadow-2xl lg:col-span-1 lg:row-span-1',
-    icon: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>',
-    iconClass: 'h-8 w-8 text-green-400 drop-shadow-md transition-transform duration-500 group-hover:-translate-y-1 group-hover:scale-110',
-    glow: '',
-    title: 'Full Wi-Fi speed',
+    icon: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect><circle cx="9" cy="9" r="2"></circle><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"></path>',
+    iconClass:
+      'h-8 w-8 text-amber-400 drop-shadow-md transition-transform duration-500 group-hover:-translate-y-1 group-hover:scale-110',
+    title: 'Camera Roll & Auto Backup',
     titleClass: 'mb-1 text-lg font-bold text-foreground',
-    body: 'Videos, whole camera rolls, giant folders — they move as fast as your Wi-Fi can carry them.',
+    body: 'Drag recent phone photos straight from your PC Camera Roll, or enable Pro Auto Photo Backup into Year/Month folders.',
     bodyClass: 'text-sm text-muted-foreground',
   },
   {
@@ -43,37 +59,93 @@ const tiles = [
     className:
       'group relative flex flex-col overflow-hidden rounded-3xl glass-card glass-card-hover p-6 shadow-2xl md:col-span-2 lg:row-span-1',
     wide: true,
-    icon: '<circle cx="12" cy="12" r="10"></circle><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path><path d="M2 12h20"></path>',
-    iconClass: 'h-8 w-8 text-purple-400 drop-shadow-md transition-transform duration-500 group-hover:scale-125 group-hover:rotate-12',
-    glow: '',
-    title: 'Works anywhere',
+    wideBgClass: 'bg-sky-500/20',
+    wideGradientClass: 'from-sky-500/5',
+    icon: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path>',
+    iconClass:
+      'h-8 w-8 text-sky-400 drop-shadow-md transition-transform duration-500 group-hover:scale-110 group-hover:-rotate-6',
+    title: 'Phone notifications & inline replies',
     titleClass: 'mb-1 text-xl font-bold text-foreground',
-    body: 'Sending from home to the office? Phone and computer on different networks? Files still go straight across, device to device.',
-    bodyClass: 'text-muted-foreground',
+    body: 'Read Android alerts on PC, reply inline to chats, dismiss both ways, auto-pause PC media on calls, and hold pop-ups when you walk away (Pro).',
+    bodyClass: 'text-sm sm:text-base text-muted-foreground',
   },
   {
     speed: 'medium',
     className:
       'group relative flex flex-col justify-between overflow-hidden rounded-3xl glass-card glass-card-hover p-6 shadow-2xl lg:col-span-1 lg:row-span-1',
-    icon: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path>',
-    iconClass: 'h-8 w-8 text-orange-400 drop-shadow-md transition-transform duration-500 group-hover:scale-110 group-hover:translate-x-1',
-    glow: '',
-    title: 'Grab the right file',
+    icon: '<path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>',
+    iconClass:
+      'h-8 w-8 text-indigo-400 drop-shadow-md transition-transform duration-500 group-hover:scale-110 group-hover:translate-x-0.5',
+    title: 'Full Handoff',
     titleClass: 'mb-1 text-lg font-bold text-foreground',
-    body: 'Browse folders on either device and pick exactly the file you meant to send.',
+    body: 'Open webpages, map links, and videos at the exact playback timestamp on your other device in one click.',
     bodyClass: 'text-sm text-muted-foreground',
   },
   {
     speed: 'slow',
     className:
       'group relative flex flex-col justify-between overflow-hidden rounded-3xl glass-card glass-card-hover p-6 shadow-2xl lg:col-span-1 lg:row-span-1',
-    icon: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1 1 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path>',
-    iconClass: 'h-8 w-8 text-emerald-400 drop-shadow-md transition-transform duration-500 group-hover:scale-110',
-    glow: '',
-    title: 'Private by design',
+    icon: '<circle cx="12" cy="12" r="10"></circle><polygon points="10 8 16 12 10 16 10 8"></polygon>',
+    iconClass:
+      'h-8 w-8 text-rose-400 drop-shadow-md transition-transform duration-500 group-hover:scale-110',
+    title: 'Now Playing & Play on Phone',
     titleClass: 'mb-1 text-lg font-bold text-foreground',
-    body: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Ut enim ad minim veniam, quis nostrud exercitation.',
+    body: 'Two-way play, pause, seek, and volume controls — plus Pro Play on Phone to continue PC videos from your couch.',
     bodyClass: 'text-sm text-muted-foreground',
+  },
+  {
+    speed: 'fast',
+    className:
+      'group relative flex flex-col overflow-hidden rounded-3xl glass-card glass-card-hover p-6 shadow-2xl md:col-span-2 lg:row-span-1',
+    wide: true,
+    wideBgClass: 'bg-purple-500/20',
+    wideGradientClass: 'from-purple-500/5',
+    icon: '<circle cx="12" cy="12" r="10"></circle><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path><path d="M2 12h20"></path>',
+    iconClass:
+      'h-8 w-8 text-purple-400 drop-shadow-md transition-transform duration-500 group-hover:scale-110 group-hover:rotate-12',
+    title: 'Cross-network relay & Offline Queue',
+    titleClass: 'mb-1 text-xl font-bold text-foreground',
+    body: 'Drop files on a sleeping device and let them deliver automatically on wake. Pro bridges strict hotel or office networks via end-to-end encrypted relay.',
+    bodyClass: 'text-sm sm:text-base text-muted-foreground',
+  },
+  {
+    speed: 'medium',
+    className:
+      'group relative flex flex-col justify-between overflow-hidden rounded-3xl glass-card glass-card-hover p-6 shadow-2xl lg:col-span-1 lg:row-span-1',
+    icon: '<rect width="14" height="20" x="5" y="2" rx="2" ry="2"></rect><path d="M12 18h.01"></path>',
+    iconClass:
+      'h-8 w-8 text-cyan-400 drop-shadow-md transition-transform duration-500 group-hover:scale-110',
+    title: 'View-only mirroring',
+    titleClass: 'mb-1 text-lg font-bold text-foreground',
+    body: 'Smooth H.264 Phone-to-PC mirroring with phone audio, 1-click screenshots, and MP4 recording — Play Store safe.',
+    bodyClass: 'text-sm text-muted-foreground',
+  },
+  {
+    speed: 'slow',
+    className:
+      'group relative flex flex-col justify-between overflow-hidden rounded-3xl glass-card glass-card-hover p-6 shadow-2xl lg:col-span-1 lg:row-span-1',
+    icon: '<path d="M15 7h1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2"></path><path d="M6 7H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h1"></path><path d="m11 7-3 5h4l-3 5"></path><line x1="22" x2="22" y1="11" y2="13"></line>',
+    iconClass:
+      'h-8 w-8 text-green-400 drop-shadow-md transition-transform duration-500 group-hover:scale-110',
+    title: 'Two-way battery alerts',
+    titleClass: 'mb-1 text-lg font-bold text-foreground',
+    body: 'Know on PC when your phone runs low or reaches your 80% unplug target, and on phone when your laptop needs a charger.',
+    bodyClass: 'text-sm text-muted-foreground',
+  },
+  {
+    speed: 'medium',
+    className:
+      'group relative flex flex-col overflow-hidden rounded-3xl glass-card glass-card-hover p-6 shadow-2xl md:col-span-2 lg:row-span-1',
+    wide: true,
+    wideBgClass: 'bg-emerald-500/20',
+    wideGradientClass: 'from-emerald-500/5',
+    icon: '<rect width="18" height="12" x="3" y="4" rx="2"></rect><line x1="2" x2="22" y1="20" y2="20"></line>',
+    iconClass:
+      'h-8 w-8 text-emerald-400 drop-shadow-md transition-transform duration-500 group-hover:scale-110',
+    title: 'Multi-device parity, Timeline & Connection Doctor',
+    titleClass: 'mb-1 text-xl font-bold text-foreground',
+    body: 'Pair Windows and macOS PCs directly without a phone (Pro), search transfers, clips, and links in one Timeline, and troubleshoot Wi-Fi or firewall blocks in one click.',
+    bodyClass: 'text-sm sm:text-base text-muted-foreground',
   },
 ];
 ---
@@ -85,24 +157,24 @@ const tiles = [
   <div class="mx-auto max-w-6xl">
     <div class="landing-reveal mb-16 text-center">
       <h2 class="mb-4 text-3xl font-bold tracking-tight text-foreground sm:text-4xl md:text-5xl">
-        Everything the cable used to do
+        Everything your devices should already do
       </h2>
       <p class="mx-auto max-w-2xl text-lg text-muted-foreground">
-        <BrandMark /> lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod
-        tempor incididunt ut labore et dolore magna aliqua.
+        <BrandMark /> brings Apple-grade continuity to Windows, macOS, and Android — fast local
+        transfers, shared clipboard, Camera Roll, notifications, and media controls without the bloat.
       </p>
     </div>
 
-    <div class="grid auto-rows-[250px] grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+    <div class="grid auto-rows-[minmax(240px,auto)] grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
       {tiles.map((tile) => (
         <div data-parallax={tile.speed} class={tile.className}>
           {tile.glow && <Fragment set:html={tile.glow} />}
           {tile.wide && (
-            <div class="absolute inset-0 bg-gradient-to-br from-purple-500/5 to-transparent opacity-0 transition-opacity duration-500 group-hover:opacity-100"></div>
+            <div class={`absolute inset-0 bg-gradient-to-br ${tile.wideGradientClass ?? 'from-purple-500/5'} to-transparent opacity-0 transition-opacity duration-500 group-hover:opacity-100`}></div>
           )}
           {tile.wide ? (
             <div class="flex h-full items-center gap-6">
-              <div class="flex-shrink-0 rounded-2xl bg-purple-500/20 p-4">
+              <div class={`flex-shrink-0 rounded-2xl ${tile.wideBgClass ?? 'bg-purple-500/20'} p-4`}>
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class={tile.iconClass}>
                   <Fragment set:html={tile.icon} />
                 </svg>

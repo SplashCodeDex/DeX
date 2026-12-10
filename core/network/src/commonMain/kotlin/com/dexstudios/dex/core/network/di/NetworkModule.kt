@@ -1,15 +1,46 @@
 package com.dexstudios.dex.core.network.di
 
+import com.dexstudios.dex.auth.AuthState
+import com.dexstudios.dex.core.data.di.dataModule
+import com.dexstudios.dex.core.domain.capability.CapabilityRegistry
+import com.dexstudios.dex.core.domain.clipboard.ClipboardHistoryStore
+import com.dexstudios.dex.core.domain.diagnostics.EnvironmentProbePort
+import com.dexstudios.dex.core.domain.entitlement.EntitlementStore
+import com.dexstudios.dex.core.domain.entitlement.FeatureGate
+import com.dexstudios.dex.core.domain.notifications.CallMediaCoordinator
 import com.dexstudios.dex.core.domain.pairing.PairingEngine
 import com.dexstudios.dex.core.domain.pairing.PairingGrantStore
+import com.dexstudios.dex.core.domain.photos.PhotoBackupIndex
+import com.dexstudios.dex.core.domain.queue.FileIntegrityChecker
+import com.dexstudios.dex.core.domain.queue.OfflineQueueStore
 import com.dexstudios.dex.core.network.ClientEngine
+import com.dexstudios.dex.core.network.DeviceConfig
 import com.dexstudios.dex.core.network.DeviceManagerPairingGrantStore
 import com.dexstudios.dex.core.network.DiscoveryEngine
 import com.dexstudios.dex.core.network.HardwareTelemetry
+import com.dexstudios.dex.core.network.HashUtils
 import com.dexstudios.dex.core.network.IDiscoveryService
 import com.dexstudios.dex.core.network.IMirrorEngine
 import com.dexstudios.dex.core.network.MessageHandler
 import com.dexstudios.dex.core.network.WebSocketEngine
+import com.dexstudios.dex.core.network.createPlatformEnvironmentProbe
+import com.dexstudios.dex.core.network.createPlatformFileIntegrityChecker
+import com.dexstudios.dex.core.network.localAdvertisedCapabilities
+import com.dexstudios.dex.core.network.services.BatteryMonitorService
+import com.dexstudios.dex.core.network.services.ClipboardHubService
+import com.dexstudios.dex.core.network.services.ConnectionDoctorService
+import com.dexstudios.dex.core.network.services.HandoffService
+import com.dexstudios.dex.core.network.services.MediaContinuityService
+import com.dexstudios.dex.core.network.services.MultiDevicePolicy
+import com.dexstudios.dex.core.network.services.NotificationMirrorService
+import com.dexstudios.dex.core.network.services.OfflineQueueCoordinator
+import com.dexstudios.dex.core.network.services.PhotoBackupService
+import com.dexstudios.dex.core.network.services.PhotoGalleryService
+import com.dexstudios.dex.core.network.storage.DataStoreClipboardHistoryStore
+import com.dexstudios.dex.core.network.storage.DataStoreEntitlementStore
+import com.dexstudios.dex.core.network.storage.DataStoreOfflineQueueStore
+import com.dexstudios.dex.core.network.storage.DataStorePhotoBackupIndex
+import com.dexstudios.dex.core.network.storage.TimelineRepository
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.*
 import io.ktor.client.engine.cio.CIO
@@ -18,7 +49,9 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.websocket.*
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
+import org.koin.core.Koin
 import org.koin.core.qualifier.named
+import org.koin.dsl.bind
 import org.koin.dsl.module
 import kotlin.time.Duration.Companion.seconds
 
@@ -33,7 +66,20 @@ object HttpClientQualifiers {
     val PEER_LAN = named("peer_lan")
 }
 
+private fun resolvePeerBearerToken(deviceConfig: DeviceConfig, targetFingerprint: String): String {
+    if (deviceConfig.email.isNotBlank() && deviceConfig.googleSub.isNotBlank()) {
+        return deviceConfig.googleSub
+    }
+    AuthState.pairedTokens.value[targetFingerprint]?.takeIf { it.isNotBlank() }?.let { return it }
+    if (deviceConfig.email.isNotBlank() && deviceConfig.identityHash.isNotBlank()) {
+        return deviceConfig.identityHash
+    }
+    return ""
+}
+
 val commonNetworkModule = module {
+    includes(dataModule)
+
     single<HttpClientEngine>(HttpClientQualifiers.WAN) {
         CIO.create {}
     }
@@ -95,7 +141,92 @@ val commonNetworkModule = module {
         }
     }
 
-    single { MessageHandler(get(), get()) }
+    // ---- Wave 2 Domain Storage Adapters & Policies ----
+    single { DataStoreEntitlementStore(storage = get()) } bind EntitlementStore::class
+    single { FeatureGate(store = get()) }
+    single { DataStoreOfflineQueueStore(storage = get()) } bind OfflineQueueStore::class
+    single { DataStoreClipboardHistoryStore(backing = get()) } bind ClipboardHistoryStore::class
+    single { DataStorePhotoBackupIndex(backing = get()) } bind PhotoBackupIndex::class
+
+    single<FileIntegrityChecker> { createPlatformFileIntegrityChecker() }
+    single<EnvironmentProbePort> { createPlatformEnvironmentProbe() }
+
+    single {
+        CapabilityRegistry(
+            localCapabilities = localAdvertisedCapabilities(),
+            featureGate = get(),
+            nowMillis = { HashUtils.currentTimeMillis() },
+        )
+    }
+    single { MultiDevicePolicy(featureGate = get()) }
+    single { ConnectionDoctorService(probe = get()) }
+
+    // ---- Wave 2 Continuity & Feature Services ----
+    single {
+        OfflineQueueCoordinator(
+            store = get(),
+            featureGate = get(),
+            integrityChecker = getOrNull(),
+        )
+    }
+    single {
+        ClipboardHubService(
+            historyStore = get(),
+            featureGate = get(),
+            localFingerprintProvider = { get<DeviceConfig>().fingerprint },
+            localAliasProvider = { get<DeviceConfig>().alias },
+        ).also {
+            it.offlineQueueCoordinator = getOrNull()
+        }
+    }
+    single {
+        TimelineRepository(
+            clipboardItemsFlow = get<ClipboardHubService>().items,
+            handoffStore = get(),
+            localFingerprintProvider = { get<DeviceConfig>().fingerprint },
+        )
+    }
+    single {
+        HandoffService(
+            timelineRepository = get(),
+            offlineQueueCoordinator = getOrNull(),
+        )
+    }
+    single {
+        MediaContinuityService(
+            featureGate = get(),
+            capabilityRegistry = get(),
+            handoffService = get(),
+            streamRegistrar = getOrNull(),
+            bearerTokenForPeer = { fp -> resolvePeerBearerToken(get(), fp) },
+        )
+    } bind CallMediaCoordinator::class
+    single {
+        NotificationMirrorService(
+            prefsStore = get(),
+            featureGate = get(),
+            callMediaCoordinator = getOrNull(),
+        )
+    }
+    single { PhotoGalleryService(httpClient = get(HttpClientQualifiers.PEER_LAN)) }
+    single { PhotoBackupService(index = get(), featureGate = get()) }
+    single { BatteryMonitorService(prefsStore = get(), hardwareTelemetry = get()) }
+
+    // ---- Core Control & Discovery Engines ----
+    single {
+        MessageHandler(
+            deviceConfig = get(),
+            engine = get(),
+            capabilityRegistry = getOrNull(),
+            clipboardHubService = getOrNull(),
+            handoffService = getOrNull(),
+            notificationMirrorService = getOrNull(),
+            photoGalleryService = getOrNull(),
+            photoBackupService = getOrNull(),
+            mediaContinuityService = getOrNull(),
+            batteryMonitorService = getOrNull(),
+        )
+    }
     single { DiscoveryEngine(deviceConfig = get(), discoveryServices = getAll(), httpClient = get(HttpClientQualifiers.PEER_LAN)) }
     single { ClientEngine(client = get(HttpClientQualifiers.PEER_LAN), quicClient = getOrNull(), deviceConfig = get()) }
     single {
@@ -106,6 +237,12 @@ val commonNetworkModule = module {
             messageHandler = get(),
             hardwareTelemetry = get(),
             mirrorEngine = get(),
+            capabilityRegistry = getOrNull(),
+            offlineQueueCoordinator = getOrNull(),
+            batteryMonitorService = getOrNull(),
+            mediaContinuityService = getOrNull(),
+            notificationMirrorService = getOrNull(),
+            multiDevicePolicy = getOrNull(),
         )
     }
     single<PairingGrantStore> { DeviceManagerPairingGrantStore() }
@@ -144,4 +281,19 @@ val commonNetworkModule = module {
             wallClock = { com.dexstudios.dex.core.network.HashUtils.currentTimeMillis() },
         )
     }
+}
+
+/**
+ * Hydrates all Wave 2 DataStore-backed stores and services (entitlements, offline queue,
+ * clipboard hub, handoff timeline, notifications, photo backup, and battery alert prefs).
+ * Safe to invoke during desktop or Android app startup; partial Koin graphs skip cleanly.
+ */
+suspend fun hydrateWave2Stores(koin: Koin) {
+    runCatching { koin.getOrNull<DataStoreEntitlementStore>()?.hydrate() }
+    runCatching { koin.getOrNull<OfflineQueueCoordinator>()?.hydrate() }
+    runCatching { koin.getOrNull<ClipboardHubService>()?.hydrate() }
+    runCatching { koin.getOrNull<TimelineRepository>()?.hydrate() }
+    runCatching { koin.getOrNull<NotificationMirrorService>()?.hydrate() }
+    runCatching { koin.getOrNull<PhotoBackupService>()?.hydrate() }
+    runCatching { koin.getOrNull<BatteryMonitorService>()?.hydrate() }
 }

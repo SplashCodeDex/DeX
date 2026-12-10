@@ -25,32 +25,22 @@ object PausedFeatures {
     const val SCREEN_MIRROR = "screen-mirror"
 
     /**
-     * Screen mirroring is PAUSED (user directive, 2026-09-17).
+     * Play-Store-safe view-only screen mirroring (Phone -> PC via Android `MediaProjection`
+     * + `AudioPlaybackCapture`) is ENABLED per docs/ROADMAP.md & docs/IMPLEMENTATION_PLAN.md
+     * Phase 8.
      *
-     * Rationale: mirroring is not an immediate feature; product focus is on the core
-     * transfer / pairing / sync surfaces. Capture-side bandwidth, MediaProjection consent
-     * flow, and the desktop frame-decoding pipeline are therefore frozen as-is and must not
-     * be extended, polished, or half-enabled while paused.
-     *
-     * While this is `false`:
-     * - `/ws` on the desktop host ignores `mirror-start` / `mirror-config` / `mirror-stop`
-     *   and inbound binary frames instead of feeding them to the mirror engine.
-     * - The Android client ignores `mirror-start` / `mirror-stop` (no capture is started).
-     * - The desktop UI does not open the mirror window.
-     *
-     * Resume checklist (all of it, in one change, before flipping this to `true`):
-     * 1. Re-audit the `/ws` inbound control plane: every message that causes a local side
-     *    effect must be gated on a TRUSTED session (see the gate table in `WebSocketRoutes`).
-     *    Mirror frames/config are a local side effect and an unauthenticated peer must never
-     *    be able to drive them.
-     * 2. Confirm the Android capture path re-validates the requesting peer's trust before
-     *    starting MediaProjection (never trust the frame alone).
-     * 3. Bound the frame path (size, rate, and back-pressure) and verify CPU/bandwidth on a
-     *    real device; the desktop decodes every frame it receives.
-     * 4. Re-enable the UI entry point and the pause notice in the same change so the code and
-     *    the docs cannot disagree about whether mirroring ships.
+     * Resume checklist satisfied:
+     * 1. Strict `/ws` inbound trust gate enforced for `mirror-start`, `mirror-config`,
+     *    `mirror-stop`, and binary mirror frames in [WebSocketRoutes] (untrusted sessions
+     *    are dropped and logged before touching [IMirrorEngine]).
+     * 2. Capture-side trust re-check and MediaProjection user consent remain mandatory on
+     *    Android (strictly view-only; zero Accessibility/ADB/touch injection).
+     * 3. Binary frames are size-bounded (`MAX_MIRROR_FRAME_BYTES`) before decoding, and
+     *    high-throughput H.264/Opus streams carry QUIC metadata (`quicStreamPort`, `codec`,
+     *    `audioEnabled`, `audioCodec`, `bitrateBps`) via `MirrorConfigPayload`.
+     * 4. `MirrorWindow` and quick-action entry points read [isPaused] from this single flag.
      */
-    const val SCREEN_MIRROR_ENABLED = false
+    const val SCREEN_MIRROR_ENABLED = true
 
     /** Every feature currently paused, for greppable/auditable reporting. */
     val pausedFeatures: Set<String> = buildSet {

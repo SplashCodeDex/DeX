@@ -304,3 +304,110 @@ pub extern "system" fn Java_com_dexstudios_dex_core_network_quic_NativeQuicBridg
         server::stop_server(handle as u64);
     }
 }
+
+/// Opens a byte-range HTTP/3 download (`Range: bytes=rangeStart-rangeEnd`, or open-ended if
+/// `rangeEnd < 0`; if `rangeStart < 0` and `rangeEnd < 0`, sends no `Range` header) with an
+/// optional `Authorization: Bearer <bearerToken>` header.
+/// Returns a 3-element `long[]`: `[handleId, httpStatus, contentLength]`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_dexstudios_dex_core_network_quic_NativeQuicBridge_nativeOpenDownloadRange(
+    mut env: JNIEnv,
+    _class: JClass,
+    ip: JString,
+    port: jint,
+    path_and_query: JString,
+    range_start: jlong,
+    range_end: jlong,
+    bearer_token: JString,
+) -> jlongArray {
+    let make_triple = |env: &mut JNIEnv, a: i64, b: i64, c: i64| -> jlongArray {
+        let Ok(arr) = env.new_long_array(3) else {
+            return std::ptr::null_mut();
+        };
+        let _ = env.set_long_array_region(&arr, 0, &[a, b, c]);
+        arr.into_raw()
+    };
+
+    let Some(ip) = get_string(&mut env, ip) else {
+        return make_triple(&mut env, 0, -1, -1);
+    };
+    let Some(path_and_query) = get_string(&mut env, path_and_query) else {
+        return make_triple(&mut env, 0, -1, -1);
+    };
+    let Ok(port) = u16::try_from(port) else {
+        return make_triple(&mut env, 0, -1, -1);
+    };
+    let bearer = if bearer_token.is_null() {
+        None
+    } else {
+        get_string(&mut env, bearer_token).filter(|s| !s.trim().is_empty())
+    };
+
+    let range_hdr = if range_start < 0 && range_end < 0 {
+        None
+    } else {
+        let start = range_start.max(0) as u64;
+        let end = if range_end < 0 {
+            None
+        } else {
+            Some(range_end as u64)
+        };
+        Some(crate::stream_codec::format_range_request_header(start, end))
+    };
+
+    let meta = client::open_download_with_options(
+        &ip,
+        port,
+        &path_and_query,
+        range_hdr.as_deref(),
+        bearer.as_deref(),
+    );
+    make_triple(
+        &mut env,
+        meta.handle as i64,
+        i64::from(meta.status),
+        meta.content_length,
+    )
+}
+
+/// Registers a local video/audio file under `/api/dex/media/stream/<token>` for *Play on Phone*,
+/// protected by a required high-entropy `bearer_token` (>= 16 printable ASCII characters).
+#[cfg(feature = "server")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_dexstudios_dex_core_network_quic_NativeQuicBridge_nativeRegisterMediaFile(
+    mut env: JNIEnv,
+    _class: JClass,
+    token: JString,
+    file_path: JString,
+    content_type: JString,
+    bearer_token: JString,
+) -> jboolean {
+    let Some(token) = get_string(&mut env, token) else {
+        return JNI_FALSE;
+    };
+    let Some(file_path) = get_string(&mut env, file_path) else {
+        return JNI_FALSE;
+    };
+    let content_type = get_string(&mut env, content_type).unwrap_or_default();
+    let Some(bearer_token) = get_string(&mut env, bearer_token) else {
+        return JNI_FALSE;
+    };
+    if server::register_media_file(&token, file_path, &content_type, &bearer_token).is_ok() {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+/// Unregisters a previously registered local media file token.
+#[cfg(feature = "server")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_dexstudios_dex_core_network_quic_NativeQuicBridge_nativeUnregisterMediaFile(
+    mut env: JNIEnv,
+    _class: JClass,
+    token: JString,
+) {
+    if let Some(token) = get_string(&mut env, token) {
+        server::unregister_media_file(&token);
+    }
+}

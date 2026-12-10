@@ -1,0 +1,6 @@
+# Cargo workspace build outputs
+/target/
+
+# Swift Package Manager build outputs
+dex-mac-bridge/.build/
+dex-mac-bridge/.swiftpm/

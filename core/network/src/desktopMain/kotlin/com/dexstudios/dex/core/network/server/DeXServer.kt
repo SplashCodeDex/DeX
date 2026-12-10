@@ -5,11 +5,13 @@ import com.dexstudios.dex.core.domain.pairing.PairingEngine
 import com.dexstudios.dex.core.network.DeXPorts
 import com.dexstudios.dex.core.network.DiscoveryEngine
 import com.dexstudios.dex.core.network.security.CertificateGenerator
+import com.dexstudios.dex.core.network.server.routes.WebSocketFeatureServices
 import com.dexstudios.dex.core.network.server.routes.clipboardRoutes
 import com.dexstudios.dex.core.network.server.routes.controlRoutes
 import com.dexstudios.dex.core.network.server.routes.deviceRoutes
 import com.dexstudios.dex.core.network.server.routes.fileExplorerRoutes
 import com.dexstudios.dex.core.network.server.routes.hostedDownloadRoutes
+import com.dexstudios.dex.core.network.server.routes.mediaStreamRoutes
 import com.dexstudios.dex.core.network.server.routes.oauthCallbackRoutes
 import com.dexstudios.dex.core.network.server.routes.settingsRoutes
 import com.dexstudios.dex.core.network.server.routes.shareRoutes
@@ -50,7 +52,7 @@ object DeXServer {
 
         val keyStore = CertificateGenerator.getOrCreateKeyStore()
 
-        // Core protocol surface: device/share/control/websocket/explorer/clipboard routes.
+        // Core protocol surface: device/share/control/websocket/explorer/clipboard/media-stream routes.
         // Deliberately EXCLUDES settingsRoutes — account mutation belongs to the loopback
         // control plane only (plan 021), and oauthCallbackRoutes to the dedicated 48425
         // loopback listener below.
@@ -99,15 +101,19 @@ object DeXServer {
                 shareRoutes()
                 controlRoutes()
                 webSocketRoutes(
-                    pairingEngine,
-                    mirrorEngine,
+                    pairingEngine = pairingEngine,
+                    mirrorEngine = mirrorEngine,
                     publicAddressService = runCatching {
                         getKoin().get<com.dexstudios.dex.core.network.services.PublicAddressService>()
                     }.getOrNull(),
+                    featureServices = WebSocketFeatureServices.fromKoinOrEmpty(),
                 )
                 fileExplorerRoutes()
                 clipboardRoutes()
                 wallpaperRoutes()
+                val mediaRegistry = runCatching { getKoin().getOrNull<MediaStreamRegistry>() }.getOrNull()
+                    ?: MediaStreamRegistry()
+                mediaStreamRoutes(registry = mediaRegistry)
             }
         }
 
@@ -190,6 +196,13 @@ object DeXServer {
             getKoin().get<com.dexstudios.dex.core.domain.clipboard.ClipboardSyncUseCase>()
         }
 
+        // Attach desktop WebSocket / QUIC / PhotoBackup transports to Wave 2 services.
+        runCatching {
+            com.dexstudios.dex.core.network.di.attachDesktopServiceTransports(getKoin())
+        }.onFailure {
+            Logger.i("Desktop Wave 2 service transport wiring skipped: ${it.message}")
+        }
+
         // Sync roster card (plan 031): publish THIS device into the synced devices
         // collection so same-account peers render it. Koin-optional by design — a
         // missing graph means local-only operation, never a startup failure.
@@ -230,6 +243,9 @@ object DeXServer {
      * `stop(1000, 2000)` per server blocked Quit for up to ~9s with live connections.
      */
     fun stop(gracePeriodMillis: Long = 500L, timeoutMillis: Long = 1_500L) {
+        runCatching {
+            getKoin().getOrNull<MediaStreamRegistry>()?.clear()
+        }
         runCatching {
             com.dexstudios.dex.core.network.quic.RustQuicServer.stop()
         }

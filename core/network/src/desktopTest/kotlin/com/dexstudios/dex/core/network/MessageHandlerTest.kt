@@ -202,11 +202,12 @@ class MessageHandlerTest {
     // === Mirror + wallpaper ===
 
     @Test
-    fun `mirror traffic is ignored while the feature is paused`() = runBlocking {
+    fun `mirror-start and mirror-stop dispatch to platform engine now that Phase 8 unpaused mirroring`() = runBlocking {
+        assertFalse(PausedFeatures.isPaused(PausedFeatures.SCREEN_MIRROR))
         handler.handleMessage(frame("mirror-start", "{}"), "10.0.0.1", 1)
         handler.handleMessage(frame("mirror-stop", "{}"), "10.0.0.1", 1)
-        assertEquals(0, engine.mirrorStarts)
-        assertEquals(0, engine.mirrorStops)
+        assertEquals(1, engine.mirrorStarts)
+        assertEquals(1, engine.mirrorStops)
     }
 
     @Test
@@ -459,22 +460,22 @@ class MessageHandlerTest {
         assertTrue(AuthState.pairedFingerprints.value.contains("pc-fp-1"))
     }
 
-    // === Screen Mirroring (PAUSED — see PausedFeatures.SCREEN_MIRROR) ===
+    // === Screen Mirroring (Play-Store-safe view-only, unpaused in Phase 8) ===
 
     @Test
-    fun `mirror-start never reaches the platform engine while the feature is paused`() = runBlocking {
-        assertTrue(PausedFeatures.isPaused(PausedFeatures.SCREEN_MIRROR), "this test encodes the paused contract")
+    fun `mirror-start reaches the platform engine when unpaused`() = runBlocking {
+        assertFalse(PausedFeatures.isPaused(PausedFeatures.SCREEN_MIRROR), "Phase 8 unpaused Play-Store-safe view-only mirroring")
 
         handler.handleMessage(frame("mirror-start", "{}"), "10.0.0.1", 1)
 
-        assertEquals(0, engine.mirrorStarts, "a paused feature must never start capture, whatever the peer sends")
+        assertEquals(1, engine.mirrorStarts, "unpaused mirror-start must dispatch to platform engine")
     }
 
     @Test
-    fun `mirror-stop never reaches the platform engine while the feature is paused`() = runBlocking {
+    fun `mirror-stop reaches the platform engine when unpaused`() = runBlocking {
         handler.handleMessage(frame("mirror-stop", "{}"), "10.0.0.1", 1)
 
-        assertEquals(0, engine.mirrorStops, "a paused feature must not be driven remotely")
+        assertEquals(1, engine.mirrorStops, "unpaused mirror-stop must dispatch to platform engine")
     }
 
     // === Cloud Relay E2EE streaming offer ===
