@@ -71,11 +71,13 @@ object AndroidConnectionDoctorProbe {
         true
     }.getOrDefault(false)
 
+    internal const val STANDARD_BATTERY_SETTINGS_ACTION = Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
+
     /**
      * Play-Store-safe standard Android Battery Settings list intent.
      * NEVER uses `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`.
      */
-    fun buildStandardBatterySettingsIntent(): Intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+    fun buildStandardBatterySettingsIntent(): Intent = Intent(STANDARD_BATTERY_SETTINGS_ACTION).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 

@@ -166,9 +166,9 @@ class PhoneMediaSessionController(private val context: Context, private val medi
     }
 
     private fun publishSnapshot(controller: MediaController?) {
-        val payload = controller?.let(::buildStatePayload)
-            ?: MediaStatePayload(playbackState = FieldNames.PLAYBACK_STOPPED)
         scope.launch {
+            val payload = controller?.let(::buildStatePayload)
+                ?: MediaStatePayload(playbackState = FieldNames.PLAYBACK_STOPPED)
             mediaContinuityService.publishLocalMediaState(payload)
         }
     }

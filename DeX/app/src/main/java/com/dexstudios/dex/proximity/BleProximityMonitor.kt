@@ -178,6 +178,7 @@ class BleProximityMonitor(
     private val nowMillis: () -> Long = { System.currentTimeMillis() },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val stateLock = Any()
     private val stateMachine = ProximityStateMachine()
 
     private val _proximityState = MutableStateFlow(ProximityState.UNKNOWN)
@@ -196,7 +197,9 @@ class BleProximityMonitor(
             val secret = secretProvider() ?: return
             val uuids = r.scanRecord?.serviceUuids?.map { it.uuid.toString() }.orEmpty()
             if (uuids.isEmpty()) return
-            val transition = stateMachine.onBleAdvertisement(secret, uuids, r.rssi, nowMillis())
+            val transition = synchronized(stateLock) {
+                stateMachine.onBleAdvertisement(secret, uuids, r.rssi, nowMillis())
+            }
             if (transition != null) {
                 emitTransition(transition)
             }
@@ -213,6 +216,16 @@ class BleProximityMonitor(
 
                 if (!shouldRun) {
                     stopBleScanIfRunning()
+                    val wasAway = synchronized(stateLock) {
+                        val prev = _proximityState.value
+                        stateMachine.reset()
+                        prev == ProximityState.AWAY
+                    }
+                    if (wasAway) {
+                        emitTransition(ProximityTransition(ProximityState.UNKNOWN, ProximityReason.LAN, nowMillis()))
+                    } else {
+                        _proximityState.value = ProximityState.UNKNOWN
+                    }
                 } else {
                     val bleReady = canUseBleScan() && prefs.walkAwayMode != WalkAwayProximityMode.LAN_ONLY
                     if (bleReady && !isScanning) {
@@ -223,13 +236,15 @@ class BleProximityMonitor(
 
                     val connected = webSocketClientService.isSessionTrusted
                     val viaWan = webSocketClientService.isConnectedViaWan
-                    val transition = stateMachine.evaluateTick(
-                        mode = prefs.walkAwayMode,
-                        bleAvailable = bleReady && isScanning,
-                        isConnectedViaLan = connected && !viaWan,
-                        isConnectedViaWan = connected && viaWan,
-                        nowMs = nowMillis(),
-                    )
+                    val transition = synchronized(stateLock) {
+                        stateMachine.evaluateTick(
+                            mode = prefs.walkAwayMode,
+                            bleAvailable = bleReady && isScanning,
+                            isConnectedViaLan = connected && !viaWan,
+                            isConnectedViaWan = connected && viaWan,
+                            nowMs = nowMillis(),
+                        )
+                    }
                     if (transition != null) {
                         emitTransition(transition)
                     }
@@ -243,7 +258,7 @@ class BleProximityMonitor(
         tickJob?.cancel()
         tickJob = null
         stopBleScanIfRunning()
-        stateMachine.reset()
+        synchronized(stateLock) { stateMachine.reset() }
         _proximityState.value = ProximityState.UNKNOWN
     }
 

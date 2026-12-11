@@ -27,6 +27,7 @@ import io.mockk.mockkConstructor
 import io.mockk.mockkStatic
 import io.mockk.unmockkConstructor
 import io.mockk.unmockkStatic
+import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -164,15 +165,20 @@ class ContinuityHandlersAndProbeTest {
         assertEquals(FixActionType.OPEN_ANDROID_BATTERY_SETTINGS, battery.fixAction)
 
         // Verify Play-Store-safe Intent action (never ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+        assertEquals(
+            Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS,
+            AndroidConnectionDoctorProbe.STANDARD_BATTERY_SETTINGS_ACTION,
+        )
+        assertFalse(
+            AndroidConnectionDoctorProbe.STANDARD_BATTERY_SETTINGS_ACTION ==
+                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+        )
         mockkConstructor(Intent::class)
         try {
-            val capturedActions = mutableListOf<String>()
             every { anyConstructed<Intent>().addFlags(any()) } answers { self as Intent }
-            // Verify buildStandardBatterySettingsIntent does not throw and uses standard settings path
             val batteryIntent = AndroidConnectionDoctorProbe.buildStandardBatterySettingsIntent()
             assertNotNull(batteryIntent)
-            assertNotNull(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-            assertFalse(capturedActions.contains(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS))
+            verify { anyConstructed<Intent>().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
         } finally {
             unmockkConstructor(Intent::class)
         }

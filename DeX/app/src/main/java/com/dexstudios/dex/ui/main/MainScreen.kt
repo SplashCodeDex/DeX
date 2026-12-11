@@ -122,8 +122,10 @@ fun MainScreen(
 
     val isPro = entitlement.tier == EntitlementTier.PRO
     val canUseWanRelay = viewModel.canUseWanRelay()
-    val connectedAlias = viewModel.connectedPeerAlias()?.takeIf { it.isNotBlank() }
-    val isConnected = viewModel.isSessionTrusted() && connectedAlias != null
+    val isSessionTrusted by viewModel.isSessionTrustedState.collectAsStateWithLifecycle()
+    val rawConnectedAlias by viewModel.connectedPeerAliasState.collectAsStateWithLifecycle()
+    val connectedAlias = rawConnectedAlias?.takeIf { it.isNotBlank() }
+    val isConnected = isSessionTrusted && connectedAlias != null
     val palette = applePalette()
 
     val compactBtn = remember { DeXButtonDefaults.compact }

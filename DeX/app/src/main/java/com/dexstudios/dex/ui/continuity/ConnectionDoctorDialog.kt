@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -35,6 +36,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dexstudios.dex.R
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton
@@ -61,12 +65,23 @@ import org.jetbrains.compose.resources.painterResource
 @Composable
 fun ConnectionDoctorDialog(connectionDoctorService: ConnectionDoctorService, discoveryEngine: DiscoveryEngine, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val report by connectionDoctorService.latestReport.collectAsStateWithLifecycle()
     val isRunning by connectionDoctorService.isRunning.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         connectionDoctorService.runDiagnostics()
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                scope.launch { connectionDoctorService.runDiagnostics() }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     ConnectionDoctorDialogContent(
@@ -178,20 +193,6 @@ fun ConnectionDoctorDialogContent(
             }
 
             Spacer(modifier = Modifier.weight(1f))
-
-            DeXButton(
-                onClick = onRunChecks,
-                enabled = !isRunning,
-                style = compactBtnStyle,
-                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-            ) {
-                Text(
-                    text = if (isRunning) "Checking..." else stringResource(R.string.connection_doctor_rerun),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
         }
 
         DeXDialogActions {
@@ -385,7 +386,14 @@ private fun handleDoctorFixAction(context: Context, action: FixActionType, onRet
                 .onFailure { Toast.makeText(context, "Unable to open Wi-Fi settings", Toast.LENGTH_SHORT).show() }
         }
 
-        FixActionType.REQUEST_NEARBY_WIFI_PERMISSION -> PermissionManager.triggerEssentials()
+        FixActionType.REQUEST_NEARBY_WIFI_PERMISSION -> {
+            if (PermissionManager.nearbyPermanentlyDenied.value) {
+                runCatching { context.startActivity(AndroidConnectionDoctorProbe.buildAppInfoSettingsIntent(context)) }
+                    .onFailure { Toast.makeText(context, "Unable to open App Settings", Toast.LENGTH_SHORT).show() }
+            } else {
+                PermissionManager.triggerEssentials()
+            }
+        }
 
         FixActionType.RETRY_DISCOVERY -> onRetryDiscovery()
 

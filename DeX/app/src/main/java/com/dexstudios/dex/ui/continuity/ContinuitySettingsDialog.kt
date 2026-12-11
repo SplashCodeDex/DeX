@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dexstudios.dex.R
 import com.dexstudios.dex.core.data.BatteryAlertPrefs
@@ -99,6 +103,7 @@ fun ContinuitySettingsDialog(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
     val entitlement by featureGate.entitlementFlow.collectAsStateWithLifecycle()
@@ -118,14 +123,32 @@ fun ContinuitySettingsDialog(
                 PackageManager.PERMISSION_GRANTED,
         )
     }
+    var hasNotificationAccess by remember {
+        mutableStateOf(DeXNotificationListenerService.isNotificationAccessEnabled(context))
+    }
+    var hasMediaAccess by remember {
+        mutableStateOf(checkHasMediaPermission(context))
+    }
     val blePermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         hasBleScanPermission = granted
     }
 
-    val hasNotificationAccess = DeXNotificationListenerService.isNotificationAccessEnabled(context)
-    val hasMediaAccess = checkHasMediaPermission(context)
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotificationAccess = DeXNotificationListenerService.isNotificationAccessEnabled(context)
+                hasMediaAccess = checkHasMediaPermission(context)
+                hasBleScanPermission = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.BLUETOOTH_SCAN,
+                ) == PackageManager.PERMISSION_GRANTED
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var newExcludedApp by remember { mutableStateOf("") }
 
@@ -206,6 +229,10 @@ fun ContinuitySettingsDialog(
                     subtitle = "Pause backup on cellular connections",
                     checked = photoPrefs.wifiOnly,
                     onCheckedChange = { wifiOnly ->
+                        if (!canAutoPhotoBackup) {
+                            Toast.makeText(context, "DeX Pro unlocks Auto Photo Backup", Toast.LENGTH_SHORT).show()
+                            return@ToggleRow
+                        }
                         scope.launch {
                             photoBackupService.updatePrefs { it.copy(wifiOnly = wifiOnly) }
                             if (photoPrefs.enabled && canAutoPhotoBackup) {
@@ -219,6 +246,10 @@ fun ContinuitySettingsDialog(
                     subtitle = "Back up videos alongside photos",
                     checked = photoPrefs.includeVideos,
                     onCheckedChange = { includeVideos ->
+                        if (!canAutoPhotoBackup) {
+                            Toast.makeText(context, "DeX Pro unlocks Auto Photo Backup", Toast.LENGTH_SHORT).show()
+                            return@ToggleRow
+                        }
                         scope.launch {
                             photoBackupService.updatePrefs { it.copy(includeVideos = includeVideos) }
                         }
@@ -348,6 +379,10 @@ fun ContinuitySettingsDialog(
                         val selected = notifPrefs.walkAwayMode == mode
                         DeXButton(
                             onClick = {
+                                if (mode != WalkAwayProximityMode.OFF && !canWalkAwayHide) {
+                                    Toast.makeText(context, "DeX Pro unlocks Walk-Away Notification Hide", Toast.LENGTH_SHORT).show()
+                                    return@DeXButton
+                                }
                                 scope.launch { notificationMirrorService.setWalkAwayMode(mode) }
                             },
                             style = chipBtn,
@@ -363,7 +398,7 @@ fun ContinuitySettingsDialog(
                     }
                 }
 
-                if (notifPrefs.walkAwayMode == WalkAwayProximityMode.BLE_WITH_LAN_FALLBACK && !hasBleScanPermission) {
+                if (canWalkAwayHide && notifPrefs.walkAwayMode == WalkAwayProximityMode.BLE_WITH_LAN_FALLBACK && !hasBleScanPermission) {
                     DeXButton(
                         onClick = { blePermLauncher.launch(Manifest.permission.BLUETOOTH_SCAN) },
                         style = compactBtn,
@@ -501,14 +536,14 @@ fun ContinuitySettingsDialog(
                         onClick = {
                             scope.launch {
                                 clipboardHubService.clearByAge(24L * 60L * 60L * 1000L, keepPinned = true)
-                                Toast.makeText(context, "Cleared clips from last 24h", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Cleared unpinned clips older than 24h", Toast.LENGTH_SHORT).show()
                             }
                         },
                         style = compactBtn,
                         containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
                     ) {
                         Text(
-                            text = "Clear 24h",
+                            text = "Prune >24h",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error,
                         )

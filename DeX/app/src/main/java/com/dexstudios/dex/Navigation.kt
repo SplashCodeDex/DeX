@@ -1369,6 +1369,7 @@ fun MainNavigation(onDismiss: () -> Unit = {}) {
         }
 
         if (showContinuitySettings) {
+            val isSessionTrusted by viewModel.isSessionTrustedState.collectAsStateWithLifecycle()
             ContinuitySettingsDialog(
                 deviceConfig = deviceConfig,
                 featureGate = featureGate,
@@ -1377,7 +1378,7 @@ fun MainNavigation(onDismiss: () -> Unit = {}) {
                 clipboardHubService = clipboardHubService,
                 clipboardHistoryDataStore = clipboardHistoryDataStore,
                 batteryMonitorService = batteryMonitorService,
-                isConnectedToPeer = viewModel.isSessionTrusted(),
+                isConnectedToPeer = isSessionTrusted,
                 onOpenNotificationDisclosure = { showNotificationDisclosure = true },
                 onOpenConnectionDoctor = { showConnectionDoctor = true },
                 onStartScreenMirroring = {

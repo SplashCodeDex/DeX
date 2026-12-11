@@ -91,6 +91,11 @@ class PhotoBackupService(
 
     suspend fun updatePrefs(transform: (PhotoBackupPrefs) -> PhotoBackupPrefs): PhotoBackupPrefs = index.backing.updatePrefs(transform)
 
+    /** Updates observable backup progress from sender-side coordinators (e.g. Android PhotoBackupWorker). */
+    fun updateClientProgress(transform: (PhotoBackupProgress) -> PhotoBackupProgress) {
+        _progress.update(transform)
+    }
+
     /**
      * Evaluates an inbound `photos-backup-manifest` from [senderFingerprint], persists the
      * planned destination paths for accepted items, and replies with `photos-backup-ack`.

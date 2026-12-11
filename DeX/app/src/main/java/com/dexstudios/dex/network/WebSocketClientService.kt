@@ -24,6 +24,9 @@ import com.dexstudios.dex.core.protocol.HelloCapsPayload
 import com.dexstudios.dex.core.protocol.MessageTypes
 import com.dexstudios.dex.core.protocol.ProtocolEnvelope
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.serialization.json.put
 import okhttp3.*
@@ -83,12 +86,34 @@ class WebSocketClientService(
     private val client = DeXHttpClients.pinnedWebSocket(pinnedTrustManager)
 
     private var activeSocket: WebSocket? = null
-    private var _connectedFingerprint: String? = null
-    private var _connectedAlias: String? = null
-
-    @Volatile
-    private var _isSessionTrusted: Boolean = false
+    private val _connectedFingerprintFlow = MutableStateFlow<String?>(null)
+    private val _connectedAliasFlow = MutableStateFlow<String?>(null)
+    private val _isSessionTrustedFlow = MutableStateFlow(false)
+    private var _connectedFingerprint: String?
+        get() = _connectedFingerprintFlow.value
+        set(value) {
+            _connectedFingerprintFlow.value = value
+        }
+    private var _connectedAlias: String?
+        get() = _connectedAliasFlow.value
+        set(value) {
+            _connectedAliasFlow.value = value
+        }
+    private var _isSessionTrusted: Boolean
+        get() = _isSessionTrustedFlow.value
+        set(value) {
+            _isSessionTrustedFlow.value = value
+        }
     private val helloCapsSentForSession = AtomicBoolean(false)
+
+    /** Reactive fingerprint of the peer the socket is currently connected to. */
+    val connectedFingerprintFlow: StateFlow<String?> = _connectedFingerprintFlow.asStateFlow()
+
+    /** Reactive display alias of the connected peer. */
+    val connectedAliasFlow: StateFlow<String?> = _connectedAliasFlow.asStateFlow()
+
+    /** Reactive trust state of the active WebSocket session. */
+    val isSessionTrustedFlow: StateFlow<Boolean> = _isSessionTrustedFlow.asStateFlow()
 
     /** Fingerprint of the peer the socket is currently connected to. */
     val connectedFingerprint: String? get() = _connectedFingerprint

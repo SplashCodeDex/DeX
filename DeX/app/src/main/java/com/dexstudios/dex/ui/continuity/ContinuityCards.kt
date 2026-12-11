@@ -27,7 +27,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -435,6 +437,13 @@ fun PlayOnPhonePlayerDialog(session: ActiveAndroidPlayOnPhone, onStop: () -> Uni
         )
         Spacer(modifier = Modifier.height(10.dp))
 
+        DisposableEffect(session.sessionId) {
+            onDispose {
+                runCatching { videoViewRef?.stopPlayback() }
+                videoViewRef = null
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -444,39 +453,45 @@ fun PlayOnPhonePlayerDialog(session: ActiveAndroidPlayOnPhone, onStop: () -> Uni
             contentAlignment = Alignment.Center,
         ) {
             if (playbackError == null) {
-                AndroidView(
-                    factory = { ctx ->
-                        VideoView(ctx).apply {
-                            val videoView = this
-                            val headers = buildMap {
-                                session.bearerToken?.takeIf { it.isNotBlank() }?.let {
-                                    put("Authorization", "Bearer $it")
+                key(session.sessionId) {
+                    AndroidView(
+                        factory = { ctx ->
+                            VideoView(ctx).apply {
+                                val videoView = this
+                                val headers = buildMap {
+                                    session.bearerToken?.takeIf { it.isNotBlank() }?.let {
+                                        put("Authorization", "Bearer $it")
+                                    }
                                 }
-                            }
-                            setMediaController(MediaController(ctx).apply { setAnchorView(videoView) })
-                            setOnPreparedListener { mp ->
-                                val seekMs = (session.startTimestampSec * 1000L).toInt()
-                                if (seekMs > 0) {
-                                    runCatching { mp.seekTo(seekMs) }
+                                setMediaController(MediaController(ctx).apply { setAnchorView(videoView) })
+                                setOnPreparedListener { mp ->
+                                    val seekMs = (session.startTimestampSec * 1000L).toInt()
+                                    if (seekMs > 0) {
+                                        runCatching { mp.seekTo(seekMs) }
+                                    }
+                                    mp.start()
+                                    isPlaying = true
                                 }
-                                mp.start()
-                                isPlaying = true
+                                setOnErrorListener { _, what, extra ->
+                                    playbackError = "Stream waiting or self-signed TLS ($what/$extra)"
+                                    isPlaying = false
+                                    true
+                                }
+                                runCatching {
+                                    setVideoURI(Uri.parse(session.streamUrl), headers)
+                                }.onFailure {
+                                    playbackError = it.message ?: "Unable to open stream"
+                                }
+                                videoViewRef = this
                             }
-                            setOnErrorListener { _, what, extra ->
-                                playbackError = "Stream waiting or self-signed TLS ($what/$extra)"
-                                isPlaying = false
-                                true
-                            }
-                            runCatching {
-                                setVideoURI(Uri.parse(session.streamUrl), headers)
-                            }.onFailure {
-                                playbackError = it.message ?: "Unable to open stream"
-                            }
-                            videoViewRef = this
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(210.dp),
-                )
+                        },
+                        onRelease = { view ->
+                            runCatching { view.stopPlayback() }
+                            if (videoViewRef === view) videoViewRef = null
+                        },
+                        modifier = Modifier.fillMaxWidth().height(210.dp),
+                    )
+                }
             } else {
                 Column(
                     modifier = Modifier.padding(16.dp),

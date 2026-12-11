@@ -100,13 +100,27 @@ class TimelineRepository(
         tzOffsetMinutes: Int = tzOffsetMinutesProvider(),
     ): List<TimelineDayGroup> {
         val localFp = localFingerprintProvider()
+        val fingerprintByAlias = buildMap {
+            for (clip in clips) {
+                val alias = clip.sourceDeviceAlias.trim().lowercase()
+                val fp = clip.sourceDeviceFingerprint.trim()
+                if (alias.isNotEmpty() && fp.isNotEmpty()) putIfAbsent(alias, fp)
+            }
+            for (rec in handoffs) {
+                val alias = rec.deviceAlias.trim().lowercase()
+                val fp = rec.deviceFingerprint.trim()
+                if (alias.isNotEmpty() && fp.isNotEmpty()) putIfAbsent(alias, fp)
+            }
+        }
         val transferEntries = transfers.map { rec ->
+            val peer = rec.peerDevice.orEmpty().trim()
+            val resolvedFp = fingerprintByAlias[peer.lowercase()] ?: peer
             TimelineAggregator.fromTransfer(
                 id = rec.id,
                 fileName = rec.name,
                 direction = parseTransferDirection(rec.direction),
-                deviceFingerprint = rec.peerDevice.orEmpty(),
-                deviceAlias = rec.peerDevice.orEmpty(),
+                deviceFingerprint = resolvedFp,
+                deviceAlias = peer,
                 timestampMillis = rec.timestamp,
                 byteSize = rec.size,
                 localPath = rec.uri,

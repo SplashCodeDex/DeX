@@ -110,7 +110,9 @@ import com.dexstudios.dex.network.TransferRecord
 import com.dexstudios.dex.ui.util.Formatters
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.koinInject
@@ -197,11 +199,17 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
     }
     val collapseThreshold = 200f
 
+    fun entrySelectionKey(entry: TimelineEntry): String = "${entry.type.name}:${entry.id}"
+
     fun deleteEntry(entry: TimelineEntry) {
         when (entry.type) {
-            TimelineEntryType.TRANSFER -> TransferHistory.delete(context, entry.id)
+            TimelineEntryType.TRANSFER -> scope.launch {
+                withContext(Dispatchers.IO) { TransferHistory.delete(context, entry.id) }
+            }
+
             TimelineEntryType.CLIPBOARD -> scope.launch { clipboardHubService.delete(entry.id) }
-            TimelineEntryType.HANDOFF -> Unit
+
+            TimelineEntryType.HANDOFF -> scope.launch { handoffStore.delete(entry.id) }
         }
     }
 
@@ -282,8 +290,8 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                         Row {
                             LiquidGlassIconButton(
                                 onClick = {
-                                    val allIds = visibleEntries.map { it.id }.toSet()
-                                    selectedIds = if (selectedIds.size == allIds.size) emptySet() else allIds
+                                    val allKeys = visibleEntries.map(::entrySelectionKey).toSet()
+                                    selectedIds = if (selectedIds.size == allKeys.size) emptySet() else allKeys
                                 },
                                 width = 44.dp,
                                 height = 44.dp,
@@ -534,7 +542,8 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                 key = { "${it.type.name}:${it.id}" },
                                 contentType = { it.type.name },
                             ) { entry ->
-                                val isSelected = selectedIds.contains(entry.id)
+                                val selKey = entrySelectionKey(entry)
+                                val isSelected = selectedIds.contains(selKey)
                                 val record = if (entry.type == TimelineEntryType.TRANSFER) {
                                     transferById[entry.id] ?: entry.toTransferRecordFallback()
                                 } else {
@@ -547,7 +556,7 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                 @Suppress("DEPRECATION")
                                 val dismissState = rememberSwipeToDismissBoxState(
                                     confirmValueChange = { value ->
-                                        if (value == SwipeToDismissBoxValue.EndToStart && entry.type != TimelineEntryType.HANDOFF) {
+                                        if (value == SwipeToDismissBoxValue.EndToStart) {
                                             deleteEntry(entry)
                                             true
                                         } else if (value == SwipeToDismissBoxValue.StartToEnd && record != null) {
@@ -567,7 +576,7 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                     backgroundContent = {
                                         val color = when (dismissState.dismissDirection) {
                                             SwipeToDismissBoxValue.StartToEnd -> if (record != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else Color.Transparent
-                                            SwipeToDismissBoxValue.EndToStart -> if (entry.type != TimelineEntryType.HANDOFF) MaterialTheme.colorScheme.error.copy(alpha = 0.2f) else Color.Transparent
+                                            SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.error.copy(alpha = 0.2f)
                                             else -> Color.Transparent
                                         }
                                         val alignment = when (dismissState.dismissDirection) {
@@ -577,7 +586,7 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                         }
                                         val icon = when (dismissState.dismissDirection) {
                                             SwipeToDismissBoxValue.StartToEnd -> if (record != null) DeXIcons.IosShare else null
-                                            SwipeToDismissBoxValue.EndToStart -> if (entry.type != TimelineEntryType.HANDOFF) DeXIcons.Delete else null
+                                            SwipeToDismissBoxValue.EndToStart -> DeXIcons.Delete
                                             else -> null
                                         }
                                         Box(
@@ -608,13 +617,13 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                                 isSelectionMode = selectionActive,
                                                 onClick = {
                                                     if (selectionActive) {
-                                                        selectedIds = if (isSelected) selectedIds - entry.id else selectedIds + entry.id
+                                                        selectedIds = if (isSelected) selectedIds - selKey else selectedIds + selKey
                                                     } else {
                                                         openRecord(context, rec, onShowLightbox = { lightboxRecord = rec })
                                                     }
                                                 },
                                                 onLongClick = {
-                                                    if (!selectionActive) selectedIds = setOf(entry.id) else showItemMenu = true
+                                                    if (!selectionActive) selectedIds = setOf(selKey) else showItemMenu = true
                                                 },
                                                 onThumbnailClick = { lightboxRecord = rec },
                                             )
@@ -628,13 +637,13 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                                 isSelectionMode = selectionActive,
                                                 onClick = {
                                                     if (selectionActive) {
-                                                        selectedIds = if (isSelected) selectedIds - entry.id else selectedIds + entry.id
+                                                        selectedIds = if (isSelected) selectedIds - selKey else selectedIds + selKey
                                                     } else {
                                                         openTimelineEntry(entry)
                                                     }
                                                 },
                                                 onLongClick = {
-                                                    if (!selectionActive) selectedIds = setOf(entry.id) else showItemMenu = true
+                                                    if (!selectionActive) selectedIds = setOf(selKey) else showItemMenu = true
                                                 },
                                                 onChipClick = { chip ->
                                                     if (!handoffLauncher.launchSmartChip(chip)) {
@@ -647,7 +656,13 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                         TimelineEntryType.HANDOFF -> {
                                             TimelineHandoffRow(
                                                 entry = entry,
-                                                onClick = { openTimelineEntry(entry) },
+                                                onClick = {
+                                                    if (selectionActive) {
+                                                        selectedIds = if (isSelected) selectedIds - selKey else selectedIds + selKey
+                                                    } else {
+                                                        openTimelineEntry(entry)
+                                                    }
+                                                },
                                             )
                                         }
                                     }
@@ -658,7 +673,7 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                         DropdownMenuItem(
                                             text = { Text("Delete") },
                                             onClick = {
-                                                TransferHistory.delete(context, record.id)
+                                                scope.launch { withContext(Dispatchers.IO) { TransferHistory.delete(context, record.id) } }
                                                 showItemMenu = false
                                             },
                                             leadingIcon = { Icon(painterResource(DeXIcons.Close), null, modifier = Modifier.size(18.dp)) },
@@ -678,6 +693,25 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                                 showItemMenu = false
                                             },
                                             leadingIcon = { Icon(painterResource(DeXIcons.Folder), null, modifier = Modifier.size(18.dp)) },
+                                        )
+                                    }
+                                } else if (showItemMenu && clip != null) {
+                                    DropdownMenu(expanded = showItemMenu, onDismissRequest = { showItemMenu = false }) {
+                                        DropdownMenuItem(
+                                            text = { Text("Copy") },
+                                            onClick = {
+                                                openTimelineEntry(entry)
+                                                showItemMenu = false
+                                            },
+                                            leadingIcon = { Icon(painterResource(DeXIcons.Clipboard), null, modifier = Modifier.size(18.dp)) },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Delete") },
+                                            onClick = {
+                                                deleteEntry(entry)
+                                                showItemMenu = false
+                                            },
+                                            leadingIcon = { Icon(painterResource(DeXIcons.Close), null, modifier = Modifier.size(18.dp)) },
                                         )
                                     }
                                 }
@@ -709,7 +743,8 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                 key = { "grid:${it.type.name}:${it.id}" },
                                 contentType = { "grid_${it.type.name}" },
                             ) { entry ->
-                                val isSelected = selectedIds.contains(entry.id)
+                                val selKey = entrySelectionKey(entry)
+                                val isSelected = selectedIds.contains(selKey)
                                 when (entry.type) {
                                     TimelineEntryType.TRANSFER -> {
                                         val rec = transferById[entry.id] ?: entry.toTransferRecordFallback()
@@ -719,13 +754,13 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                             isSelectionMode = selectionActive,
                                             onClick = {
                                                 if (selectionActive) {
-                                                    selectedIds = if (isSelected) selectedIds - entry.id else selectedIds + entry.id
+                                                    selectedIds = if (isSelected) selectedIds - selKey else selectedIds + selKey
                                                 } else {
                                                     openRecord(context, rec, onShowLightbox = { lightboxRecord = rec })
                                                 }
                                             },
                                             onLongClick = {
-                                                if (!selectionActive) selectedIds = setOf(entry.id)
+                                                if (!selectionActive) selectedIds = setOf(selKey)
                                             },
                                         )
                                     }
@@ -736,13 +771,13 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                             isSelected = isSelected,
                                             onClick = {
                                                 if (selectionActive) {
-                                                    selectedIds = if (isSelected) selectedIds - entry.id else selectedIds + entry.id
+                                                    selectedIds = if (isSelected) selectedIds - selKey else selectedIds + selKey
                                                 } else {
                                                     openTimelineEntry(entry)
                                                 }
                                             },
                                             onLongClick = {
-                                                if (!selectionActive) selectedIds = setOf(entry.id)
+                                                if (!selectionActive) selectedIds = setOf(selKey)
                                             },
                                         )
                                     }
@@ -762,8 +797,11 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                 cancelButtonText = stringResource(R.string.cancel),
                 isDestructive = true,
                 onConfirm = {
-                    TransferHistory.clear(context)
-                    scope.launch { clipboardHubService.clearAll(keepPinned = true) }
+                    scope.launch {
+                        withContext(Dispatchers.IO) { TransferHistory.clear(context) }
+                        clipboardHubService.clearAll(keepPinned = true)
+                        handoffStore.clear()
+                    }
                     showClearConfirm = false
                 },
                 onCancel = { showClearConfirm = false },
@@ -779,13 +817,18 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                 isDestructive = true,
                 onConfirm = {
                     val toDelete = selectedIds.toSet()
-                    toDelete.forEach { id ->
-                        TransferHistory.delete(context, id)
-                    }
                     scope.launch {
-                        toDelete.forEach { id ->
-                            if (clipById.containsKey(id)) {
-                                clipboardHubService.delete(id)
+                        withContext(Dispatchers.IO) {
+                            toDelete.forEach { key ->
+                                val sep = key.indexOf(':')
+                                if (sep <= 0) return@forEach
+                                val typeName = key.substring(0, sep)
+                                val id = key.substring(sep + 1)
+                                when (typeName) {
+                                    TimelineEntryType.TRANSFER.name -> TransferHistory.delete(context, id)
+                                    TimelineEntryType.CLIPBOARD.name -> clipboardHubService.delete(id)
+                                    TimelineEntryType.HANDOFF.name -> handoffStore.delete(id)
+                                }
                             }
                         }
                     }

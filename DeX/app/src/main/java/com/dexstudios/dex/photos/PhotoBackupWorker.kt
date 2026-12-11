@@ -69,6 +69,7 @@ class PhotoBackupCoordinator(
     /** Runs one strictly non-destructive Auto Photo Backup pass. */
     suspend fun runBackupPass(maxBatch: Int = DEFAULT_BATCH_SIZE): PhotoBackupRunResult = withContext(Dispatchers.IO) {
         if (!featureGate.isAllowed(GatedFeature.AUTO_PHOTO_BACKUP)) {
+            photoBackupService.updateClientProgress { it.copy(isRunning = false, lastBlockedReason = BackupBlockedReason.PRO_REQUIRED) }
             return@withContext PhotoBackupRunResult(blockedReason = BackupBlockedReason.PRO_REQUIRED)
         }
         val prefs = photoBackupService.prefs.value
@@ -80,6 +81,7 @@ class PhotoBackupCoordinator(
         val networkState = networkStateProvider()
         val targetFp = targetFingerprintProvider()
         if (targetFp.isNullOrBlank()) {
+            photoBackupService.updateClientProgress { it.copy(isRunning = false, lastBlockedReason = BackupBlockedReason.OFFLINE) }
             return@withContext PhotoBackupRunResult(blockedReason = BackupBlockedReason.OFFLINE)
         }
 
@@ -104,15 +106,38 @@ class PhotoBackupCoordinator(
 
         val plan = planner.plan(candidates = candidates, policy = policy, networkState = networkState)
         if (plan.isBlocked) {
+            photoBackupService.updateClientProgress { it.copy(isRunning = false, lastBlockedReason = plan.blockedReason) }
             return@withContext PhotoBackupRunResult(
                 blockedReason = plan.blockedReason,
                 scanned = mediaItems.size,
             )
         }
         if (plan.toBackup.isEmpty()) {
+            photoBackupService.updateClientProgress {
+                it.copy(
+                    totalPlanned = 0,
+                    completed = 0,
+                    skipped = plan.skipped.size,
+                    failed = 0,
+                    isRunning = false,
+                    lastBlockedReason = null,
+                    lastCompletedAtMillis = System.currentTimeMillis(),
+                )
+            }
             return@withContext PhotoBackupRunResult(
                 scanned = mediaItems.size,
                 skipped = plan.skipped.size,
+            )
+        }
+
+        photoBackupService.updateClientProgress {
+            it.copy(
+                totalPlanned = plan.toBackup.size,
+                completed = 0,
+                skipped = plan.skipped.size,
+                failed = 0,
+                isRunning = true,
+                lastBlockedReason = null,
             )
         }
 
@@ -143,6 +168,7 @@ class PhotoBackupCoordinator(
                 val ack = withTimeoutOrNull(ackWaitTimeoutMs) { ackDeferred.await() }
                 ack?.acceptedIds?.toSet() ?: plan.toBackup.map { it.candidate.mediaId }.toSet()
             } else {
+                photoBackupService.updateClientProgress { it.copy(isRunning = false, lastBlockedReason = BackupBlockedReason.OFFLINE) }
                 return@withContext PhotoBackupRunResult(
                     blockedReason = BackupBlockedReason.OFFLINE,
                     scanned = mediaItems.size,
@@ -197,6 +223,25 @@ class PhotoBackupCoordinator(
             } else {
                 failed++
             }
+            photoBackupService.updateClientProgress {
+                it.copy(
+                    completed = uploaded,
+                    skipped = skipped,
+                    failed = failed,
+                    isRunning = true,
+                )
+            }
+        }
+
+        photoBackupService.updateClientProgress {
+            it.copy(
+                completed = uploaded,
+                skipped = skipped,
+                failed = failed,
+                isRunning = false,
+                lastBlockedReason = null,
+                lastCompletedAtMillis = System.currentTimeMillis(),
+            )
         }
 
         PhotoBackupRunResult(

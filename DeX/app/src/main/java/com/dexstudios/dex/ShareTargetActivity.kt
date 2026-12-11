@@ -37,6 +37,7 @@ import com.dexstudios.dex.core.domain.handoff.HandoffParseResult
 import com.dexstudios.dex.core.domain.handoff.HandoffParser
 import com.dexstudios.dex.core.network.DiscoveredDevice
 import com.dexstudios.dex.core.network.services.ClipboardHubService
+import com.dexstudios.dex.core.domain.entitlement.FeatureGate
 import com.dexstudios.dex.core.network.services.HandoffSendResult
 import com.dexstudios.dex.core.network.services.HandoffService
 import com.dexstudios.dex.network.AuthState
@@ -47,6 +48,7 @@ import com.dexstudios.dex.network.DiscoveryEngine
 import com.dexstudios.dex.network.PendingShareForwarder
 import com.dexstudios.dex.network.SafStorage
 import com.dexstudios.dex.network.UploadWorkRequestFactory
+import com.dexstudios.dex.network.WebSocketClientService
 import com.dexstudios.dex.ui.share.ShareTargetSheetContent
 import com.dexstudios.dex.ui.share.UploadProgressContent
 import kotlinx.coroutines.Dispatchers
@@ -84,6 +86,8 @@ class ShareTargetActivity : ComponentActivity() {
     private val deviceConfig: DeviceConfig by inject()
     private val clipboardHubService: ClipboardHubService by inject()
     private val handoffService: HandoffService by inject()
+    private val webSocketClientService: WebSocketClientService by inject()
+    private val featureGate: FeatureGate by inject()
 
     // True only while the bottom-sheet presentation is on screen.
     // The headless direct-send path must never finish on STOP — leaving the
@@ -166,9 +170,14 @@ class ShareTargetActivity : ComponentActivity() {
                 var showSheet by remember { mutableStateOf(true) }
                 val discoveredDevices by discoveryEngine.devices.collectAsStateWithLifecycle()
                 val (trustedLocal, _) = remember(discoveredDevices) { partitionDevices(discoveredDevices) }
-                val targetDevice = trustedLocal.firstOrNull()
-                val targetFp = targetDevice?.info?.fingerprint ?: AuthState.pairedFingerprints.firstOrNull()
-                val targetAlias = targetDevice?.info?.alias
+                val connectedFp = webSocketClientService.connectedFingerprint
+                val targetDevice = trustedLocal.firstOrNull { it.info.fingerprint == connectedFp }
+                    ?: trustedLocal.firstOrNull()
+                val targetFp = connectedFp?.takeIf { it.isNotBlank() }
+                    ?: targetDevice?.info?.fingerprint
+                    ?: AuthState.pairedFingerprints.firstOrNull()
+                val targetAlias = webSocketClientService.connectedAlias?.takeIf { it.isNotBlank() }
+                    ?: targetDevice?.info?.alias
                     ?: targetFp?.let { DeviceManager.pairedAliases[it] }
                     ?: "Paired Device"
 
@@ -378,6 +387,10 @@ class ShareTargetActivity : ComponentActivity() {
     private var isEnqueuing = false
 
     private fun sendUrisToDevice(device: DiscoveredDevice, uris: List<Uri>, onEnqueued: () -> Unit = {}) {
+        if ((device.viaWan || device.viaRoster) && !featureGate.canUseWanRelay()) {
+            Toast.makeText(this, "DeX Pro unlocks WAN & Cloud Relay transfers", Toast.LENGTH_LONG).show()
+            return
+        }
         if (isEnqueuing) return
         val pendingUris = uris.toList()
         isEnqueuing = true

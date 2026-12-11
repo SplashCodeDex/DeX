@@ -40,6 +40,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -62,11 +63,22 @@ class MainScreenViewModelTest {
     private val mockWs = mockk<WebSocketClientService>(relaxed = true)
     private val tempDir = Files.createTempDirectory("dex_main_vm_test")
 
-    private fun newDataStore(name: String, scope: kotlinx.coroutines.CoroutineScope = kotlinx.coroutines.CoroutineScope(testDispatcher)): DataStore<Preferences> =
-        PreferenceDataStoreFactory.createWithPath(
-        scope = scope,
-        produceFile = { tempDir.resolve("$name.preferences_pb").toString().toPath() },
-    )
+    private fun newDataStore(name: String, scope: kotlinx.coroutines.CoroutineScope = kotlinx.coroutines.CoroutineScope(testDispatcher)): DataStore<Preferences> {
+        // Android's FileStorage uses File.renameTo(), which fails on Windows NTFS when overwriting an
+        // existing file on back-to-back writes. An in-memory DataStore<Preferences> exercises the full
+        // Preferences + JSON serialization path deterministically on both Linux and Windows hosts.
+        val mutex = kotlinx.coroutines.sync.Mutex()
+        val state = MutableStateFlow(androidx.datastore.preferences.core.emptyPreferences())
+        return object : DataStore<Preferences> {
+            override val data: kotlinx.coroutines.flow.Flow<Preferences> = state
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                mutex.withLock {
+                    val updated = transform(state.value)
+                    state.value = updated
+                    updated
+                }
+        }
+    }
 
     private val testDevice = DiscoveredDevice(
         ip = "192.168.1.100",

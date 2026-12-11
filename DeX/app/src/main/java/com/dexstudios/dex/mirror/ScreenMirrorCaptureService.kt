@@ -144,12 +144,6 @@ class ScreenMirrorCaptureService : Service() {
             return START_NOT_STICKY
         }
 
-        if (!webSocketClientService.isSessionTrusted) {
-            Timber.w("ScreenMirrorCaptureService: refusing capture — no trusted peer session")
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
         val resultData = intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
         if (resultCode != Activity.RESULT_OK || resultData == null) {
@@ -158,8 +152,17 @@ class ScreenMirrorCaptureService : Service() {
             return START_NOT_STICKY
         }
 
-        val captureAudio = intent.getBooleanExtra(EXTRA_CAPTURE_AUDIO, true)
+        // Satisfy Android 12+ foreground-service contract as soon as the MediaProjection consent
+        // token is present so an untrusted-session race never triggers ForegroundServiceDidNotStartInTimeException.
         startForegroundMediaProjectionNotification()
+
+        if (!webSocketClientService.isSessionTrusted) {
+            Timber.w("ScreenMirrorCaptureService: refusing capture — no trusted peer session")
+            stopMirroringAndSelf()
+            return START_NOT_STICKY
+        }
+
+        val captureAudio = intent.getBooleanExtra(EXTRA_CAPTURE_AUDIO, true)
 
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
         val projection = projectionManager?.getMediaProjection(resultCode, resultData)
@@ -435,6 +438,7 @@ class ScreenMirrorCaptureService : Service() {
         }
 
         fun startCapture(context: Context, resultCode: Int, data: Intent, captureAudio: Boolean = true) {
+            if (resultCode != Activity.RESULT_OK) return
             val intent = Intent(context, ScreenMirrorCaptureService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_RESULT_CODE, resultCode)

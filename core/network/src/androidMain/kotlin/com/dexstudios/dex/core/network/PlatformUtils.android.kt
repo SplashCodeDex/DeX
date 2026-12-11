@@ -8,6 +8,8 @@ import com.dexstudios.dex.core.domain.queue.FileIntegrityChecker
 import com.dexstudios.dex.core.domain.queue.FileIntegritySnapshot
 import com.dexstudios.dex.core.protocol.Capabilities
 import com.dexstudios.dex.core.protocol.FieldNames
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.NetworkInterface
 
@@ -47,7 +49,7 @@ class AndroidEnvironmentProbePort(
     var batteryRestrictedProvider: (() -> Boolean?)? = null,
     var udpMulticastProbeProvider: (() -> Boolean?)? = null,
 ) : EnvironmentProbePort {
-    override suspend fun collectSnapshot(): EnvironmentProbeSnapshot {
+    override suspend fun collectSnapshot(): EnvironmentProbeSnapshot = withContext(Dispatchers.IO) {
         val vpns = runCatching {
             val found = mutableListOf<String>()
             val ifaces = NetworkInterface.getNetworkInterfaces()
@@ -62,7 +64,7 @@ class AndroidEnvironmentProbePort(
             found
         }.getOrDefault(emptyList())
 
-        return EnvironmentProbeSnapshot(
+        EnvironmentProbeSnapshot(
             platform = DiagnosticPlatform.ANDROID,
             activeVpnInterfaces = vpns,
             udpMulticastLoopbackOk = udpMulticastProbeProvider?.invoke(),

@@ -110,6 +110,15 @@ class MainScreenViewModel(
     val remoteNotificationHoldState: StateFlow<NotificationHoldState?> =
         notificationMirrorService?.remoteHoldState ?: fallbackHoldState
 
+    val isSessionTrustedState: StateFlow<Boolean> =
+        webSocketClientService.isSessionTrustedFlow
+
+    val connectedPeerAliasState: StateFlow<String?> =
+        webSocketClientService.connectedAliasFlow
+
+    val connectedPeerFingerprintState: StateFlow<String?> =
+        webSocketClientService.connectedFingerprintFlow
+
     // ---- Central Pro Policy Checks (strictly delegated to FeatureGate) ----
 
     fun isPro(): Boolean = featureGate?.isPro == true || entitlement.value.tier == EntitlementTier.PRO
