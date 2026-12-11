@@ -43,7 +43,7 @@ data class DesktopClipboardCapture(
             sourceApp == other.sourceApp &&
             isSensitive == other.isSensitive &&
             sequenceNumber == other.sequenceNumber &&
-            (pngBytes == null && other.pngBytes == null || pngBytes != null && other.pngBytes != null && pngBytes.contentEquals(other.pngBytes))
+            pngBytes.contentEquals(other.pngBytes)
     }
 
     override fun hashCode(): Int {

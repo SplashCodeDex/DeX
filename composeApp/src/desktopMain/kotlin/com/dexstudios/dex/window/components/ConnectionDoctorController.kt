@@ -11,12 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** Aggregated diagnostic counts for Connection Doctor summary chips. */
-data class DoctorReportCounts(
-    val passed: Int,
-    val warnings: Int,
-    val failed: Int,
-    val skipped: Int,
-)
+data class DoctorReportCounts(val passed: Int, val warnings: Int, val failed: Int, val skipped: Int)
 
 /**
  * Pure Kotlin controller for the interactive Connection Doctor panel/dialog (Deliverable 9).
@@ -49,12 +44,19 @@ class ConnectionDoctorController(
 
     fun labelForFixAction(action: FixActionType): String? = when (action) {
         FixActionType.NONE -> null
+
         FixActionType.OPEN_WINDOWS_FIREWALL -> "Open Windows Firewall"
+
         FixActionType.SWITCH_NETWORK_PRIVATE -> "Open Network Settings"
+
         FixActionType.CHECK_VPN_SPLIT_TUNNEL -> "Retry After VPN Check"
+
         FixActionType.OPEN_MACOS_LOCAL_NETWORK -> "Open Local Network Settings"
+
         FixActionType.OPEN_MACOS_FIREWALL -> "Open macOS Firewall"
+
         FixActionType.RETRY_DISCOVERY -> "Retry Discovery"
+
         FixActionType.REQUEST_NEARBY_WIFI_PERMISSION,
         FixActionType.OPEN_WIFI_SETTINGS,
         FixActionType.OPEN_ANDROID_BATTERY_SETTINGS,

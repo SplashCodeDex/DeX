@@ -55,12 +55,7 @@ import org.koin.compose.koinInject
  * whenever files, images, clips, or Handoff links are queued for an offline/sleeping device.
  */
 @Composable
-fun OfflineQueueBar(
-    modifier: Modifier = Modifier,
-    coordinator: OfflineQueueCoordinator = koinInject(),
-    featureGate: FeatureGate = koinInject(),
-    discoveryEngine: DiscoveryEngine = koinInject(),
-) {
+fun OfflineQueueBar(modifier: Modifier = Modifier, coordinator: OfflineQueueCoordinator = koinInject(), featureGate: FeatureGate = koinInject(), discoveryEngine: DiscoveryEngine = koinInject()) {
     val scope = rememberCoroutineScope()
     val palette = applePalette()
     val queueController = remember(coordinator, featureGate, discoveryEngine) {

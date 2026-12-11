@@ -97,7 +97,7 @@ private fun DeviceItemUiModel.isDesktopPeer(): Boolean {
         deviceType = deviceType.ifBlank { rawDevice?.info?.deviceType.orEmpty() },
     )
     if (role.isDesktopClass) return true
-    val combined = "${deviceType} ${modelText} ${alias}".lowercase()
+    val combined = "$deviceType $modelText $alias".lowercase()
     return combined.contains("desktop") || combined.contains("laptop") || combined.contains("windows") || combined.contains("mac")
 }
 
@@ -414,10 +414,7 @@ private fun DeviceListItemRow(device: DeviceItemUiModel, onClick: () -> Unit, mo
  * @param isVisible the dock card's expanded state; drives the animation's own [enabled] gate.
  */
 @Composable
-private fun DeviceEmptyState(
-    isVisible: Boolean,
-    onRunConnectionDoctor: () -> Unit = {},
-) {
+private fun DeviceEmptyState(isVisible: Boolean, onRunConnectionDoctor: () -> Unit = {}) {
     androidx.compose.foundation.layout.Box(
         modifier = Modifier
             .fillMaxWidth()

@@ -57,9 +57,7 @@ class NowPlayingController(
     }
 
     /** Resolves `(fingerprint, MediaStatePayload)` for the primary connected phone if present. */
-    fun activePhoneMedia(
-        remotes: Map<String, MediaStatePayload> = mediaContinuityService.remoteMediaStates.value,
-    ): Pair<String, MediaStatePayload>? {
+    fun activePhoneMedia(remotes: Map<String, MediaStatePayload> = mediaContinuityService.remoteMediaStates.value): Pair<String, MediaStatePayload>? {
         if (remotes.isEmpty()) return null
         val playing = remotes.entries.firstOrNull { it.value.playbackState == FieldNames.PLAYBACK_PLAYING }
         val chosen = playing ?: remotes.entries.first()
@@ -119,10 +117,7 @@ class NowPlayingController(
      * Triggers Pro-gated "Play on Phone" via [MediaContinuityService.startPlayOnPhone] and
      * [com.dexstudios.dex.core.domain.media.PlayOnPhoneRouter].
      */
-    suspend fun triggerPlayOnPhone(
-        sourceUrl: String? = null,
-        localFilePath: String? = null,
-    ): PlayOnPhoneRoute {
+    suspend fun triggerPlayOnPhone(sourceUrl: String? = null, localFilePath: String? = null): PlayOnPhoneRoute {
         val targetFp = resolveTargetPhoneFingerprint()
         if (targetFp.isNullOrBlank()) {
             val blocked = PlayOnPhoneRoute.Blocked(

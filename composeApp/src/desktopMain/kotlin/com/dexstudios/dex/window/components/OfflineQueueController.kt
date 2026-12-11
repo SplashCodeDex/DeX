@@ -12,13 +12,7 @@ import com.dexstudios.dex.core.network.services.OfflineQueueCoordinator
 import kotlinx.coroutines.flow.StateFlow
 
 /** Compact UI summary for the dock's "Waiting to send" bar. */
-data class OfflineQueueSummary(
-    val totalCount: Int,
-    val controlCount: Int,
-    val dataCount: Int,
-    val routeBadge: String,
-    val isWanProRequired: Boolean,
-)
+data class OfflineQueueSummary(val totalCount: Int, val controlCount: Int, val dataCount: Int, val routeBadge: String, val isWanProRequired: Boolean)
 
 /**
  * Pure Kotlin controller for the Offline Send Queue ("Waiting to send") bar (Deliverable 3).

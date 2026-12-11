@@ -103,10 +103,7 @@ class PhotosController(
     }
 
     /** Filters loaded photos by [album] client-side while also supporting server-side album queries. */
-    fun filteredPhotos(
-        allPhotos: List<PhotoItemPayload> = photoGalleryService.photos.value,
-        album: String = _selectedAlbum.value,
-    ): List<PhotoItemPayload> {
+    fun filteredPhotos(allPhotos: List<PhotoItemPayload> = photoGalleryService.photos.value, album: String = _selectedAlbum.value): List<PhotoItemPayload> {
         if (album == ALBUM_ALL) return allPhotos
         return allPhotos.filter { item ->
             val itemAlbum = item.album.orEmpty()

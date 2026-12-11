@@ -9,7 +9,7 @@ jobs:
   validate-rust:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -47,9 +47,9 @@ jobs:
           cargo test
 
   validate-mac-bridge:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Validate native/dex-mac-bridge (Swift)
         working-directory: native/dex-mac-bridge
@@ -61,7 +61,7 @@ jobs:
   validate-desktop:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -87,14 +87,14 @@ jobs:
           Pop-Location
 
       - name: Set up JDK 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           java-version: '25'
           distribution: 'temurin'
           cache: 'gradle'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Formatting gate
         run: ./gradlew.bat spotlessCheck --no-configuration-cache --console=plain
@@ -111,7 +111,7 @@ jobs:
   validate-android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Rust stable (Android targets)
         uses: dtolnay/rust-toolchain@stable
@@ -120,7 +120,7 @@ jobs:
 
       - name: Cache cargo-ndk
         id: cache-cargo-ndk
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cargo/bin/cargo-ndk
           key: ${{ runner.os }}-cargo-ndk-4.1.2
@@ -142,29 +142,29 @@ jobs:
         run: bash scripts/build-android-quic.sh
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           java-version: '17'
           distribution: 'temurin'
           cache: 'gradle'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Build and test Android app (standalone project in DeX/)
         working-directory: DeX
         run: sh ./gradlew :app:assembleDebug :app:testDebugUnitTest --console=plain
 
       - name: Run Play Store pre-flight audit
-        run: bash scripts/play_preflight.sh --apk DeX/app/build/outputs/apk/debug/app-debug.apk
+        run: bash scripts/play_preflight.sh --apk DeX/app/build/outputs/apk/debug/app-universal-debug.apk
 
   validate-website:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'

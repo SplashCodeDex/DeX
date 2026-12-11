@@ -68,13 +68,7 @@ import java.io.File
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
-fun UnifiedTimelineView(
-    searchQuery: String,
-    timelineRepository: TimelineRepository,
-    clipboardBridge: DesktopClipboardBridge,
-    handoffLauncher: DesktopHandoffLauncher,
-    modifier: Modifier = Modifier,
-) {
+fun UnifiedTimelineView(searchQuery: String, timelineRepository: TimelineRepository, clipboardBridge: DesktopClipboardBridge, handoffLauncher: DesktopHandoffLauncher, modifier: Modifier = Modifier) {
     val controller = remember(timelineRepository, clipboardBridge, handoffLauncher) {
         UnifiedTimelineController(
             timelineRepository = timelineRepository,
@@ -241,12 +235,7 @@ fun UnifiedTimelineView(
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
-private fun TimelineEntryRow(
-    entry: TimelineEntry,
-    onCopy: () -> Unit,
-    onOpen: () -> Unit,
-    onRevealFolder: () -> Unit,
-) {
+private fun TimelineEntryRow(entry: TimelineEntry, onCopy: () -> Unit, onOpen: () -> Unit, onRevealFolder: () -> Unit) {
     val palette = applePalette()
     val (iconRes, badgeLabel, accentColor) = when (entry.type) {
         TimelineEntryType.TRANSFER -> Triple(DeXIcons.Article, "File", MaterialTheme.colorScheme.primary)

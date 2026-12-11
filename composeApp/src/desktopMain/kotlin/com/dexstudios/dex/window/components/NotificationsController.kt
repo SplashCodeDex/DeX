@@ -11,12 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /** One app group inside the Phone Notifications panel. */
-data class NotificationAppGroup(
-    val packageName: String,
-    val appName: String,
-    val iconHash: String?,
-    val notifications: List<MirroredNotification>,
-)
+data class NotificationAppGroup(val packageName: String, val appName: String, val iconHash: String?, val notifications: List<MirroredNotification>)
 
 /**
  * Pure Kotlin controller for the Phone Notifications Panel (Deliverable 6):
@@ -27,9 +22,7 @@ data class NotificationAppGroup(
  * - Per-app Mute / Unmute
  * - Walk-away pause banner state (`ProximityState.AWAY` / `holdState.held`)
  */
-class NotificationsController(
-    private val notificationMirrorService: NotificationMirrorService,
-) {
+class NotificationsController(private val notificationMirrorService: NotificationMirrorService) {
     private val _showDismissedHistory = MutableStateFlow(false)
     val showDismissedHistory: StateFlow<Boolean> = _showDismissedHistory.asStateFlow()
 
@@ -68,15 +61,11 @@ class NotificationsController(
     }
 
     /** True when the phone is away / notifications are held by Walk-Away mode. */
-    fun isPausedWhileAway(
-        proximity: ProximityState = notificationMirrorService.proximityState.value,
-        hold: NotificationHoldState = notificationMirrorService.holdState.value,
-    ): Boolean = proximity == ProximityState.AWAY || hold.held
+    fun isPausedWhileAway(proximity: ProximityState = notificationMirrorService.proximityState.value, hold: NotificationHoldState = notificationMirrorService.holdState.value): Boolean =
+        proximity == ProximityState.AWAY || hold.held
 
     /** Groups active notifications by `packageName`, preserving newest-first app order. */
-    fun groupedActiveNotifications(
-        active: List<MirroredNotification> = notificationMirrorService.activeNotifications.value,
-    ): List<NotificationAppGroup> {
+    fun groupedActiveNotifications(active: List<MirroredNotification> = notificationMirrorService.activeNotifications.value): List<NotificationAppGroup> {
         if (active.isEmpty()) return emptyList()
         return active
             .groupBy { it.packageName.trim().lowercase().ifEmpty { it.appName.lowercase() } }

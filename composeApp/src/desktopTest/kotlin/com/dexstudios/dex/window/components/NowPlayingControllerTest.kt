@@ -45,8 +45,14 @@ class NowPlayingControllerTest {
         val localCommands = mutableListOf<MediaCommandPayload>()
         val outboundFrames = mutableListOf<String>()
         val service = MediaContinuityService(featureGate = gate).apply {
-            localCommandHandler = { cmd -> localCommands.add(cmd); true }
-            outboundSender = { _, frame -> outboundFrames.add(frame); true }
+            localCommandHandler = { cmd ->
+                localCommands.add(cmd)
+                true
+            }
+            outboundSender = { _, frame ->
+                outboundFrames.add(frame)
+                true
+            }
         }
         AuthState.updateFingerprints(setOf("phone-1"))
 

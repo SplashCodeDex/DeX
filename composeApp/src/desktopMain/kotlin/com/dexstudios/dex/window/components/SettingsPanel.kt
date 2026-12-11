@@ -1849,13 +1849,7 @@ fun SettingsPanel(
 }
 
 @Composable
-private fun SettingsInlineTextField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-    onSubmit: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun SettingsInlineTextField(value: String, onValueChange: (String) -> Unit, placeholder: String, onSubmit: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .height(32.dp)
@@ -1950,13 +1944,7 @@ private fun SettingsRemovableChip(label: String, onRemove: () -> Unit) {
 }
 
 @Composable
-private fun SettingsStepperControl(
-    valueText: String,
-    canDecrease: Boolean,
-    canIncrease: Boolean,
-    onDecrease: () -> Unit,
-    onIncrease: () -> Unit,
-) {
+private fun SettingsStepperControl(valueText: String, canDecrease: Boolean, canIncrease: Boolean, onDecrease: () -> Unit, onIncrease: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),

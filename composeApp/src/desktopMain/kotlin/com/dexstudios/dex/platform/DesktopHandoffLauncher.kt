@@ -16,10 +16,7 @@ import java.net.URI
  * for explicit user-clicked email chips). Never invokes shell commands or opens local
  * file paths.
  */
-class DesktopHandoffLauncher(
-    private val browseHandler: (URI) -> Boolean = ::defaultBrowse,
-    private val mailHandler: (URI) -> Boolean = ::defaultMail,
-) {
+class DesktopHandoffLauncher(private val browseHandler: (URI) -> Boolean = ::defaultBrowse, private val mailHandler: (URI) -> Boolean = ::defaultMail) {
     /**
      * Re-validates [handoff] through [HandoffParser.validateInbound] before launching the
      * OS browser or Maps handler. For `geo:` URIs, attempts native `geo:` browse first and

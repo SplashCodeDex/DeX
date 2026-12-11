@@ -42,11 +42,7 @@ object ClipboardSyncService {
         }
     }
 
-    fun start(
-        config: DeviceConfig,
-        clipboardHubService: ClipboardHubService? = null,
-        bridge: DesktopClipboardBridge = DesktopClipboardBridge(),
-    ) {
+    fun start(config: DeviceConfig, clipboardHubService: ClipboardHubService? = null, bridge: DesktopClipboardBridge = DesktopClipboardBridge()) {
         if (started) return // Already listening — never stack a second FlavorListener
         started = true
         this.deviceConfig = config

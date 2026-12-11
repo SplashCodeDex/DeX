@@ -39,6 +39,10 @@ try {
 
     Write-Host "Signing MSIX package..." -ForegroundColor Cyan
 
+    $isLocalDevSigning = $false
+    $signedThumbprint = $null
+    $devCerPath = $null
+
     if (-not [string]::IsNullOrWhiteSpace($PfxPath)) {
         # Mode A: External PFX outside the repository
         $resolvedPfx = [System.IO.Path]::GetFullPath($PfxPath)
@@ -125,6 +129,9 @@ try {
             Export-Certificate -Cert $cert -FilePath $devCerPath -Force | Out-Null
         }
 
+        $isLocalDevSigning = $true
+        $signedThumbprint = $cert.Thumbprint.ToUpperInvariant()
+
         & $signtool sign /fd SHA256 /sha1 $cert.Thumbprint $msixPath
         if ($LASTEXITCODE -ne 0) {
             throw "signtool sign failed (exit code $LASTEXITCODE)."
@@ -135,10 +142,35 @@ try {
     Write-Host "Verifying signature..." -ForegroundColor Cyan
     & $signtool verify /pa $msixPath
     if ($LASTEXITCODE -ne 0) {
-        throw "Signature verification FAILED - do not distribute this MSIX."
-    }
+        if ($isLocalDevSigning -and -not [string]::IsNullOrWhiteSpace($signedThumbprint)) {
+            # Local dev certs are intentionally trusted in LocalMachine\TrustedPeople (scoped to MSIX
+            # sideloading via Install-DeX-Compose.ps1) rather than LocalMachine\Root, so `signtool
+            # verify /pa` reports an untrusted root even when the package signature itself is intact.
+            $authSig = Get-AuthenticodeSignature -FilePath $msixPath
+            $actualThumb = if ($authSig.SignerCertificate) {
+                $authSig.SignerCertificate.Thumbprint.ToUpperInvariant()
+            } else {
+                ""
+            }
+            $integrityInvalid = $authSig.Status -in @("HashMismatch", "NotSigned", "NotSupportedFileFormat")
+            if ($integrityInvalid -or $actualThumb -ne $signedThumbprint) {
+                throw "Signature verification FAILED (status=$($authSig.Status), thumbprint=$actualThumb) - do not distribute this MSIX."
+            }
 
-    Write-Host "Signature verified OK. Ready for distribution." -ForegroundColor Green
+            $trustedInPeople = Test-Path "Cert:\LocalMachine\TrustedPeople\$signedThumbprint"
+            if ($trustedInPeople) {
+                Write-Host "Signature verified OK (local dev cert $signedThumbprint trusted in LocalMachine\TrustedPeople for MSIX sideloading)." -ForegroundColor Green
+            } else {
+                Write-Host "Signed OK with local dev cert ($signedThumbprint), but it is not yet trusted in LocalMachine\TrustedPeople." -ForegroundColor Yellow
+                Write-Host "Before sideloading, run Install-DeX-Compose.ps1 or run in an Administrator PowerShell:" -ForegroundColor Yellow
+                Write-Host "  Import-Certificate -FilePath `"$devCerPath`" -CertStoreLocation Cert:\LocalMachine\TrustedPeople" -ForegroundColor Yellow
+            }
+        } else {
+            throw "Signature verification FAILED - do not distribute this MSIX."
+        }
+    } else {
+        Write-Host "Signature verified OK. Ready for distribution." -ForegroundColor Green
+    }
 }
 catch {
     Write-Host "`n[ERROR] SignMSIX.ps1 failed:" -ForegroundColor Red

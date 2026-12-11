@@ -19,11 +19,7 @@ import java.util.Locale
 import javax.imageio.ImageIO
 
 /** Result of capturing a 1-click screenshot from the live mirror frame. */
-data class MirrorScreenshotResult(
-    val savedFile: File?,
-    val copiedToClipboard: Boolean,
-    val message: String,
-)
+data class MirrorScreenshotResult(val savedFile: File?, val copiedToClipboard: Boolean, val message: String)
 
 /** Abstraction over [NativeMediaBridge] MP4 muxer with safe fallback when native libs are absent. */
 interface MirrorMp4Muxer {
@@ -38,14 +34,7 @@ interface MirrorMp4Muxer {
 }
 
 /** Result of stopping an active MP4 recording session. */
-data class MirrorRecordingSummary(
-    val outputFile: File?,
-    val durationSec: Long,
-    val frameCount: Int,
-    val usedNativeMuxer: Boolean,
-    val succeeded: Boolean,
-    val message: String,
-)
+data class MirrorRecordingSummary(val outputFile: File?, val durationSec: Long, val frameCount: Int, val usedNativeMuxer: Boolean, val succeeded: Boolean, val message: String)
 
 /**
  * Pure Kotlin session controller for the Play-Store-safe View-Only Screen Mirroring window
@@ -289,10 +278,7 @@ class MirrorSessionController(
     }
 }
 
-private class NativeMp4Muxer(
-    private val handle: Long,
-    override val outputFile: File,
-) : MirrorMp4Muxer {
+private class NativeMp4Muxer(private val handle: Long, override val outputFile: File) : MirrorMp4Muxer {
     override val isNativeMuxer: Boolean = true
     private var closed = false
 
@@ -320,9 +306,7 @@ private class NativeMp4Muxer(
  * Safe fallback recorder used when the native `libdex_media` MP4 muxer is not bundled on the host.
  * Writes length-prefixed frame snapshots cleanly without throwing `UnsatisfiedLinkError`.
  */
-private class FallbackFrameRecorder(
-    override val outputFile: File,
-) : MirrorMp4Muxer {
+private class FallbackFrameRecorder(override val outputFile: File) : MirrorMp4Muxer {
     override val isNativeMuxer: Boolean = false
     private var stream: FileOutputStream? = null
     private var framesWritten = 0

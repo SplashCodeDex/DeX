@@ -81,11 +81,7 @@ import java.util.Base64
  * - Subtle "Notifications paused while phone is away" banner when `ProximityState == AWAY`
  */
 @Composable
-fun NotificationsPanel(
-    onClose: () -> Unit = {},
-    modifier: Modifier = Modifier,
-    notificationMirrorService: NotificationMirrorService = koinInject(),
-) {
+fun NotificationsPanel(onClose: () -> Unit = {}, modifier: Modifier = Modifier, notificationMirrorService: NotificationMirrorService = koinInject()) {
     val scope = rememberCoroutineScope()
     val palette = applePalette()
     val controller = remember(notificationMirrorService) { NotificationsController(notificationMirrorService) }
@@ -439,11 +435,7 @@ fun NotificationsPanel(
 }
 
 @Composable
-private fun AppNotificationGroupHeader(
-    group: NotificationAppGroup,
-    iconBase64: String?,
-    onMuteApp: () -> Unit,
-) {
+private fun AppNotificationGroupHeader(group: NotificationAppGroup, iconBase64: String?, onMuteApp: () -> Unit) {
     val iconBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = iconBase64) {
         value = if (iconBase64.isNullOrBlank()) {
             null
@@ -504,13 +496,7 @@ private fun AppNotificationGroupHeader(
 }
 
 @Composable
-private fun ActiveNotificationCard(
-    notification: MirroredNotification,
-    replyDraft: String,
-    onReplyDraftChange: (String) -> Unit,
-    onSendReply: () -> Unit,
-    onDismiss: () -> Unit,
-) {
+private fun ActiveNotificationCard(notification: MirroredNotification, replyDraft: String, onReplyDraftChange: (String) -> Unit, onSendReply: () -> Unit, onDismiss: () -> Unit) {
     val palette = applePalette()
 
     Column(

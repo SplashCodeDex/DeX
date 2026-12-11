@@ -8,9 +8,9 @@ on:
 
 jobs:
   build-mac:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Set up Rust stable
         uses: dtolnay/rust-toolchain@stable
       - name: Build Rust HTTP/3 QUIC native library (macOS)
@@ -22,16 +22,16 @@ jobs:
           mkdir -p "../../core/network/src/desktopMain/resources/native/$PLAT"
           cp target/release/libdex_quic.dylib "../../core/network/src/desktopMain/resources/native/$PLAT/"
       - name: Set up JDK 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           java-version: '25'
           distribution: 'temurin'
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v6
       - name: Build DMG
         run: sh ./gradlew :composeApp:packageDmg
       - name: Upload Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: DeX-macOS
           path: composeApp/build/compose/binaries/main/dmg/*.dmg
@@ -39,7 +39,7 @@ jobs:
   build-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Set up Rust stable
         uses: dtolnay/rust-toolchain@stable
       - name: Build Rust HTTP/3 QUIC library and Share Target (Windows)
@@ -54,16 +54,16 @@ jobs:
           cargo build --release
           Pop-Location
       - name: Set up JDK 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           java-version: '25'
           distribution: 'temurin'
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v6
       - name: Build MSI
         run: ./gradlew.bat :composeApp:packageMsi
       - name: Upload Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: DeX-Windows
           path: |
@@ -78,7 +78,7 @@ jobs:
       contents: write
     steps:
       - name: Download build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true

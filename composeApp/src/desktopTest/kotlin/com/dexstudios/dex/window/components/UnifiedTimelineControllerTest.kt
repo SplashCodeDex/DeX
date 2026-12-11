@@ -99,15 +99,24 @@ class UnifiedTimelineControllerTest {
             clipboardBridge = DesktopClipboardBridge(
                 blobDir = tempDir.resolve("blobs").toFile(),
                 nativeReader = { null },
-                nativeTextWriter = { copied.add(it); true },
+                nativeTextWriter = {
+                    copied.add(it)
+                    true
+                },
                 nativePngWriter = { false },
                 awtReader = { null },
                 awtTextWriter = { false },
                 awtPngWriter = { false },
             ),
             handoffLauncher = DesktopHandoffLauncher(
-                browseHandler = { opened.add(it); true },
-                mailHandler = { mailed.add(it); true },
+                browseHandler = {
+                    opened.add(it)
+                    true
+                },
+                mailHandler = {
+                    mailed.add(it)
+                    true
+                },
             ),
         )
 

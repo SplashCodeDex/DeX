@@ -719,14 +719,7 @@ fun MainMenuColumn(
 }
 
 @Composable
-private fun DockContinuityChip(
-    label: String,
-    icon: DrawableResource,
-    badgeCount: Int,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun DockContinuityChip(label: String, icon: DrawableResource, badgeCount: Int, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     DeXButton(
         onClick = onClick,
         modifier = modifier,

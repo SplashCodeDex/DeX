@@ -75,7 +75,9 @@ class DesktopContinuityBridgesTest {
         val mailed = mutableListOf<URI>()
         val launcher = DesktopHandoffLauncher(
             browseHandler = { uri ->
-                if (uri.scheme == "geo") false else {
+                if (uri.scheme == "geo") {
+                    false
+                } else {
                     browsed.add(uri)
                     true
                 }

@@ -33,7 +33,9 @@ class MirrorSessionControllerTest {
             config.value = MirrorConfig(width = width, height = height, fps = fps)
         }
         override fun stop() {}
-        override fun receiveFrame(frame: ByteArray) { latestFrame.value = frame }
+        override fun receiveFrame(frame: ByteArray) {
+            latestFrame.value = frame
+        }
     }
 
     @Test
@@ -44,7 +46,10 @@ class MirrorSessionControllerTest {
             blobDir = tempDir.resolve("blobs").toFile(),
             nativeReader = { null },
             nativeTextWriter = { false },
-            nativePngWriter = { copiedPngs.add(it); true },
+            nativePngWriter = {
+                copiedPngs.add(it)
+                true
+            },
             awtReader = { null },
             awtTextWriter = { false },
             awtPngWriter = { false },

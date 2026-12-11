@@ -607,302 +607,302 @@ fun FileExplorerPanel(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )
             } else {
-            // === Row 1: Middle Grid Area (starts directly below the navigation bar) ===
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .onGloballyPositioned { coordinates ->
-                        gridBoundsInRoot = coordinates.boundsInRoot()
-                    }
-                    .pointerInput(mode) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Final)
-                                val change = event.changes.firstOrNull() ?: continue
+                // === Row 1: Middle Grid Area (starts directly below the navigation bar) ===
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .onGloballyPositioned { coordinates ->
+                            gridBoundsInRoot = coordinates.boundsInRoot()
+                        }
+                        .pointerInput(mode) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Final)
+                                    val change = event.changes.firstOrNull() ?: continue
 
-                                if (event.type == PointerEventType.Press) {
-                                    // Clear search focus FIRST — clearFocus() wipes the whole
-                                    // tree and would undo a requestFocus() issued before it.
-                                    if (isSearchFocused) {
-                                        focusManager.clearFocus()
-                                    }
-                                    focusRequester.requestFocus()
-                                    if (!change.isConsumed) {
-                                        if (event.button == PointerButton.Secondary) {
-                                            if (mode == ExplorerMode.History) {
-                                                canvasMenuOffset = DpOffset(change.position.x.toDp(), change.position.y.toDp())
-                                                isCanvasContextMenuOpen = true
-                                            }
-                                        } else if (event.button == PointerButton.Primary) {
-                                            if (mode == ExplorerMode.History) {
-                                                val isCtrlOrMeta = event.keyboardModifiers.isCtrlPressed || event.keyboardModifiers.isMetaPressed
-                                                dragStartOffset = change.position
-                                                currentDragOffset = change.position
-                                                isDraggingMarquee = false
-                                                marqueeInitialSelection = if (isCtrlOrMeta) selectedItemIds else emptySet()
-                                                if (!isCtrlOrMeta) {
-                                                    viewModel.clearSelection()
+                                    if (event.type == PointerEventType.Press) {
+                                        // Clear search focus FIRST — clearFocus() wipes the whole
+                                        // tree and would undo a requestFocus() issued before it.
+                                        if (isSearchFocused) {
+                                            focusManager.clearFocus()
+                                        }
+                                        focusRequester.requestFocus()
+                                        if (!change.isConsumed) {
+                                            if (event.button == PointerButton.Secondary) {
+                                                if (mode == ExplorerMode.History) {
+                                                    canvasMenuOffset = DpOffset(change.position.x.toDp(), change.position.y.toDp())
+                                                    isCanvasContextMenuOpen = true
+                                                }
+                                            } else if (event.button == PointerButton.Primary) {
+                                                if (mode == ExplorerMode.History) {
+                                                    val isCtrlOrMeta = event.keyboardModifiers.isCtrlPressed || event.keyboardModifiers.isMetaPressed
+                                                    dragStartOffset = change.position
+                                                    currentDragOffset = change.position
+                                                    isDraggingMarquee = false
+                                                    marqueeInitialSelection = if (isCtrlOrMeta) selectedItemIds else emptySet()
+                                                    if (!isCtrlOrMeta) {
+                                                        viewModel.clearSelection()
+                                                    }
                                                 }
                                             }
                                         }
+                                    } else if (event.type == PointerEventType.Move && dragStartOffset != null) {
+                                        val start = dragStartOffset!!
+                                        val current = change.position
+                                        currentDragOffset = current
+                                        val dragDist = (current - start).getDistance()
+                                        if (dragDist > 6f) {
+                                            isDraggingMarquee = true
+                                            val rootPos = gridBoundsInRoot?.topLeft ?: Offset.Zero
+                                            val startRoot = rootPos + start
+                                            val curRoot = rootPos + current
+                                            val marqueeRectInRoot = Rect(
+                                                minOf(startRoot.x, curRoot.x),
+                                                minOf(startRoot.y, curRoot.y),
+                                                maxOf(startRoot.x, curRoot.x),
+                                                maxOf(startRoot.y, curRoot.y),
+                                            )
+                                            val interceptedIds = itemBoundsMap.filter { (_, rect) ->
+                                                marqueeRectInRoot.overlaps(rect)
+                                            }.keys
+                                            viewModel.setSelectedIds(marqueeInitialSelection + interceptedIds)
+                                        }
+                                    } else if (event.type == PointerEventType.Release) {
+                                        dragStartOffset = null
+                                        currentDragOffset = null
+                                        isDraggingMarquee = false
                                     }
-                                } else if (event.type == PointerEventType.Move && dragStartOffset != null) {
-                                    val start = dragStartOffset!!
-                                    val current = change.position
-                                    currentDragOffset = current
-                                    val dragDist = (current - start).getDistance()
-                                    if (dragDist > 6f) {
-                                        isDraggingMarquee = true
-                                        val rootPos = gridBoundsInRoot?.topLeft ?: Offset.Zero
-                                        val startRoot = rootPos + start
-                                        val curRoot = rootPos + current
-                                        val marqueeRectInRoot = Rect(
-                                            minOf(startRoot.x, curRoot.x),
-                                            minOf(startRoot.y, curRoot.y),
-                                            maxOf(startRoot.x, curRoot.x),
-                                            maxOf(startRoot.y, curRoot.y),
-                                        )
-                                        val interceptedIds = itemBoundsMap.filter { (_, rect) ->
-                                            marqueeRectInRoot.overlaps(rect)
-                                        }.keys
-                                        viewModel.setSelectedIds(marqueeInitialSelection + interceptedIds)
-                                    }
-                                } else if (event.type == PointerEventType.Release) {
-                                    dragStartOffset = null
-                                    currentDragOffset = null
-                                    isDraggingMarquee = false
                                 }
                             }
+                        },
+                ) {
+                    // Rubberband Marquee Selection Box Overlay
+                    if (isDraggingMarquee && dragStartOffset != null && currentDragOffset != null) {
+                        val start = dragStartOffset!!
+                        val end = currentDragOffset!!
+                        val left = minOf(start.x, end.x)
+                        val top = minOf(start.y, end.y)
+                        val width = abs(end.x - start.x)
+                        val height = abs(end.y - start.y)
+                        val primaryColor = MaterialTheme.colorScheme.primary
+
+                        if (width > 2f && height > 2f) {
+                            Canvas(modifier = Modifier.fillMaxSize().zIndex(50f)) {
+                                drawRoundRect(
+                                    color = primaryColor.copy(alpha = 0.16f),
+                                    topLeft = Offset(left, top),
+                                    size = Size(width, height),
+                                    cornerRadius = CornerRadius(6.dp.toPx()),
+                                )
+                                drawRoundRect(
+                                    color = primaryColor.copy(alpha = 0.70f),
+                                    topLeft = Offset(left, top),
+                                    size = Size(width, height),
+                                    cornerRadius = CornerRadius(6.dp.toPx()),
+                                    style = Stroke(width = 1.5.dp.toPx()),
+                                )
+                            }
                         }
-                    },
-            ) {
-                // Rubberband Marquee Selection Box Overlay
-                if (isDraggingMarquee && dragStartOffset != null && currentDragOffset != null) {
-                    val start = dragStartOffset!!
-                    val end = currentDragOffset!!
-                    val left = minOf(start.x, end.x)
-                    val top = minOf(start.y, end.y)
-                    val width = abs(end.x - start.x)
-                    val height = abs(end.y - start.y)
-                    val primaryColor = MaterialTheme.colorScheme.primary
+                    }
 
-                    if (width > 2f && height > 2f) {
-                        Canvas(modifier = Modifier.fillMaxSize().zIndex(50f)) {
-                            drawRoundRect(
-                                color = primaryColor.copy(alpha = 0.16f),
-                                topLeft = Offset(left, top),
-                                size = Size(width, height),
-                                cornerRadius = CornerRadius(6.dp.toPx()),
-                            )
-                            drawRoundRect(
-                                color = primaryColor.copy(alpha = 0.70f),
-                                topLeft = Offset(left, top),
-                                size = Size(width, height),
-                                cornerRadius = CornerRadius(6.dp.toPx()),
-                                style = Stroke(width = 1.5.dp.toPx()),
+                    if (mode == ExplorerMode.History) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .offset(canvasMenuOffset.x, canvasMenuOffset.y)
+                                .size(0.dp),
+                        ) {
+                            HistoryCanvasContextMenu(
+                                expanded = isCanvasContextMenuOpen,
+                                onDismissRequest = { isCanvasContextMenuOpen = false },
+                                offset = DpOffset.Zero,
+                                onOpenDownloadsFolder = {
+                                    openFolderAndSelectNative(getDeXDownloadDirectory())
+                                },
+                                onRefresh = {
+                                    viewModel.refreshHistory()
+                                },
+                                onClearAllHistory = {
+                                    isClearHistoryConfirmOpen = true
+                                },
                             )
                         }
                     }
-                }
 
-                if (mode == ExplorerMode.History) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .offset(canvasMenuOffset.x, canvasMenuOffset.y)
-                            .size(0.dp),
-                    ) {
-                        HistoryCanvasContextMenu(
-                            expanded = isCanvasContextMenuOpen,
-                            onDismissRequest = { isCanvasContextMenuOpen = false },
-                            offset = DpOffset.Zero,
-                            onOpenDownloadsFolder = {
-                                openFolderAndSelectNative(getDeXDownloadDirectory())
-                            },
-                            onRefresh = {
-                                viewModel.refreshHistory()
-                            },
-                            onClearAllHistory = {
-                                isClearHistoryConfirmOpen = true
-                            },
+                    if (isListingLoading && displayedFiles.isEmpty()) {
+                        ExplorerSkeletonGrid(
+                            modifier =
+                            Modifier.fillMaxSize()
+                                .verticalFadingEdge(topFadeHeight = 16.dp, bottomFadeHeight = 16.dp),
                         )
-                    }
-                }
-
-                if (isListingLoading && displayedFiles.isEmpty()) {
-                    ExplorerSkeletonGrid(
-                        modifier =
-                        Modifier.fillMaxSize()
-                            .verticalFadingEdge(topFadeHeight = 16.dp, bottomFadeHeight = 16.dp),
-                    )
-                } else if (displayedFiles.isEmpty()) {
-                    // Empty State Overlay
-                    Column(
-                        modifier = Modifier.align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(
-                            painter = painterResource(Res.drawable.ic_fluent_folder),
-                            contentDescription = "Empty",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                            modifier = Modifier.size(48.dp),
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text =
-                            if (debouncedQuery.isNotBlank()) {
-                                "No matching files"
-                            } else {
-                                "No transfers yet"
-                            },
-                            fontSize = 14.sp,
-                            lineHeight = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        )
-                        Text(
-                            text =
-                            if (mode == ExplorerMode.History) {
-                                "Received files appear here"
-                            } else {
-                                "Shared folders from phone appear here"
-                            },
-                            fontSize = 11.sp,
-                            lineHeight = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-                } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 100.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                        modifier =
-                        Modifier.fillMaxSize()
-                            .verticalFadingEdge(topFadeHeight = 16.dp, bottomFadeHeight = 16.dp),
-                    ) {
-                        items(displayedFiles, key = { it.id }) { item ->
-                            val isSelected = item.id in selectedItemIds
-                            FileGridItemCard(
-                                item = item,
-                                isSelected = isSelected,
-                                mode = mode,
-                                isPhoneConnected = isPhoneConnected,
-                                selectedCount = if (isSelected) selectedItemIds.size else 1,
-                                selectedFilesProvider = {
-                                    val ids = if (isSelected) selectedItemIds else setOf(item.id)
-                                    displayedFiles
-                                        .filter { it.id in ids && !it.isAddFolderButton }
-                                        .map { java.io.File(it.path) }
-                                        .filter { it.exists() }
+                    } else if (displayedFiles.isEmpty()) {
+                        // Empty State Overlay
+                        Column(
+                            modifier = Modifier.align(Alignment.Center),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.ic_fluent_folder),
+                                contentDescription = "Empty",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                modifier = Modifier.size(48.dp),
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text =
+                                if (debouncedQuery.isNotBlank()) {
+                                    "No matching files"
+                                } else {
+                                    "No transfers yet"
                                 },
-                                onPositioned = { id, bounds ->
-                                    itemBoundsMap[id] = bounds
+                                fontSize = 14.sp,
+                                lineHeight = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            )
+                            Text(
+                                text =
+                                if (mode == ExplorerMode.History) {
+                                    "Received files appear here"
+                                } else {
+                                    "Shared folders from phone appear here"
                                 },
-                                onClick = { isCtrlOrMeta, isShift ->
-                                    // Clear search focus FIRST — clearFocus() wipes the whole
-                                    // tree and would undo a requestFocus() issued before it.
-                                    if (isSearchFocused) {
-                                        focusManager.clearFocus()
-                                    }
-                                    focusRequester.requestFocus()
-                                    if (item.isAddFolderButton) {
-                                        viewModel.grantNewFolder()
-                                        return@FileGridItemCard
-                                    }
+                                fontSize = 11.sp,
+                                lineHeight = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(minSize = 100.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            modifier =
+                            Modifier.fillMaxSize()
+                                .verticalFadingEdge(topFadeHeight = 16.dp, bottomFadeHeight = 16.dp),
+                        ) {
+                            items(displayedFiles, key = { it.id }) { item ->
+                                val isSelected = item.id in selectedItemIds
+                                FileGridItemCard(
+                                    item = item,
+                                    isSelected = isSelected,
+                                    mode = mode,
+                                    isPhoneConnected = isPhoneConnected,
+                                    selectedCount = if (isSelected) selectedItemIds.size else 1,
+                                    selectedFilesProvider = {
+                                        val ids = if (isSelected) selectedItemIds else setOf(item.id)
+                                        displayedFiles
+                                            .filter { it.id in ids && !it.isAddFolderButton }
+                                            .map { java.io.File(it.path) }
+                                            .filter { it.exists() }
+                                    },
+                                    onPositioned = { id, bounds ->
+                                        itemBoundsMap[id] = bounds
+                                    },
+                                    onClick = { isCtrlOrMeta, isShift ->
+                                        // Clear search focus FIRST — clearFocus() wipes the whole
+                                        // tree and would undo a requestFocus() issued before it.
+                                        if (isSearchFocused) {
+                                            focusManager.clearFocus()
+                                        }
+                                        focusRequester.requestFocus()
+                                        if (item.isAddFolderButton) {
+                                            viewModel.grantNewFolder()
+                                            return@FileGridItemCard
+                                        }
 
-                                    val now = System.currentTimeMillis()
-                                    if (lastClickedItemId == item.id && now - lastClickTime < 400L && !isCtrlOrMeta && !isShift) {
-                                        lastClickedItemId = null
-                                        lastClickTime = 0L
-                                        // Double-click Action with 400ms delta filter guard
-                                        if (mode == ExplorerMode.History) {
-                                            handleItemDoubleClick(
-                                                item,
-                                                onDrillDown = {
-                                                    viewModel.drillDown(it, item.name, item.uri)
-                                                },
-                                            )
-                                        } else {
-                                            // SAF Mode: Drill down into folder or Pull file
-                                            if (item.isDirectory) {
-                                                viewModel.drillDown(item.path, item.name, item.uri)
-                                            } else if (item.uri != null && activeFingerprint.isNotBlank()) {
-                                                viewModel.pullSafFile(
-                                                    item.uri,
-                                                    item.name,
-                                                    item.size,
+                                        val now = System.currentTimeMillis()
+                                        if (lastClickedItemId == item.id && now - lastClickTime < 400L && !isCtrlOrMeta && !isShift) {
+                                            lastClickedItemId = null
+                                            lastClickTime = 0L
+                                            // Double-click Action with 400ms delta filter guard
+                                            if (mode == ExplorerMode.History) {
+                                                handleItemDoubleClick(
+                                                    item,
+                                                    onDrillDown = {
+                                                        viewModel.drillDown(it, item.name, item.uri)
+                                                    },
                                                 )
+                                            } else {
+                                                // SAF Mode: Drill down into folder or Pull file
+                                                if (item.isDirectory) {
+                                                    viewModel.drillDown(item.path, item.name, item.uri)
+                                                } else if (item.uri != null && activeFingerprint.isNotBlank()) {
+                                                    viewModel.pullSafFile(
+                                                        item.uri,
+                                                        item.name,
+                                                        item.size,
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            lastClickedItemId = item.id
+                                            lastClickTime = now
+                                            if (mode == ExplorerMode.History) {
+                                                when {
+                                                    isCtrlOrMeta -> viewModel.toggleSelection(item.id)
+                                                    isShift -> viewModel.selectRange(item.id)
+                                                    else -> viewModel.selectSingle(item.id)
+                                                }
+                                            } else {
+                                                viewModel.selectSingle(item.id)
                                             }
                                         }
-                                    } else {
-                                        lastClickedItemId = item.id
-                                        lastClickTime = now
+                                    },
+                                    onSecondaryClick = {
                                         if (mode == ExplorerMode.History) {
-                                            when {
-                                                isCtrlOrMeta -> viewModel.toggleSelection(item.id)
-                                                isShift -> viewModel.selectRange(item.id)
-                                                else -> viewModel.selectSingle(item.id)
+                                            if (item.id !in selectedItemIds) {
+                                                viewModel.selectSingle(item.id)
                                             }
                                         } else {
                                             viewModel.selectSingle(item.id)
                                         }
-                                    }
-                                },
-                                onSecondaryClick = {
-                                    if (mode == ExplorerMode.History) {
-                                        if (item.id !in selectedItemIds) {
-                                            viewModel.selectSingle(item.id)
-                                        }
-                                    } else {
-                                        viewModel.selectSingle(item.id)
-                                    }
-                                },
-                                onOpen = {
-                                    val targetItems = if (isSelected && selectedItemIds.size > 1) {
-                                        displayedFiles.filter { it.id in selectedItemIds && !it.isAddFolderButton }
-                                    } else {
-                                        listOf(item)
-                                    }
-                                    targetItems.forEach { t ->
-                                        if (t.isDirectory) {
-                                            viewModel.drillDown(t.path, t.name, t.uri)
+                                    },
+                                    onOpen = {
+                                        val targetItems = if (isSelected && selectedItemIds.size > 1) {
+                                            displayedFiles.filter { it.id in selectedItemIds && !it.isAddFolderButton }
                                         } else {
-                                            openFileNative(t.path)
+                                            listOf(item)
                                         }
-                                    }
-                                },
-                                onOpenLocation = {
-                                    openFolderAndSelectNative(item.path)
-                                },
-                                onSendToPhone = {
-                                    val targetItems = if (isSelected && selectedItemIds.size > 1) {
-                                        displayedFiles.filter { it.id in selectedItemIds && !it.isAddFolderButton }
-                                    } else {
-                                        listOf(item)
-                                    }
-                                    val files = targetItems.filter { !it.isDirectory }.map { java.io.File(it.path) }
-                                    val folders = targetItems.filter { it.isDirectory }.map { java.io.File(it.path) }
-                                    coroutineScope.launch(Dispatchers.IO) {
-                                        if (files.isNotEmpty()) fileSender.sendFiles(files)
-                                        if (folders.isNotEmpty()) fileSender.sendFolders(folders)
-                                    }
-                                },
-                                onDelete = {
-                                    if (isSelected && selectedItemIds.size > 1) {
-                                        isBatchDeleteConfirmOpen = true
-                                    } else {
-                                        itemToDelete = item
-                                    }
-                                },
-                            )
+                                        targetItems.forEach { t ->
+                                            if (t.isDirectory) {
+                                                viewModel.drillDown(t.path, t.name, t.uri)
+                                            } else {
+                                                openFileNative(t.path)
+                                            }
+                                        }
+                                    },
+                                    onOpenLocation = {
+                                        openFolderAndSelectNative(item.path)
+                                    },
+                                    onSendToPhone = {
+                                        val targetItems = if (isSelected && selectedItemIds.size > 1) {
+                                            displayedFiles.filter { it.id in selectedItemIds && !it.isAddFolderButton }
+                                        } else {
+                                            listOf(item)
+                                        }
+                                        val files = targetItems.filter { !it.isDirectory }.map { java.io.File(it.path) }
+                                        val folders = targetItems.filter { it.isDirectory }.map { java.io.File(it.path) }
+                                        coroutineScope.launch(Dispatchers.IO) {
+                                            if (files.isNotEmpty()) fileSender.sendFiles(files)
+                                            if (folders.isNotEmpty()) fileSender.sendFolders(folders)
+                                        }
+                                    },
+                                    onDelete = {
+                                        if (isSelected && selectedItemIds.size > 1) {
+                                            isBatchDeleteConfirmOpen = true
+                                        } else {
+                                            itemToDelete = item
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 }
-            }
             }
 
             // === Row 2: Bottom Actions Dock ===

@@ -152,8 +152,7 @@ class SettingsController(
 
     // ---- Photo Backup ----
 
-    fun effectiveBackupRoot(prefs: PhotoBackupPrefs = photoBackupService.prefs.value): String =
-        prefs.backupRootDir.ifBlank { DesktopPhotoBackupFileWriter.defaultBackupRoot().absolutePath }
+    fun effectiveBackupRoot(prefs: PhotoBackupPrefs = photoBackupService.prefs.value): String = prefs.backupRootDir.ifBlank { DesktopPhotoBackupFileWriter.defaultBackupRoot().absolutePath }
 
     suspend fun setPhotoBackupEnabled(enabled: Boolean): FeatureAccessDecision {
         val decision = featureGate.evaluate(GatedFeature.AUTO_PHOTO_BACKUP)

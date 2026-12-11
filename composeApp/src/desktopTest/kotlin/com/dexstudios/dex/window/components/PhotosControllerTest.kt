@@ -134,7 +134,10 @@ class PhotosControllerTest {
             blobDir = tempDir.resolve("blobs").toFile(),
             nativeReader = { null },
             nativeTextWriter = { false },
-            nativePngWriter = { copiedPngs.add(it); true },
+            nativePngWriter = {
+                copiedPngs.add(it)
+                true
+            },
             awtReader = { null },
             awtTextWriter = { false },
             awtPngWriter = { false },

@@ -3,6 +3,8 @@ package com.dexstudios.dex.window.components
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.dexstudios.dex.core.data.ClipboardHistoryDataStore
 import com.dexstudios.dex.core.data.DataStoreEntitlementStorage
+import com.dexstudios.dex.core.data.DataStoreOfflineQueueStorage
+import com.dexstudios.dex.core.data.HandoffHistoryStore
 import com.dexstudios.dex.core.domain.clipboard.SmartChipKind
 import com.dexstudios.dex.core.domain.entitlement.EntitlementTier
 import com.dexstudios.dex.core.domain.entitlement.FeatureAccessDecision
@@ -15,8 +17,6 @@ import com.dexstudios.dex.core.network.storage.DataStoreClipboardHistoryStore
 import com.dexstudios.dex.core.network.storage.DataStoreEntitlementStore
 import com.dexstudios.dex.core.network.storage.DataStoreOfflineQueueStore
 import com.dexstudios.dex.core.network.storage.TimelineRepository
-import com.dexstudios.dex.core.data.DataStoreOfflineQueueStorage
-import com.dexstudios.dex.core.data.HandoffHistoryStore
 import com.dexstudios.dex.core.protocol.ClipboardPushPayload
 import com.dexstudios.dex.core.protocol.FieldNames
 import com.dexstudios.dex.platform.DesktopClipboardBridge
@@ -70,15 +70,27 @@ class ClipboardHubControllerTest {
         val bridge = DesktopClipboardBridge(
             blobDir = tempDir.resolve("blobs").toFile(),
             nativeReader = { null },
-            nativeTextWriter = { writtenTexts.add(it); true },
-            nativePngWriter = { writtenPngs.add(it); true },
+            nativeTextWriter = {
+                writtenTexts.add(it)
+                true
+            },
+            nativePngWriter = {
+                writtenPngs.add(it)
+                true
+            },
             awtReader = { null },
             awtTextWriter = { false },
             awtPngWriter = { false },
         )
         val launcher = DesktopHandoffLauncher(
-            browseHandler = { uri -> openedUris.add(uri); true },
-            mailHandler = { uri -> mailedUris.add(uri); true },
+            browseHandler = { uri ->
+                openedUris.add(uri)
+                true
+            },
+            mailHandler = { uri ->
+                mailedUris.add(uri)
+                true
+            },
         )
         val offlineQueue = OfflineQueueCoordinator(
             store = DataStoreOfflineQueueStore(DataStoreOfflineQueueStorage(ds)),

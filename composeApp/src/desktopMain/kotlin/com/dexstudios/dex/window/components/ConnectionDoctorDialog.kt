@@ -55,11 +55,7 @@ import org.koin.compose.koinInject
  * 1-click Run Diagnostics showing PASS / WARNING / FAIL checks and plain-English fix steps.
  */
 @Composable
-fun ConnectionDoctorDialog(
-    onDismiss: () -> Unit,
-    doctorService: ConnectionDoctorService = koinInject(),
-    discoveryEngine: DiscoveryEngine = koinInject(),
-) {
+fun ConnectionDoctorDialog(onDismiss: () -> Unit, doctorService: ConnectionDoctorService = koinInject(), discoveryEngine: DiscoveryEngine = koinInject()) {
     val scope = rememberCoroutineScope()
     val palette = applePalette()
     val doctorController = remember(doctorService, discoveryEngine) {
@@ -216,11 +212,7 @@ fun ConnectionDoctorDialog(
 }
 
 @Composable
-private fun DoctorCheckCard(
-    check: DiagnosticCheckResult,
-    actionLabel: String?,
-    onRunFix: () -> Unit,
-) {
+private fun DoctorCheckCard(check: DiagnosticCheckResult, actionLabel: String?, onRunFix: () -> Unit) {
     val palette = applePalette()
     val (badgeLabel, badgeColor) = when (check.severity) {
         DiagnosticSeverity.PASS -> "PASS" to palette.green.accessible
