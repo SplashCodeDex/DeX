@@ -112,18 +112,12 @@ class ProximityStateMachine(
      * Periodic evaluation tick handling BLE beacon timeout and automatic LAN fallback.
      * Returns a [ProximityTransition] ONLY when state changes.
      */
-    fun evaluateTick(
-        mode: WalkAwayProximityMode,
-        bleAvailable: Boolean,
-        isConnectedViaLan: Boolean,
-        isConnectedViaWan: Boolean,
-        nowMs: Long,
-    ): ProximityTransition? {
+    fun evaluateTick(mode: WalkAwayProximityMode, bleAvailable: Boolean, isConnectedViaLan: Boolean, isConnectedViaWan: Boolean, nowMs: Long): ProximityTransition? {
         if (mode == WalkAwayProximityMode.OFF) {
             return commitIfChanged(ProximityState.UNKNOWN, ProximityReason.LAN, nowMs)
         }
 
-        val useBle = (mode == WalkAwayProximityMode.BLE_AUTO || mode == WalkAwayProximityMode.BLE_ONLY) && bleAvailable
+        val useBle = mode == WalkAwayProximityMode.BLE_WITH_LAN_FALLBACK && bleAvailable
         if (useBle) {
             if (hasEverSeenBeacon) {
                 val elapsed = nowMs - lastMatchedBeaconMs
@@ -132,10 +126,7 @@ class ProximityStateMachine(
                 }
                 return null
             }
-            if (mode == WalkAwayProximityMode.BLE_ONLY) {
-                return commitIfChanged(ProximityState.UNKNOWN, ProximityReason.BLE, nowMs)
-            }
-            // BLE_AUTO fallback while waiting for a PC without Bluetooth hardware: use LAN state.
+            // BLE_WITH_LAN_FALLBACK while waiting for a PC without Bluetooth hardware: fall back to LAN state.
         }
 
         // Automatic "On the same network (LAN)" fallback

@@ -7,25 +7,46 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.OutOfQuotaPolicy
-import androidx.work.WorkManager
-import androidx.work.workDataOf
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton
+import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
+import com.dexstudios.dex.core.domain.handoff.HandoffParseResult
+import com.dexstudios.dex.core.domain.handoff.HandoffParser
 import com.dexstudios.dex.core.network.DiscoveredDevice
-import com.dexstudios.dex.network.*
+import com.dexstudios.dex.core.network.services.ClipboardHubService
+import com.dexstudios.dex.core.network.services.HandoffSendResult
+import com.dexstudios.dex.core.network.services.HandoffService
+import com.dexstudios.dex.network.AuthState
+import com.dexstudios.dex.network.ClientEngine
+import com.dexstudios.dex.network.DeviceConfig
+import com.dexstudios.dex.network.DeviceManager
+import com.dexstudios.dex.network.DiscoveryEngine
+import com.dexstudios.dex.network.PendingShareForwarder
+import com.dexstudios.dex.network.SafStorage
+import com.dexstudios.dex.network.UploadWorkRequestFactory
 import com.dexstudios.dex.ui.share.ShareTargetSheetContent
 import com.dexstudios.dex.ui.share.UploadProgressContent
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +64,7 @@ import timber.log.Timber
  * 1. Direct-send (shortcut tap with a target fingerprint) — no UI, enqueue and exit.
  * 2. In-activity translucent bottom sheet otherwise (Play-Store-safe, no overlay permission).
  *
+ * Accepts both file streams (`EXTRA_STREAM`) and plain text / URLs (`EXTRA_TEXT`).
  * The task is excluded from Recents (manifest) so the picker never lingers in the
  * recent-apps list like a regular activity.
  */
@@ -56,9 +78,12 @@ class ShareTargetActivity : ComponentActivity() {
     }
 
     private val sharedUris = mutableStateListOf<Uri>()
+    private var sharedText: String? = null
     private val discoveryEngine: DiscoveryEngine by inject()
     private val clientEngine: ClientEngine by inject()
     private val deviceConfig: DeviceConfig by inject()
+    private val clipboardHubService: ClipboardHubService by inject()
+    private val handoffService: HandoffService by inject()
 
     // True only while the bottom-sheet presentation is on screen.
     // The headless direct-send path must never finish on STOP — leaving the
@@ -73,11 +98,14 @@ class ShareTargetActivity : ComponentActivity() {
         ) { _ -> }
         notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
 
-        // Handle incoming intent
+        // Handle incoming intent (files or plain text / URLs)
         val incomingUris = mutableListOf<Uri>()
         when (intent?.action) {
             Intent.ACTION_SEND -> {
                 intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let { incomingUris.add(it) }
+                if (incomingUris.isEmpty()) {
+                    sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()?.takeIf { it.isNotEmpty() }
+                }
             }
 
             Intent.ACTION_SEND_MULTIPLE -> {
@@ -86,7 +114,8 @@ class ShareTargetActivity : ComponentActivity() {
         }
         sharedUris.addAll(incomingUris)
 
-        if (sharedUris.isEmpty()) {
+        val textPayload = sharedText
+        if (sharedUris.isEmpty() && textPayload == null) {
             Toast.makeText(this, getString(R.string.share_no_files), Toast.LENGTH_SHORT).show()
             finish()
             return
@@ -98,7 +127,17 @@ class ShareTargetActivity : ComponentActivity() {
             // key when the chooser drops custom extras. (Constant is an inlined string.)
             ?: intent?.getStringExtra("android.intent.extra.SHORTCUT_ID")
         if (targetFingerprint != null) {
-            resolveDirectTarget(targetFingerprint)
+            if (sharedUris.isNotEmpty()) {
+                resolveDirectTarget(targetFingerprint)
+            } else if (textPayload != null) {
+                val alias = DeviceManager.pairedAliases[targetFingerprint] ?: "Device"
+                sendSharedText(textPayload, targetFingerprint, alias, asHandoff = HandoffParser.parse(textPayload) is HandoffParseResult.Valid)
+            }
+            return
+        }
+
+        if (textPayload != null && sharedUris.isEmpty()) {
+            presentTextShareSheet(textPayload)
             return
         }
 
@@ -112,6 +151,133 @@ class ShareTargetActivity : ComponentActivity() {
         // like the back gesture: the panel is torn down immediately instead of
         // lingering over the launcher or rotting inside a backgrounded task.
         if (presentationActive) {
+            finish()
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    private fun presentTextShareSheet(text: String) {
+        presentationActive = true
+        val parsed = HandoffParser.parse(text)
+        val canHandoff = parsed is HandoffParseResult.Valid
+        setContent {
+            MaterialTheme {
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                var showSheet by remember { mutableStateOf(true) }
+                val discoveredDevices by discoveryEngine.devices.collectAsStateWithLifecycle()
+                val (trustedLocal, _) = remember(discoveredDevices) { partitionDevices(discoveredDevices) }
+                val targetDevice = trustedLocal.firstOrNull()
+                val targetFp = targetDevice?.info?.fingerprint ?: AuthState.pairedFingerprints.firstOrNull()
+                val targetAlias = targetDevice?.info?.alias
+                    ?: targetFp?.let { DeviceManager.pairedAliases[it] }
+                    ?: "Paired Device"
+
+                if (showSheet) {
+                    ModalBottomSheet(
+                        onDismissRequest = {
+                            showSheet = false
+                            finish()
+                        },
+                        sheetState = sheetState,
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 16.dp),
+                        ) {
+                            Text(
+                                text = "Send to DeX",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = text,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(20.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                if (canHandoff && targetFp != null) {
+                                    DeXButton(
+                                        onClick = {
+                                            showSheet = false
+                                            sendSharedText(text, targetFp, targetAlias, asHandoff = true)
+                                        },
+                                        modifier = Modifier.weight(1f).height(50.dp),
+                                        style = DeXButtonDefaults.pill,
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                    ) {
+                                        Text(
+                                            text = "Open on $targetAlias",
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                DeXButton(
+                                    onClick = {
+                                        showSheet = false
+                                        sendSharedText(text, targetFp, targetAlias, asHandoff = false)
+                                    },
+                                    modifier = Modifier.weight(1f).height(50.dp),
+                                    style = DeXButtonDefaults.pill,
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                ) {
+                                    Text(
+                                        text = "Copy to Clipboard",
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(16.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun sendSharedText(text: String, targetFingerprint: String?, targetAlias: String, asHandoff: Boolean) {
+        lifecycleScope.launch {
+            val message = if (asHandoff && targetFingerprint != null) {
+                when (
+                    handoffService.sendHandoff(
+                        targetFingerprint = targetFingerprint,
+                        targetAlias = targetAlias,
+                        rawInput = text,
+                        enqueueIfOffline = true,
+                    )
+                ) {
+                    is HandoffSendResult.Sent -> "Opened on $targetAlias"
+                    is HandoffSendResult.QueuedOffline -> "Queued link for $targetAlias"
+                    is HandoffSendResult.FailedDelivery -> "Could not reach $targetAlias"
+                    is HandoffSendResult.Rejected -> "Unsupported link format"
+                }
+            } else {
+                val res = clipboardHubService.onLocalTextCopied(
+                    text = text,
+                    sourceApp = "share_sheet",
+                    isSensitive = false,
+                    targetFingerprint = targetFingerprint,
+                )
+                when {
+                    res.syncedToPeer -> "Sent to $targetAlias clipboard"
+                    !targetFingerprint.isNullOrBlank() -> "Queued for $targetAlias (offline)"
+                    else -> "Saved to DeX Clipboard Hub"
+                }
+            }
+            Toast.makeText(this@ShareTargetActivity, message, Toast.LENGTH_SHORT).show()
             finish()
         }
     }
@@ -175,7 +341,7 @@ class ShareTargetActivity : ComponentActivity() {
 
     private fun partitionDevices(discovered: Map<String, DiscoveredDevice>): Pair<List<DiscoveredDevice>, List<DiscoveredDevice>> = discovered.values.partition { device ->
         AuthState.pairedFingerprints.contains(device.info.fingerprint) ||
-                (device.info.identityHash != null && device.info.identityHash == deviceConfig.identityHash)
+            (device.info.identityHash != null && device.info.identityHash == deviceConfig.identityHash)
     }
 
     /**

@@ -80,6 +80,7 @@ fun DeviceCarousel(
     onDeviceSelect: (DiscoveredDevice) -> Unit,
     onDeviceLongClick: (DiscoveredDevice) -> Unit,
     onAddDeviceClick: () -> Unit = {},
+    onTroubleshootClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     uploadState: UploadState = UploadState(),
     downloadState: DownloadState = DownloadState(),
@@ -89,7 +90,10 @@ fun DeviceCarousel(
         contentAlignment = Alignment.Center,
     ) {
         if (devices.isEmpty()) {
-            EmptyDiscoveryCarousel(backdrop = backdrop)
+            EmptyDiscoveryCarousel(
+                backdrop = backdrop,
+                onTroubleshootClick = onTroubleshootClick,
+            )
         } else {
             ConnectedDevicesCarousel(
                 devices = devices,
@@ -110,7 +114,7 @@ fun DeviceCarousel(
  * [DevicesMorphAnimation] and scaled up in the sheet.
  */
 @Composable
-private fun EmptyDiscoveryCarousel(backdrop: Backdrop?, modifier: Modifier = Modifier) {
+private fun EmptyDiscoveryCarousel(backdrop: Backdrop?, onTroubleshootClick: (() -> Unit)? = null, modifier: Modifier = Modifier) {
     val infiniteTransition = rememberInfiniteTransition(label = "pulseRing")
     val pulseScale by infiniteTransition.animateFloat(
         initialValue = 0.95f,
@@ -132,7 +136,7 @@ private fun EmptyDiscoveryCarousel(backdrop: Backdrop?, modifier: Modifier = Mod
         // Centered & Scaled Morph Animation Box
         Box(
             modifier = Modifier
-                .size(200.dp)
+                .size(if (onTroubleshootClick != null) 168.dp else 200.dp)
                 .graphicsLayer {
                     scaleX = pulseScale
                     scaleY = pulseScale
@@ -158,6 +162,28 @@ private fun EmptyDiscoveryCarousel(backdrop: Backdrop?, modifier: Modifier = Mod
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
             textAlign = TextAlign.Center,
         )
+        if (onTroubleshootClick != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            com.dexstudios.dex.core.designsystem.components.buttons.DeXButton(
+                onClick = onTroubleshootClick,
+                style = com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults.compact,
+                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+            ) {
+                Icon(
+                    painter = painterResource(DeXIcons.Wifi),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Connection Doctor",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
     }
 }
 

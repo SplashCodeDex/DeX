@@ -4,14 +4,35 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.animation.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -24,9 +45,24 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,10 +78,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Size
 import com.dexstudios.dex.R
+import com.dexstudios.dex.core.data.HandoffHistoryStore
 import com.dexstudios.dex.core.designsystem.components.bubbleFluidity
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXButton
 import com.dexstudios.dex.core.designsystem.components.buttons.DeXButtonDefaults
@@ -54,21 +92,47 @@ import com.dexstudios.dex.core.designsystem.components.glass.LiquidGlassPresets
 import com.dexstudios.dex.core.designsystem.components.island.DynamicFluidityConfig
 import com.dexstudios.dex.core.designsystem.components.overlay.ConfirmationDialog
 import com.dexstudios.dex.core.designsystem.icons.DeXIcons
+import com.dexstudios.dex.core.domain.clipboard.ClipboardHistoryItem
+import com.dexstudios.dex.core.domain.clipboard.SmartContextChip
+import com.dexstudios.dex.core.domain.handoff.HandoffParseResult
+import com.dexstudios.dex.core.domain.handoff.HandoffParser
+import com.dexstudios.dex.core.domain.timeline.TimelineDirection
+import com.dexstudios.dex.core.domain.timeline.TimelineEntry
+import com.dexstudios.dex.core.domain.timeline.TimelineEntryType
+import com.dexstudios.dex.core.domain.timeline.TimelineFilter
+import com.dexstudios.dex.core.network.services.ClipboardHubService
+import com.dexstudios.dex.core.network.storage.TimelineRepository
+import com.dexstudios.dex.network.ClipboardSyncManager
+import com.dexstudios.dex.network.HandoffLauncher
+import com.dexstudios.dex.network.SafStorage
 import com.dexstudios.dex.network.TransferHistory
 import com.dexstudios.dex.network.TransferRecord
 import com.dexstudios.dex.ui.util.Formatters
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
-import java.util.Calendar
+import org.koin.compose.koinInject
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = rememberLazyListState()) {
     val context = LocalContext.current
-    val allItems by TransferHistory.items.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+
+    val timelineRepository: TimelineRepository = koinInject()
+    val clipboardHubService: ClipboardHubService = koinInject()
+    val handoffLauncher: HandoffLauncher = koinInject()
+    val handoffStore: HandoffHistoryStore = koinInject()
+
+    val allTransfers by TransferHistory.items.collectAsStateWithLifecycle()
+    val allClips by clipboardHubService.items.collectAsStateWithLifecycle()
+    val allHandoffs by handoffStore.records.collectAsStateWithLifecycle()
+
     val search = HistoryState.searchQuery
+    val categoryFilter = HistoryState.categoryFilter
+    val deviceFilter = HistoryState.deviceFilter
     val dirFilter = HistoryState.directionFilter
     val typeFilter = HistoryState.typeFilter
     val sortOrder = HistoryState.sortOrder
@@ -76,54 +140,33 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
     val isFilterVisible = HistoryState.isFilterVisible
     val isSearchExpanded = HistoryState.isSearchExpanded
 
-    val items = remember(allItems, search, dirFilter, typeFilter, sortOrder) {
-        allItems.asSequence()
-            .filter { it.name.contains(search, ignoreCase = true) }
-            .filter {
-                when (dirFilter) {
-                    HistoryDirection.ALL -> true
-                    HistoryDirection.SENT -> it.direction == "sent"
-                    HistoryDirection.RECEIVED -> it.direction == "received"
-                }
-            }
-            .filter {
-                if (typeFilter == HistoryType.ALL) {
-                    true
-                } else {
-                    getHistoryType(it.name) == typeFilter
-                }
-            }
-            .sortedWith { a, b ->
-                when (sortOrder) {
-                    HistorySort.DATE_DESC -> b.timestamp.compareTo(a.timestamp)
-                    HistorySort.SIZE_DESC -> b.size.compareTo(a.size)
-                    HistorySort.NAME_ASC -> a.name.compareTo(b.name, ignoreCase = true)
-                }
-            }
-            .toList()
+    LaunchedEffect(search, categoryFilter, dirFilter, deviceFilter) {
+        timelineRepository.setFilter(
+            TimelineFilterHelper.toTimelineFilter(
+                category = categoryFilter,
+                direction = dirFilter,
+                deviceFingerprint = deviceFilter,
+                query = search,
+            ),
+        )
     }
 
-    val groupedItems = remember(items) {
-        val calendar = Calendar.getInstance()
-        calendar.set(Calendar.HOUR_OF_DAY, 0)
-        calendar.set(Calendar.MINUTE, 0)
-        calendar.set(Calendar.SECOND, 0)
-        calendar.set(Calendar.MILLISECOND, 0)
-
-        val startOfToday = calendar.timeInMillis
-        val startOfYesterday = startOfToday - 86400000L
-        val startOfThisWeek = startOfToday - (6 * 86400000L)
-
-        items.groupBy {
-            when {
-                it.timestamp >= startOfToday -> "Today"
-                it.timestamp >= startOfYesterday -> "Yesterday"
-                it.timestamp >= startOfThisWeek -> "This Week"
-                else -> "Older"
-            }
-        }
+    val rawGroups by timelineRepository.timelineGroups.collectAsStateWithLifecycle(initialValue = emptyList())
+    val groupedItems = remember(rawGroups, typeFilter, sortOrder) {
+        TimelineFilterHelper.applyExtraFiltersAndSort(
+            groups = rawGroups,
+            typeFilter = typeFilter,
+            sortOrder = sortOrder,
+            fileTypeClassifier = ::getHistoryType,
+        )
     }
-    val groupOrder = listOf("Today", "Yesterday", "This Week", "Older")
+    val visibleEntries = remember(groupedItems) { groupedItems.flatMap { it.entries } }
+
+    val availableDevices = remember(allTransfers, allClips, allHandoffs) {
+        TimelineFilterHelper.extractDeviceChips(timelineRepository.query(TimelineFilter()))
+    }
+    val transferById = remember(allTransfers) { allTransfers.associateBy { it.id } }
+    val clipById = remember(allClips) { allClips.associateBy { it.id } }
 
     var showClearConfirm by remember { mutableStateOf(false) }
     var selectedIds by rememberSaveable { mutableStateOf(setOf<String>()) }
@@ -154,10 +197,44 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
     }
     val collapseThreshold = 200f
 
+    fun deleteEntry(entry: TimelineEntry) {
+        when (entry.type) {
+            TimelineEntryType.TRANSFER -> TransferHistory.delete(context, entry.id)
+            TimelineEntryType.CLIPBOARD -> scope.launch { clipboardHubService.delete(entry.id) }
+            TimelineEntryType.HANDOFF -> Unit
+        }
+    }
+
+    fun openTimelineEntry(entry: TimelineEntry) {
+        when (entry.type) {
+            TimelineEntryType.TRANSFER -> {
+                val record = transferById[entry.id] ?: entry.toTransferRecordFallback()
+                openRecord(context, record, onShowLightbox = { lightboxRecord = record })
+            }
+
+            TimelineEntryType.CLIPBOARD -> {
+                val clip = clipById[entry.id]
+                val text = clip?.text ?: entry.title.takeIf { it.isNotBlank() }
+                if (!text.isNullOrBlank()) {
+                    ClipboardSyncManager.applyRemoteText(context, text)
+                    Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            TimelineEntryType.HANDOFF -> {
+                val url = entry.actionUri ?: entry.subtitle
+                val parsed = HandoffParser.parse(url, title = entry.title)
+                if (parsed !is HandoffParseResult.Valid || !handoffLauncher.launch(parsed.handoff)) {
+                    Toast.makeText(context, "Cannot open link", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     Box(
         modifier = modifier
-        .fillMaxSize()
-        .clip(RoundedCornerShape(24.dp)),
+            .fillMaxSize()
+            .clip(RoundedCornerShape(24.dp)),
     ) {
         Box(
             modifier = Modifier
@@ -205,7 +282,7 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                         Row {
                             LiquidGlassIconButton(
                                 onClick = {
-                                    val allIds = items.map { it.id }.toSet()
+                                    val allIds = visibleEntries.map { it.id }.toSet()
                                     selectedIds = if (selectedIds.size == allIds.size) emptySet() else allIds
                                 },
                                 width = 44.dp,
@@ -213,7 +290,7 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                 backdrop = contentBackdrop,
                                 config = LiquidGlassPresets.IconButton,
                             ) {
-                                Icon(painterResource(if (selectedIds.size == items.size) DeXIcons.CheckCircle else DeXIcons.CheckCircleOutlined), null)
+                                Icon(painterResource(if (selectedIds.size == visibleEntries.size) DeXIcons.CheckCircle else DeXIcons.CheckCircleOutlined), null)
                             }
                             LiquidGlassIconButton(
                                 onClick = { showBulkDeleteConfirm = true },
@@ -287,7 +364,6 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                         Icon(painterResource(DeXIcons.MoreVert), null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                                     }
                                     DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
-                                        // Sort Submenu
                                         var showSortSubmenu by remember { mutableStateOf(false) }
                                         DropdownMenuItem(
                                             text = { Text("Sort by...") },
@@ -295,7 +371,7 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                             leadingIcon = { Icon(painterResource(DeXIcons.Sort), null, modifier = Modifier.size(18.dp)) },
                                             trailingIcon = { Icon(painterResource(DeXIcons.ExpandMore), null, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = -90f }) },
                                         )
-                                        if (items.isNotEmpty()) {
+                                        if (visibleEntries.isNotEmpty()) {
                                             DropdownMenuItem(
                                                 text = { Text(stringResource(R.string.history_clear_all)) },
                                                 onClick = {
@@ -312,10 +388,10 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                                                     text = {
                                                         Text(
                                                             when (order) {
-                                                        HistorySort.DATE_DESC -> "Newest"
-                                                        HistorySort.SIZE_DESC -> "Largest"
-                                                        HistorySort.NAME_ASC -> "A-Z"
-                                                    },
+                                                                HistorySort.DATE_DESC -> "Newest"
+                                                                HistorySort.SIZE_DESC -> "Largest"
+                                                                HistorySort.NAME_ASC -> "A-Z"
+                                                            },
                                                         )
                                                     },
                                                     onClick = {
@@ -333,37 +409,100 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                         }
                     }
 
+                    // Primary Unified Timeline Category Chips (All / Files / Clips / Links)
+                    if (!isSearchExpanded) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 20.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            TimelineCategoryFilter.entries.forEach { category ->
+                                HistoryFilterChip(
+                                    label = category.label,
+                                    selected = categoryFilter == category,
+                                    onClick = { HistoryState.categoryFilter = category },
+                                )
+                            }
+                        }
+                    }
+
+                    // Expandable Secondary Filter Chips (Direction + Devices + File Types)
                     AnimatedVisibility(
                         visible = isFilterVisible && !isSearchExpanded,
                         enter = expandVertically() + fadeIn(),
                         exit = shrinkVertically() + fadeOut(),
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            HistoryDirection.entries.forEach { dir ->
-                                HistoryFilterChip(label = dir.name.lowercase().replaceFirstChar { it.uppercase() }, selected = dirFilter == dir, onClick = { HistoryState.directionFilter = dir })
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                HistoryDirection.entries.forEach { dir ->
+                                    HistoryFilterChip(
+                                        label = dir.name.lowercase().replaceFirstChar { it.uppercase() },
+                                        selected = dirFilter == dir,
+                                        onClick = { HistoryState.directionFilter = dir },
+                                    )
+                                }
+                                if (categoryFilter == TimelineCategoryFilter.ALL || categoryFilter == TimelineCategoryFilter.FILES) {
+                                    Box(
+                                        modifier = Modifier
+                                            .height(16.dp)
+                                            .width(1.dp)
+                                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                            .align(Alignment.CenterVertically),
+                                    )
+                                    HistoryType.entries.forEach { type ->
+                                        HistoryFilterChip(
+                                            label = type.name.lowercase().replaceFirstChar { it.uppercase() },
+                                            selected = typeFilter == type,
+                                            onClick = { HistoryState.typeFilter = type },
+                                        )
+                                    }
+                                }
                             }
-                            Box(modifier = Modifier.height(16.dp).width(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)).align(Alignment.CenterVertically))
-                            HistoryType.entries.forEach { type ->
-                                HistoryFilterChip(label = type.name.lowercase().replaceFirstChar { it.uppercase() }, selected = typeFilter == type, onClick = { HistoryState.typeFilter = type })
+
+                            if (availableDevices.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 20.dp, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    HistoryFilterChip(
+                                        label = "All Devices",
+                                        selected = deviceFilter == null,
+                                        onClick = { HistoryState.deviceFilter = null },
+                                    )
+                                    availableDevices.forEach { (fp, alias) ->
+                                        HistoryFilterChip(
+                                            label = alias,
+                                            selected = deviceFilter == fp,
+                                            onClick = {
+                                                HistoryState.deviceFilter = if (deviceFilter == fp) null else fp
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            if (items.isEmpty()) {
+            if (visibleEntries.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 32.dp)) {
                         Icon(painterResource(DeXIcons.History), null, modifier = Modifier.size(80.dp).graphicsLayer { alpha = 0.2f }, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = if (search.isNotBlank()) "No matching records" else stringResource(R.string.history_empty),
+                            text = if (search.isNotBlank()) "No matching timeline items" else stringResource(R.string.history_empty),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center,
@@ -371,150 +510,175 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                     }
                 }
             } else {
+                val topContentPad = if (isFilterVisible && !isSearchExpanded) statusBarHeight + 250.dp else statusBarHeight + 204.dp
                 if (viewMode == HistoryViewMode.LIST) {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = statusBarHeight + 200.dp, bottom = 88.dp - navBarInset),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topContentPad, bottom = 88.dp - navBarInset),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        groupOrder.forEach { label ->
-                            val groupItems = groupedItems[label] ?: emptyList()
-                            if (groupItems.isNotEmpty()) {
-                                stickyHeader(key = label) {
-                                    Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 8.dp)) {
-                                        Text(text = label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                    }
-                                }
-                                items(groupItems, key = { it.id }, contentType = { "history_row" }) { record ->
-                                    var showItemMenu by remember { mutableStateOf(false) }
-                                    val isSelected = selectedIds.contains(record.id)
-
-                                    // confirmValueChange is deprecated without replacement; the
-                                    // swipe-veto behavior here is intentional, so suppress the warning.
-                                    @Suppress("DEPRECATION")
-                                    val dismissState = rememberSwipeToDismissBoxState(
-                                        confirmValueChange = { value ->
-                                            if (value == SwipeToDismissBoxValue.EndToStart) {
-                                                TransferHistory.delete(context, record.id)
-                                                true
-                                            } else if (value == SwipeToDismissBoxValue.StartToEnd) {
-                                                val uri = record.uri?.toUri()
-                                                if (uri != null) {
-                                                    runCatching {
-                                                        val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull() ?: "application/octet-stream"
-                                                        val intent = Intent(Intent.ACTION_SEND).apply {
-                                                            setDataAndType(uri, mime)
-                                                            putExtra(Intent.EXTRA_STREAM, uri)
-                                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                        }
-                                                        context.startActivity(
-                                                            Intent.createChooser(intent, "Share file").apply {
-                                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                        },
-                                                        )
-                                                    }.onFailure {
-                                                        Toast.makeText(context, "Unable to share file", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
-                                                false
-                                            } else {
-                                                false
-                                            }
-                                        },
+                        groupedItems.forEach { group ->
+                            stickyHeader(key = group.label) {
+                                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 8.dp)) {
+                                    Text(
+                                        text = group.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
                                     )
+                                }
+                            }
+                            items(
+                                items = group.entries,
+                                key = { "${it.type.name}:${it.id}" },
+                                contentType = { it.type.name },
+                            ) { entry ->
+                                val isSelected = selectedIds.contains(entry.id)
+                                val record = if (entry.type == TimelineEntryType.TRANSFER) {
+                                    transferById[entry.id] ?: entry.toTransferRecordFallback()
+                                } else {
+                                    null
+                                }
+                                val clip = if (entry.type == TimelineEntryType.CLIPBOARD) clipById[entry.id] else null
 
-                                    SwipeToDismissBox(
-                                        state = dismissState,
-                                        backgroundContent = {
-                                            val color = when (dismissState.dismissDirection) {
-                                                SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-                                                SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.error.copy(alpha = 0.2f)
-                                                else -> Color.Transparent
+                                var showItemMenu by remember { mutableStateOf(false) }
+
+                                @Suppress("DEPRECATION")
+                                val dismissState = rememberSwipeToDismissBoxState(
+                                    confirmValueChange = { value ->
+                                        if (value == SwipeToDismissBoxValue.EndToStart && entry.type != TimelineEntryType.HANDOFF) {
+                                            deleteEntry(entry)
+                                            true
+                                        } else if (value == SwipeToDismissBoxValue.StartToEnd && record != null) {
+                                            val uri = record.uri?.toUri()
+                                            if (uri != null) {
+                                                shareUri(context, uri)
                                             }
-                                            val alignment = when (dismissState.dismissDirection) {
-                                                SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
-                                                SwipeToDismissBoxValue.EndToStart -> Alignment.CenterEnd
-                                                else -> Alignment.Center
-                                            }
-                                            val icon = when (dismissState.dismissDirection) {
-                                                SwipeToDismissBoxValue.StartToEnd -> DeXIcons.IosShare
-                                                SwipeToDismissBoxValue.EndToStart -> DeXIcons.Delete
-                                                else -> null
-                                            }
-                                            Box(
-                                                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(color).padding(horizontal = 24.dp),
-                                                contentAlignment = alignment,
-                                            ) {
-                                                icon?.let {
-                                                    Icon(
-                                                        painterResource(it),
-                                                        null,
-                                                        tint = if (alignment ==
-                                                    Alignment.CenterStart
-                                                        ) {
+                                            false
+                                        } else {
+                                            false
+                                        }
+                                    },
+                                )
+
+                                SwipeToDismissBox(
+                                    state = dismissState,
+                                    backgroundContent = {
+                                        val color = when (dismissState.dismissDirection) {
+                                            SwipeToDismissBoxValue.StartToEnd -> if (record != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else Color.Transparent
+                                            SwipeToDismissBoxValue.EndToStart -> if (entry.type != TimelineEntryType.HANDOFF) MaterialTheme.colorScheme.error.copy(alpha = 0.2f) else Color.Transparent
+                                            else -> Color.Transparent
+                                        }
+                                        val alignment = when (dismissState.dismissDirection) {
+                                            SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
+                                            SwipeToDismissBoxValue.EndToStart -> Alignment.CenterEnd
+                                            else -> Alignment.Center
+                                        }
+                                        val icon = when (dismissState.dismissDirection) {
+                                            SwipeToDismissBoxValue.StartToEnd -> if (record != null) DeXIcons.IosShare else null
+                                            SwipeToDismissBoxValue.EndToStart -> if (entry.type != TimelineEntryType.HANDOFF) DeXIcons.Delete else null
+                                            else -> null
+                                        }
+                                        Box(
+                                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(color).padding(horizontal = 24.dp),
+                                            contentAlignment = alignment,
+                                        ) {
+                                            icon?.let {
+                                                Icon(
+                                                    painterResource(it),
+                                                    null,
+                                                    tint = if (alignment == Alignment.CenterStart) {
                                                         MaterialTheme.colorScheme.primary
                                                     } else {
                                                         MaterialTheme.colorScheme.error
                                                     },
-                                                    )
-                                                }
+                                                )
                                             }
-                                        },
-                                        modifier = Modifier.animateItem(),
-                                    ) {
-                                        HistoryRow(
-                                            record = record,
-                                            isSelected = isSelected,
-                                            isSelectionMode = selectionActive,
-                                            onClick = {
-                                                if (selectionActive) {
-                                                    selectedIds = if (isSelected) selectedIds - record.id else selectedIds + record.id
-                                                } else {
-                                                    openRecord(context, record, onShowLightbox = { lightboxRecord = record })
-                                                }
-                                            },
-                                            onLongClick = {
-                                                if (!selectionActive) selectedIds = setOf(record.id) else showItemMenu = true
-                                            },
-                                            onThumbnailClick = {
-                                                lightboxRecord = record
-                                            },
-                                        )
-                                    }
+                                        }
+                                    },
+                                    modifier = Modifier.animateItem(),
+                                ) {
+                                    when (entry.type) {
+                                        TimelineEntryType.TRANSFER -> {
+                                            val rec = record!!
+                                            HistoryRow(
+                                                record = rec,
+                                                isSelected = isSelected,
+                                                isSelectionMode = selectionActive,
+                                                onClick = {
+                                                    if (selectionActive) {
+                                                        selectedIds = if (isSelected) selectedIds - entry.id else selectedIds + entry.id
+                                                    } else {
+                                                        openRecord(context, rec, onShowLightbox = { lightboxRecord = rec })
+                                                    }
+                                                },
+                                                onLongClick = {
+                                                    if (!selectionActive) selectedIds = setOf(entry.id) else showItemMenu = true
+                                                },
+                                                onThumbnailClick = { lightboxRecord = rec },
+                                            )
+                                        }
 
-                                    if (showItemMenu) {
-                                        DropdownMenu(expanded = showItemMenu, onDismissRequest = { showItemMenu = false }) {
-                                            DropdownMenuItem(text = { Text("Delete") }, onClick = {
+                                        TimelineEntryType.CLIPBOARD -> {
+                                            TimelineClipboardRow(
+                                                entry = entry,
+                                                clip = clip,
+                                                isSelected = isSelected,
+                                                isSelectionMode = selectionActive,
+                                                onClick = {
+                                                    if (selectionActive) {
+                                                        selectedIds = if (isSelected) selectedIds - entry.id else selectedIds + entry.id
+                                                    } else {
+                                                        openTimelineEntry(entry)
+                                                    }
+                                                },
+                                                onLongClick = {
+                                                    if (!selectionActive) selectedIds = setOf(entry.id) else showItemMenu = true
+                                                },
+                                                onChipClick = { chip ->
+                                                    if (!handoffLauncher.launchSmartChip(chip)) {
+                                                        Toast.makeText(context, "Unable to open ${chip.label}", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                },
+                                            )
+                                        }
+
+                                        TimelineEntryType.HANDOFF -> {
+                                            TimelineHandoffRow(
+                                                entry = entry,
+                                                onClick = { openTimelineEntry(entry) },
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (showItemMenu && record != null) {
+                                    DropdownMenu(expanded = showItemMenu, onDismissRequest = { showItemMenu = false }) {
+                                        DropdownMenuItem(
+                                            text = { Text("Delete") },
+                                            onClick = {
                                                 TransferHistory.delete(context, record.id)
                                                 showItemMenu = false
-                                            }, leadingIcon = { Icon(painterResource(DeXIcons.Close), null, modifier = Modifier.size(18.dp)) })
-                                            DropdownMenuItem(text = { Text("Share") }, onClick = {
-                                                val uri = record.uri?.toUri()
-                                                if (uri != null) {
-                                                    runCatching {
-                                                        val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull() ?: "application/octet-stream"
-                                                        val intent = Intent(Intent.ACTION_SEND).apply {
-                                                            setDataAndType(uri, mime)
-                                                            putExtra(Intent.EXTRA_STREAM, uri)
-                                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                        }
-                                                        context.startActivity(
-                                                            Intent.createChooser(intent, "Share file").apply {
-                                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                        },
-                                                        )
-                                                    }.onFailure {
-                                                        Toast.makeText(context, "Unable to share file", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
+                                            },
+                                            leadingIcon = { Icon(painterResource(DeXIcons.Close), null, modifier = Modifier.size(18.dp)) },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Share") },
+                                            onClick = {
+                                                record.uri?.toUri()?.let { shareUri(context, it) }
                                                 showItemMenu = false
-                                            }, leadingIcon = { Icon(painterResource(DeXIcons.IosShare), null, modifier = Modifier.size(18.dp)) })
-                                            DropdownMenuItem(text = { Text("Open Folder") }, onClick = {
+                                            },
+                                            leadingIcon = { Icon(painterResource(DeXIcons.IosShare), null, modifier = Modifier.size(18.dp)) },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Open Folder") },
+                                            onClick = {
                                                 record.uri?.toUri()?.let { openFolderOf(context, it) }
                                                 showItemMenu = false
-                                            }, leadingIcon = { Icon(painterResource(DeXIcons.Folder), null, modifier = Modifier.size(18.dp)) })
-                                        }
+                                            },
+                                            leadingIcon = { Icon(painterResource(DeXIcons.Folder), null, modifier = Modifier.size(18.dp)) },
+                                        )
                                     }
                                 }
                             }
@@ -525,35 +689,63 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                         columns = GridCells.Adaptive(minSize = 120.dp),
                         state = gridState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = statusBarHeight + 200.dp, bottom = 88.dp - navBarInset),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topContentPad, bottom = 88.dp - navBarInset),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        groupOrder.forEach { label ->
-                            val groupItems = groupedItems[label] ?: emptyList()
-                            if (groupItems.isNotEmpty()) {
-                                item(key = "grid_header_$label", span = { GridItemSpan(maxLineSpan) }) {
-                                    Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 8.dp)) {
-                                        Text(text = label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                    }
-                                }
-                                items(groupItems, key = { it.id }, contentType = { "history_grid_cell" }) { record ->
-                                    val isSelected = selectedIds.contains(record.id)
-                                    HistoryGridItem(
-                                        record = record,
-                                        isSelected = isSelected,
-                                        isSelectionMode = selectionActive,
-                                        onClick = {
-                                            if (selectionActive) {
-                                                selectedIds = if (isSelected) selectedIds - record.id else selectedIds + record.id
-                                            } else {
-                                                openRecord(context, record, onShowLightbox = { lightboxRecord = record })
-                                            }
-                                        },
-                                        onLongClick = {
-                                            if (!selectionActive) selectedIds = setOf(record.id)
-                                        },
+                        groupedItems.forEach { group ->
+                            item(key = "grid_header_${group.label}", span = { GridItemSpan(maxLineSpan) }) {
+                                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 8.dp)) {
+                                    Text(
+                                        text = group.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
                                     )
+                                }
+                            }
+                            items(
+                                items = group.entries,
+                                key = { "grid:${it.type.name}:${it.id}" },
+                                contentType = { "grid_${it.type.name}" },
+                            ) { entry ->
+                                val isSelected = selectedIds.contains(entry.id)
+                                when (entry.type) {
+                                    TimelineEntryType.TRANSFER -> {
+                                        val rec = transferById[entry.id] ?: entry.toTransferRecordFallback()
+                                        HistoryGridItem(
+                                            record = rec,
+                                            isSelected = isSelected,
+                                            isSelectionMode = selectionActive,
+                                            onClick = {
+                                                if (selectionActive) {
+                                                    selectedIds = if (isSelected) selectedIds - entry.id else selectedIds + entry.id
+                                                } else {
+                                                    openRecord(context, rec, onShowLightbox = { lightboxRecord = rec })
+                                                }
+                                            },
+                                            onLongClick = {
+                                                if (!selectionActive) selectedIds = setOf(entry.id)
+                                            },
+                                        )
+                                    }
+
+                                    TimelineEntryType.CLIPBOARD, TimelineEntryType.HANDOFF -> {
+                                        TimelineTextGridItem(
+                                            entry = entry,
+                                            isSelected = isSelected,
+                                            onClick = {
+                                                if (selectionActive) {
+                                                    selectedIds = if (isSelected) selectedIds - entry.id else selectedIds + entry.id
+                                                } else {
+                                                    openTimelineEntry(entry)
+                                                }
+                                            },
+                                            onLongClick = {
+                                                if (!selectionActive) selectedIds = setOf(entry.id)
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -571,6 +763,7 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                 isDestructive = true,
                 onConfirm = {
                     TransferHistory.clear(context)
+                    scope.launch { clipboardHubService.clearAll(keepPinned = true) }
                     showClearConfirm = false
                 },
                 onCancel = { showClearConfirm = false },
@@ -580,12 +773,22 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
         if (showBulkDeleteConfirm) {
             ConfirmationDialog(
                 title = "Delete ${selectedIds.size} records?",
-                message = "This will permanently remove these records from your history.",
+                message = "This will permanently remove these records from your timeline.",
                 confirmButtonText = "Delete",
                 cancelButtonText = stringResource(R.string.cancel),
                 isDestructive = true,
                 onConfirm = {
-                    selectedIds.forEach { id -> TransferHistory.delete(context, id) }
+                    val toDelete = selectedIds.toSet()
+                    toDelete.forEach { id ->
+                        TransferHistory.delete(context, id)
+                    }
+                    scope.launch {
+                        toDelete.forEach { id ->
+                            if (clipById.containsKey(id)) {
+                                clipboardHubService.delete(id)
+                            }
+                        }
+                    }
                     selectedIds = emptySet()
                     showBulkDeleteConfirm = false
                 },
@@ -600,6 +803,39 @@ fun HistoryScreen(modifier: Modifier = Modifier, listState: LazyListState = reme
                 backdrop = contentBackdrop,
             )
         }
+    }
+}
+
+private fun TimelineEntry.toTransferRecordFallback(): TransferRecord = TransferRecord(
+    id = id,
+    name = title,
+    size = byteSize ?: 0L,
+    timestamp = timestampMillis,
+    direction = when (direction) {
+        TimelineDirection.SENT -> "sent"
+        TimelineDirection.RECEIVED -> "received"
+        TimelineDirection.LOCAL -> "local"
+    },
+    uri = payloadRef,
+    peerDevice = deviceAlias.ifBlank { null },
+    status = subtitle.ifBlank { "success" },
+)
+
+private fun shareUri(context: Context, uri: Uri) {
+    runCatching {
+        val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull() ?: "application/octet-stream"
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            setDataAndType(uri, mime)
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(
+            Intent.createChooser(intent, "Share file").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+        )
+    }.onFailure {
+        Toast.makeText(context, "Unable to share file", Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -630,12 +866,227 @@ private fun HistoryFilterChip(label: String, selected: Boolean, onClick: () -> U
 }
 
 @Composable
+private fun TimelineClipboardRow(
+    entry: TimelineEntry,
+    clip: ClipboardHistoryItem?,
+    isSelected: Boolean,
+    isSelectionMode: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onChipClick: (SmartContextChip) -> Unit,
+) {
+    val chips = clip?.chips.orEmpty()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(
+                if (isSelected) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                },
+            )
+            .bubbleFluidity(targetScale = 0.98f, pullFactor = DynamicFluidityConfig.PULL_FACTOR)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (isSelectionMode) {
+                Icon(
+                    painter = painterResource(if (isSelected) DeXIcons.CheckCircle else DeXIcons.CheckCircleOutlined),
+                    contentDescription = null,
+                    tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.padding(end = 12.dp).size(20.dp),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(DeXIcons.Clipboard),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = entry.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val sub = listOfNotNull(
+                    "Clipboard",
+                    entry.deviceAlias.takeIf { it.isNotBlank() },
+                    if (clip?.pinned == true) "Pinned" else null,
+                ).joinToString(" · ")
+                Text(
+                    text = sub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (chips.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                chips.forEach { chip ->
+                    DeXButton(
+                        onClick = { onChipClick(chip) },
+                        style = DeXButtonDefaults.compact,
+                        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                    ) {
+                        Text(
+                            text = chip.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimelineHandoffRow(entry: TimelineEntry, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .bubbleFluidity(targetScale = 0.98f, pullFactor = DynamicFluidityConfig.PULL_FACTOR)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(DeXIcons.Send),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = entry.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = listOfNotNull(
+                    "Handoff",
+                    entry.deviceAlias.takeIf { it.isNotBlank() },
+                    entry.subtitle.takeIf { it.isNotBlank() && it != entry.title },
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = "Open",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun TimelineTextGridItem(entry: TimelineEntry, isSelected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val isClip = entry.type == TimelineEntryType.CLIPBOARD
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                if (isSelected) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                },
+            )
+            .bubbleFluidity(targetScale = 0.95f, pullFactor = DynamicFluidityConfig.PULL_FACTOR)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .aspectRatio(1f)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(if (isClip) DeXIcons.Clipboard else DeXIcons.Send),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(30.dp),
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = entry.title,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        Text(
+            text = if (isClip) "Clip" else "Handoff",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
 private fun HistoryRow(record: TransferRecord, isSelected: Boolean = false, isSelectionMode: Boolean = false, onClick: () -> Unit, onLongClick: () -> Unit, onThumbnailClick: () -> Unit) {
     val isSent = record.direction == "sent"
     val fileIcon = remember(record.name) { getFileIcon(record.name) }
     val type = remember(record.name) { getHistoryType(record.name) }
     val hasThumbnail = (type == HistoryType.IMAGES || type == HistoryType.VIDEOS) && record.uri != null
-    val isFailed = record.status != "success"
+    val isFailed = record.status != "success" && record.status != "File" && record.status.isNotBlank()
 
     Row(
         modifier = Modifier
@@ -645,10 +1096,10 @@ private fun HistoryRow(record: TransferRecord, isSelected: Boolean = false, isSe
                 if (isSelected) {
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                 } else if (isFailed) {
-                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f)
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-            },
+                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                },
             )
             .graphicsLayer { alpha = if (isFailed && !isSelected) 0.6f else 1f }
             .bubbleFluidity(targetScale = 0.98f, pullFactor = DynamicFluidityConfig.PULL_FACTOR)
@@ -672,10 +1123,10 @@ private fun HistoryRow(record: TransferRecord, isSelected: Boolean = false, isSe
                     if (isFailed) {
                         MaterialTheme.colorScheme.error.copy(alpha = 0.12f)
                     } else if (isSent) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                } else {
-                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
-                },
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                    },
                 )
                 .clickable(enabled = hasThumbnail, onClick = onThumbnailClick),
             contentAlignment = Alignment.Center,
@@ -690,7 +1141,7 @@ private fun HistoryRow(record: TransferRecord, isSelected: Boolean = false, isSe
                         .crossfade(true)
                         .build()
                 }
-                coil3.compose.AsyncImage(
+                AsyncImage(
                     model = imageRequest,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
@@ -707,10 +1158,10 @@ private fun HistoryRow(record: TransferRecord, isSelected: Boolean = false, isSe
                     tint = if (isFailed) {
                         MaterialTheme.colorScheme.error
                     } else if (isSent) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                },
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    },
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -765,7 +1216,7 @@ private fun HistoryGridItem(record: TransferRecord, isSelected: Boolean = false,
     val fileIcon = remember(record.name) { getFileIcon(record.name) }
     val type = remember(record.name) { getHistoryType(record.name) }
     val hasThumbnail = (type == HistoryType.IMAGES || type == HistoryType.VIDEOS) && record.uri != null
-    val isFailed = record.status != "success"
+    val isFailed = record.status != "success" && record.status != "File" && record.status.isNotBlank()
 
     Column(
         modifier = Modifier
@@ -775,10 +1226,10 @@ private fun HistoryGridItem(record: TransferRecord, isSelected: Boolean = false,
                 if (isSelected) {
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                 } else if (isFailed) {
-                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f)
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-            },
+                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                },
             )
             .graphicsLayer { alpha = if (isFailed && !isSelected) 0.6f else 1f }
             .bubbleFluidity(targetScale = 0.95f, pullFactor = DynamicFluidityConfig.PULL_FACTOR)
@@ -795,10 +1246,10 @@ private fun HistoryGridItem(record: TransferRecord, isSelected: Boolean = false,
                     if (isFailed) {
                         MaterialTheme.colorScheme.error.copy(alpha = 0.12f)
                     } else if (isSent) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                } else {
-                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
-                },
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                    },
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -812,7 +1263,7 @@ private fun HistoryGridItem(record: TransferRecord, isSelected: Boolean = false,
                         .crossfade(true)
                         .build()
                 }
-                coil3.compose.AsyncImage(
+                AsyncImage(
                     model = imageRequest,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
@@ -826,10 +1277,10 @@ private fun HistoryGridItem(record: TransferRecord, isSelected: Boolean = false,
                     tint = if (isFailed) {
                         MaterialTheme.colorScheme.error
                     } else if (isSent) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                },
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    },
                     modifier = Modifier.size(32.dp),
                 )
             }
@@ -884,7 +1335,7 @@ private fun HistoryGridItem(record: TransferRecord, isSelected: Boolean = false,
 
 private fun openFolderOf(context: Context, fileUri: Uri) {
     try {
-        val dexFolderUri = com.dexstudios.dex.network.SafStorage.getDownloadsDexUri(context)
+        val dexFolderUri = SafStorage.getDownloadsDexUri(context)
         val targetUri = dexFolderUri ?: fileUri
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(targetUri, "vnd.android.document/directory")
@@ -892,10 +1343,10 @@ private fun openFolderOf(context: Context, fileUri: Uri) {
         }
         context.startActivity(
             Intent.createChooser(intent, "Open Folder").apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        },
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
         )
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         Toast.makeText(context, "No app found to open folders", Toast.LENGTH_SHORT).show()
     }
 }
@@ -909,7 +1360,6 @@ private fun openRecord(context: Context, record: TransferRecord, onShowLightbox:
 
     val uri = uriStr.toUri()
 
-    // Handle Demo/Dummy files (android.resource://)
     if (uri.scheme == "android.resource") {
         val type = getHistoryType(record.name)
         if (type == HistoryType.IMAGES || type == HistoryType.VIDEOS) {
@@ -922,7 +1372,7 @@ private fun openRecord(context: Context, record: TransferRecord, onShowLightbox:
 
     try {
         val mimeType = runCatching { context.contentResolver.getType(uri) }.getOrNull()
-            ?: context.contentResolver.getType(uri) // Retry if first failed
+            ?: context.contentResolver.getType(uri)
             ?: "application/octet-stream"
 
         val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -930,12 +1380,12 @@ private fun openRecord(context: Context, record: TransferRecord, onShowLightbox:
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(intent)
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         Toast.makeText(context, context.getString(R.string.history_open_failed), Toast.LENGTH_SHORT).show()
     }
 }
 
-private fun getHistoryType(fileName: String): HistoryType {
+internal fun getHistoryType(fileName: String): HistoryType {
     val ext = fileName.substringAfterLast('.', "").lowercase()
     return when (ext) {
         "jpg", "jpeg", "png", "webp", "gif", "bmp" -> HistoryType.IMAGES

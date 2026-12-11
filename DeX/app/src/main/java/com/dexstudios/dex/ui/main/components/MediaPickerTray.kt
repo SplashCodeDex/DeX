@@ -288,18 +288,19 @@ fun MediaPickerTray(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = "Device Storage Access",
+                        text = androidx.compose.ui.res.stringResource(com.dexstudios.dex.R.string.onboarding_step_media_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
                     )
 
                     Spacer(modifier = Modifier.height(4.dp))
 
                     Text(
-                        text = "Allow access to easily select and share your photos, audio, and files",
+                        text = androidx.compose.ui.res.stringResource(com.dexstudios.dex.R.string.onboarding_step_media_desc),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         textAlign = TextAlign.Center,
                     )
 

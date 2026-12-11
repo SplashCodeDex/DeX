@@ -130,11 +130,14 @@ class MessageHandler(
         handlerScope.coroutineContext.cancelChildren()
     }
 
-    private fun currentPeerFingerprint(fallbackIp: String): String =
-        peerFingerprintProvider?.invoke()?.takeIf { it.isNotBlank() } ?: fallbackIp
+    private fun currentPeerFingerprint(fallbackIp: String): String = peerFingerprintProvider?.invoke()?.takeIf { it.isNotBlank() } ?: fallbackIp
 
-    private fun currentPeerAlias(): String =
-        peerAliasProvider?.invoke()?.takeIf { it.isNotBlank() } ?: "Paired Device"
+    private fun currentPeerAlias(): String = peerAliasProvider?.invoke()?.takeIf { it.isNotBlank() } ?: "Paired Device"
+
+    private inline fun <reified T> decodePayload(element: JsonElement): T? {
+        val obj = element as? JsonObject ?: return null
+        return ProtocolEnvelope.decodePayload<T>(obj)
+    }
 
     fun handleMessage(text: String, senderIp: String, senderPort: Int) {
         try {
@@ -193,21 +196,21 @@ class MessageHandler(
 
                 // ---- Wave 1–2 Roadmap Message Families (strictly trust-gated above) ----
                 MessageTypes.HELLO_CAPS -> {
-                    val payload = ProtocolEnvelope.decodePayload<HelloCapsPayload>(dataElement)
+                    val payload = decodePayload<HelloCapsPayload>(dataElement)
                     if (payload != null) {
                         capabilityRegistry?.recordRemoteHello(peerFp, payload)
                     }
                 }
 
                 MessageTypes.CLIPBOARD_PUSH -> {
-                    val payload = ProtocolEnvelope.decodePayload<ClipboardPushPayload>(dataElement)
+                    val payload = decodePayload<ClipboardPushPayload>(dataElement)
                     if (payload != null) {
                         handleClipboardPush(peerFp, peerAlias, payload)
                     }
                 }
 
                 MessageTypes.HANDOFF_OPEN -> {
-                    val payload = ProtocolEnvelope.decodePayload<HandoffOpenPayload>(dataElement)
+                    val payload = decodePayload<HandoffOpenPayload>(dataElement)
                     if (payload != null) {
                         handoffService?.let { svc ->
                             handlerScope.launch { svc.handleInboundHandoff(peerFp, peerAlias, payload) }
@@ -216,7 +219,7 @@ class MessageHandler(
                 }
 
                 MessageTypes.NOTIF_POST -> {
-                    val payload = ProtocolEnvelope.decodePayload<NotifPostPayload>(dataElement)
+                    val payload = decodePayload<NotifPostPayload>(dataElement)
                     if (payload != null) {
                         notificationMirrorService?.let { svc ->
                             handlerScope.launch { svc.handleNotifPost(peerFp, payload) }
@@ -225,7 +228,7 @@ class MessageHandler(
                 }
 
                 MessageTypes.NOTIF_UPDATE -> {
-                    val payload = ProtocolEnvelope.decodePayload<NotifPostPayload>(dataElement)
+                    val payload = decodePayload<NotifPostPayload>(dataElement)
                     if (payload != null) {
                         notificationMirrorService?.let { svc ->
                             handlerScope.launch { svc.handleNotifUpdate(peerFp, payload) }
@@ -234,7 +237,7 @@ class MessageHandler(
                 }
 
                 MessageTypes.NOTIF_DISMISS -> {
-                    val payload = ProtocolEnvelope.decodePayload<NotifDismissPayload>(dataElement)
+                    val payload = decodePayload<NotifDismissPayload>(dataElement)
                     if (payload != null) {
                         DeXNotificationListenerService.dismissRemote(payload.key)
                         notificationMirrorService?.let { svc ->
@@ -244,7 +247,7 @@ class MessageHandler(
                 }
 
                 MessageTypes.NOTIF_REPLY -> {
-                    val payload = ProtocolEnvelope.decodePayload<NotifReplyPayload>(dataElement)
+                    val payload = decodePayload<NotifReplyPayload>(dataElement)
                     if (payload != null) {
                         DeXNotificationListenerService.replyRemote(payload)
                         notificationMirrorService?.handleInboundReply(peerFp, payload)
@@ -252,14 +255,14 @@ class MessageHandler(
                 }
 
                 MessageTypes.NOTIF_HOLD_STATE -> {
-                    val payload = ProtocolEnvelope.decodePayload<NotifHoldStatePayload>(dataElement)
+                    val payload = decodePayload<NotifHoldStatePayload>(dataElement)
                     if (payload != null) {
                         notificationMirrorService?.handleInboundHoldState(payload)
                     }
                 }
 
                 MessageTypes.PROXIMITY_STATE -> {
-                    val payload = ProtocolEnvelope.decodePayload<ProximityStatePayload>(dataElement)
+                    val payload = decodePayload<ProximityStatePayload>(dataElement)
                     if (payload != null) {
                         notificationMirrorService?.let { svc ->
                             handlerScope.launch { svc.handleProximityState(peerFp, payload) }
@@ -268,7 +271,7 @@ class MessageHandler(
                 }
 
                 MessageTypes.PHOTOS_LIST -> {
-                    val payload = ProtocolEnvelope.decodePayload<PhotosListRequestPayload>(dataElement)
+                    val payload = decodePayload<PhotosListRequestPayload>(dataElement)
                     if (payload != null) {
                         photoGalleryService?.handleInboundListRequest(peerFp, payload)
                         onPhotosListRequest?.invoke(peerFp, payload)
@@ -276,7 +279,7 @@ class MessageHandler(
                 }
 
                 MessageTypes.PHOTOS_LIST_REPLY -> {
-                    val payload = ProtocolEnvelope.decodePayload<PhotosListReplyPayload>(dataElement)
+                    val payload = decodePayload<PhotosListReplyPayload>(dataElement)
                     if (payload != null) {
                         photoGalleryService?.let { svc ->
                             handlerScope.launch { svc.handlePhotosListReply(payload) }
@@ -285,7 +288,7 @@ class MessageHandler(
                 }
 
                 MessageTypes.PHOTOS_THUMBS -> {
-                    val payload = ProtocolEnvelope.decodePayload<PhotosThumbsRequestPayload>(dataElement)
+                    val payload = decodePayload<PhotosThumbsRequestPayload>(dataElement)
                     if (payload != null) {
                         photoGalleryService?.handleInboundThumbsRequest(peerFp, payload)
                         onPhotosThumbsRequest?.invoke(peerFp, payload)
@@ -293,7 +296,7 @@ class MessageHandler(
                 }
 
                 MessageTypes.PHOTOS_BACKUP_MANIFEST -> {
-                    val payload = ProtocolEnvelope.decodePayload<PhotosBackupManifestPayload>(dataElement)
+                    val payload = decodePayload<PhotosBackupManifestPayload>(dataElement)
                     if (payload != null) {
                         photoBackupService?.let { svc ->
                             handlerScope.launch { svc.handleBackupManifest(peerFp, payload) }
@@ -302,21 +305,21 @@ class MessageHandler(
                 }
 
                 MessageTypes.PHOTOS_BACKUP_ACK -> {
-                    val payload = ProtocolEnvelope.decodePayload<PhotosBackupAckPayload>(dataElement)
+                    val payload = decodePayload<PhotosBackupAckPayload>(dataElement)
                     if (payload != null) {
                         photoBackupService?.handleInboundBackupAck(peerFp, payload)
                     }
                 }
 
                 MessageTypes.MEDIA_STATE -> {
-                    val payload = ProtocolEnvelope.decodePayload<MediaStatePayload>(dataElement)
+                    val payload = decodePayload<MediaStatePayload>(dataElement)
                     if (payload != null) {
                         mediaContinuityService?.handleInboundMediaState(peerFp, payload)
                     }
                 }
 
                 MessageTypes.MEDIA_COMMAND -> {
-                    val payload = ProtocolEnvelope.decodePayload<MediaCommandPayload>(dataElement)
+                    val payload = decodePayload<MediaCommandPayload>(dataElement)
                     if (payload != null) {
                         mediaContinuityService?.let { svc ->
                             handlerScope.launch { svc.handleInboundMediaCommand(peerFp, payload) }
@@ -325,21 +328,21 @@ class MessageHandler(
                 }
 
                 MessageTypes.PLAY_ON_PHONE_OFFER -> {
-                    val payload = ProtocolEnvelope.decodePayload<PlayOnPhoneOfferPayload>(dataElement)
+                    val payload = decodePayload<PlayOnPhoneOfferPayload>(dataElement)
                     if (payload != null) {
                         mediaContinuityService?.handleInboundPlayOnPhoneOffer(peerFp, payload)
                     }
                 }
 
                 MessageTypes.PLAY_ON_PHONE_START -> {
-                    val payload = ProtocolEnvelope.decodePayload<PlayOnPhoneStartPayload>(dataElement)
+                    val payload = decodePayload<PlayOnPhoneStartPayload>(dataElement)
                     if (payload != null) {
                         mediaContinuityService?.handleInboundPlayOnPhoneStart(peerFp, payload)
                     }
                 }
 
                 MessageTypes.TELEMETRY -> {
-                    val payload = ProtocolEnvelope.decodePayload<TelemetryPayload>(dataElement)
+                    val payload = decodePayload<TelemetryPayload>(dataElement)
                     if (payload != null) {
                         batteryMonitorService?.onRemoteTelemetry(peerFp, peerAlias, payload)
                     }
@@ -353,7 +356,7 @@ class MessageHandler(
 
                 MessageTypes.MIRROR_CONFIG -> {
                     if (!PausedFeatures.isPaused(PausedFeatures.SCREEN_MIRROR)) {
-                        val cfg = ProtocolEnvelope.decodePayload<MirrorConfigPayload>(dataElement)
+                        val cfg = decodePayload<MirrorConfigPayload>(dataElement)
                         onMirrorControl?.invoke(type, cfg)
                     }
                 }

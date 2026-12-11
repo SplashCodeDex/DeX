@@ -32,6 +32,7 @@ import com.dexstudios.dex.network.DeviceConfig
 import com.dexstudios.dex.network.WebSocketClientService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.component.KoinComponent
@@ -43,13 +44,7 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /** Summary returned by one Auto Photo Backup pass. */
-data class PhotoBackupRunResult(
-    val blockedReason: BackupBlockedReason? = null,
-    val scanned: Int = 0,
-    val uploaded: Int = 0,
-    val skipped: Int = 0,
-    val failed: Int = 0,
-)
+data class PhotoBackupRunResult(val blockedReason: BackupBlockedReason? = null, val scanned: Int = 0, val uploaded: Int = 0, val skipped: Int = 0, val failed: Int = 0)
 
 /**
  * Pure-logic Auto Photo Backup coordinator (Phase 6, Pro feature):
@@ -134,17 +129,27 @@ class PhotoBackupCoordinator(
             )
         }
 
-        val manifestSent = photoBackupService.sendBackupManifest(targetFp, manifestEntries, requestId)
-        val acceptedSet: Set<String> = if (manifestSent) {
-            val ack = withTimeoutOrNull(ackWaitTimeoutMs) {
-                photoBackupService.inboundBackupAcks.firstOrNull { (_, payload) -> payload.requestId == requestId }?.second
+        val ackDeferred = kotlinx.coroutines.CompletableDeferred<com.dexstudios.dex.core.protocol.PhotosBackupAckPayload>()
+        val ackListener = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            photoBackupService.inboundBackupAcks.collect { (_, payload) ->
+                if (payload.requestId == requestId) {
+                    ackDeferred.complete(payload)
+                }
             }
-            ack?.acceptedIds?.toSet() ?: plan.toBackup.map { it.candidate.mediaId }.toSet()
-        } else {
-            return@withContext PhotoBackupRunResult(
-                blockedReason = BackupBlockedReason.OFFLINE,
-                scanned = mediaItems.size,
-            )
+        }
+        val manifestSent = photoBackupService.sendBackupManifest(targetFp, manifestEntries, requestId)
+        val acceptedSet: Set<String> = try {
+            if (manifestSent) {
+                val ack = withTimeoutOrNull(ackWaitTimeoutMs) { ackDeferred.await() }
+                ack?.acceptedIds?.toSet() ?: plan.toBackup.map { it.candidate.mediaId }.toSet()
+            } else {
+                return@withContext PhotoBackupRunResult(
+                    blockedReason = BackupBlockedReason.OFFLINE,
+                    scanned = mediaItems.size,
+                )
+            }
+        } finally {
+            ackListener.cancel()
         }
 
         var uploaded = 0
@@ -320,13 +325,7 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) :
         }
     }
 
-    private suspend fun uploadBackupAsset(
-        targetFingerprint: String,
-        relativePath: String,
-        mimeType: String,
-        size: Long,
-        stream: InputStream,
-    ): Boolean {
+    private suspend fun uploadBackupAsset(targetFingerprint: String, relativePath: String, mimeType: String, size: Long, stream: InputStream): Boolean {
         val ip = webSocketClientService.connectedIp ?: return false
         val port = webSocketClientService.connectedPort
         val quicPort = webSocketClientService.connectedQuicPort

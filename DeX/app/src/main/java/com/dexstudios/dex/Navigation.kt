@@ -1,8 +1,15 @@
 package com.dexstudios.dex
 
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
@@ -38,22 +45,39 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.dexstudios.dex.core.data.ClipboardHistoryDataStore
 import com.dexstudios.dex.core.designsystem.components.glass.*
 import com.dexstudios.dex.core.designsystem.components.island.*
 import com.dexstudios.dex.core.designsystem.icons.DeXIcons
+import com.dexstudios.dex.core.domain.entitlement.EntitlementTier
+import com.dexstudios.dex.core.domain.entitlement.FeatureGate
 import com.dexstudios.dex.core.network.DeXPorts
 import com.dexstudios.dex.core.network.DiscoveredDevice
 import com.dexstudios.dex.core.network.RegisterDto
+import com.dexstudios.dex.core.network.services.BatteryMonitorService
+import com.dexstudios.dex.core.network.services.ClipboardHubService
+import com.dexstudios.dex.core.network.services.ConnectionDoctorService
+import com.dexstudios.dex.core.network.services.NotificationMirrorService
+import com.dexstudios.dex.core.network.services.PhotoBackupService
+import com.dexstudios.dex.media.ActiveAndroidPlayOnPhone
+import com.dexstudios.dex.mirror.ScreenMirrorCaptureService
 import com.dexstudios.dex.network.*
+import com.dexstudios.dex.notifications.DeXNotificationListenerService
 import com.dexstudios.dex.ui.components.*
 import com.dexstudios.dex.ui.components.SheetSearchIsland
 import com.dexstudios.dex.ui.components.island.*
+import com.dexstudios.dex.ui.continuity.ClipboardHubDialog
+import com.dexstudios.dex.ui.continuity.ConnectionDoctorDialog
+import com.dexstudios.dex.ui.continuity.ContinuitySettingsDialog
+import com.dexstudios.dex.ui.continuity.NotificationAccessDisclosureDialog
+import com.dexstudios.dex.ui.continuity.PlayOnPhonePlayerDialog
 import com.dexstudios.dex.ui.history.HistoryScreen
 import com.dexstudios.dex.ui.history.HistoryState
 import com.dexstudios.dex.ui.main.MainScreen
@@ -105,18 +129,43 @@ fun MainNavigation(onDismiss: () -> Unit = {}) {
     val messageHandler: MessageHandler = koinInject()
     val viewModel: MainScreenViewModel = koinViewModel()
     val deviceConfig: DeviceConfig = koinInject()
+    val featureGate: FeatureGate = koinInject()
+    val connectionDoctorService: ConnectionDoctorService = koinInject()
+    val clipboardHubService: ClipboardHubService = koinInject()
+    val notificationMirrorService: NotificationMirrorService = koinInject()
+    val photoBackupService: PhotoBackupService = koinInject()
+    val batteryMonitorService: BatteryMonitorService = koinInject()
+    val clipboardHistoryDataStore: ClipboardHistoryDataStore = koinInject()
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val discoveredDevices = (uiState as? MainScreenUiState.Success)?.data ?: emptyList()
     val uploadState by viewModel.clientEngine.uploadState.collectAsStateWithLifecycle()
     val downloadState by TcpDownloadService.downloadState.collectAsStateWithLifecycle()
     val googleProfile by deviceConfig.googleProfileFlow.collectAsStateWithLifecycle()
+    val entitlement by featureGate.entitlementFlow.collectAsStateWithLifecycle()
+    val clipboardItems by viewModel.clipboardItems.collectAsStateWithLifecycle()
+    val isIncognito by viewModel.clipboardIncognito.collectAsStateWithLifecycle()
+    val activePlayOnPhone by viewModel.activePlayOnPhone.collectAsStateWithLifecycle()
 
     var selectedDevice by remember { mutableStateOf<DiscoveredDevice?>(null) }
     var showPairingModal by remember { mutableStateOf(false) }
+    var showConnectionDoctor by remember { mutableStateOf(false) }
+    var showContinuitySettings by remember { mutableStateOf(false) }
+    var showNotificationDisclosure by remember { mutableStateOf(false) }
+    var showClipboardHub by remember { mutableStateOf(false) }
+    var playOnPhoneDialogSession by remember { mutableStateOf<ActiveAndroidPlayOnPhone?>(null) }
+    var openTimelineTrigger by remember { mutableIntStateOf(0) }
     var activeExpandedMode by remember { mutableStateOf(SheetExpandedMode.Photos) }
     var lastMediaMode by remember { mutableStateOf(SheetExpandedMode.Photos) }
     var bottomRightMode by remember { mutableStateOf(BottomRightButtonMode.Profile) }
+
+    LaunchedEffect(activePlayOnPhone?.sessionId) {
+        if (activePlayOnPhone != null) {
+            playOnPhoneDialogSession = activePlayOnPhone
+        } else {
+            playOnPhoneDialogSession = null
+        }
+    }
 
     LaunchedEffect(activeExpandedMode) {
         if (activeExpandedMode != SheetExpandedMode.History) {
@@ -243,26 +292,74 @@ fun MainNavigation(onDismiss: () -> Unit = {}) {
             }
     }
 
+    val mediaProjectionManager = remember {
+        context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
+    }
+    val mirrorCaptureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            val captureAudio = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO,
+            ) == PackageManager.PERMISSION_GRANTED
+            ScreenMirrorCaptureService.startCapture(
+                context = context,
+                resultCode = result.resultCode,
+                data = data,
+                captureAudio = captureAudio,
+            )
+        } else {
+            Toast.makeText(context, "Screen mirroring cancelled", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     // Keep selections until durable enqueue succeeds, including manifest publication.
     var isEnqueuingUpload by remember { mutableStateOf(false) }
-    val sendFilesToTarget: (DiscoveredDevice, List<Uri>) -> Unit = { target, uris ->
+    val queueOfflineOrWarn: (String, List<Uri>, String) -> Unit = { targetFp, uris, label ->
         if (uris.isNotEmpty() && !isEnqueuingUpload) {
             val pendingUris = uris.toList()
             isEnqueuingUpload = true
             scope.launch {
                 try {
-                    val urisJson = withContext(Dispatchers.IO) { Json.encodeToString(pendingUris.map { it.toString() }) }
-                    viewModel.clientEngine.activeWorkId = UploadWorkRequestFactory.enqueue(context, target, urisJson)
+                    val count = viewModel.enqueueUrisForOfflinePeer(targetFp, pendingUris)
                     selectedMediaUris.removeAll(pendingUris.toSet())
                     isCounterBigIslandExpanded = false
-                    Toast.makeText(context, "Queued ${pendingUris.size} item(s)", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Queued $count item(s) — $label", Toast.LENGTH_SHORT).show()
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Timber.e(e, "Cannot queue selected files")
+                    Timber.e(e, "Cannot queue offline items")
                     Toast.makeText(context, "Could not queue files. Your selection is retained.", Toast.LENGTH_LONG).show()
                 } finally {
                     isEnqueuingUpload = false
+                }
+            }
+        }
+    }
+    val sendFilesToTarget: (DiscoveredDevice, List<Uri>) -> Unit = { target, uris ->
+        if (uris.isNotEmpty() && !isEnqueuingUpload) {
+            if ((target.viaWan || target.viaRoster) && !viewModel.canUseWanRelay()) {
+                queueOfflineOrWarn(target.info.fingerprint, uris, "waiting for LAN (WAN requires Pro)")
+            } else {
+                val pendingUris = uris.toList()
+                isEnqueuingUpload = true
+                scope.launch {
+                    try {
+                        val urisJson = withContext(Dispatchers.IO) { Json.encodeToString(pendingUris.map { it.toString() }) }
+                        viewModel.clientEngine.activeWorkId = UploadWorkRequestFactory.enqueue(context, target, urisJson)
+                        selectedMediaUris.removeAll(pendingUris.toSet())
+                        isCounterBigIslandExpanded = false
+                        Toast.makeText(context, "Queued ${pendingUris.size} item(s)", Toast.LENGTH_SHORT).show()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Timber.e(e, "Cannot queue selected files")
+                        Toast.makeText(context, "Could not queue files. Your selection is retained.", Toast.LENGTH_LONG).show()
+                    } finally {
+                        isEnqueuingUpload = false
+                    }
                 }
             }
         }
@@ -332,9 +429,14 @@ fun MainNavigation(onDismiss: () -> Unit = {}) {
         var showPreviewDevices by remember { mutableStateOf(false) }
         val effectiveDevices = if (showPreviewDevices) previewMockDevices else discoveredDevices
 
-        // Predictive back gesture handling for expanded overlays (profile/search/devices/tabs/selection)
+        // Predictive back gesture handling for expanded overlays (dialogs/profile/search/devices/tabs/selection)
         PredictiveBackHandler(
-            enabled = isCounterBigIslandExpanded ||
+            enabled = showNotificationDisclosure ||
+                showConnectionDoctor ||
+                showContinuitySettings ||
+                showClipboardHub ||
+                playOnPhoneDialogSession != null ||
+                isCounterBigIslandExpanded ||
                 selectedMediaUris.isNotEmpty() ||
                 TopIslandState.isAnyProfileExpanded ||
                 HistoryState.isSearchExpanded ||
@@ -343,7 +445,17 @@ fun MainNavigation(onDismiss: () -> Unit = {}) {
         ) { progressFlow ->
             try {
                 progressFlow.collect { /* progress */ }
-                if (isCounterBigIslandExpanded) {
+                if (showNotificationDisclosure) {
+                    showNotificationDisclosure = false
+                } else if (showConnectionDoctor) {
+                    showConnectionDoctor = false
+                } else if (showContinuitySettings) {
+                    showContinuitySettings = false
+                } else if (showClipboardHub) {
+                    showClipboardHub = false
+                } else if (playOnPhoneDialogSession != null) {
+                    playOnPhoneDialogSession = null
+                } else if (isCounterBigIslandExpanded) {
                     isCounterBigIslandExpanded = false
                 } else if (selectedMediaUris.isNotEmpty()) {
                     if (isCounterPillExpanded) {
@@ -375,6 +487,12 @@ fun MainNavigation(onDismiss: () -> Unit = {}) {
             modifier = Modifier.zIndex(if (TopIslandState.isProfileExpanded) 3f else 0f),
             onDismiss = onDismiss,
             sheetContent = { expansionFraction, currentTier, halfHeightDp, expandTo, collapseToHalf ->
+                LaunchedEffect(openTimelineTrigger) {
+                    if (openTimelineTrigger > 0) {
+                        activeExpandedMode = SheetExpandedMode.History
+                        expandTo(SheetTier.High)
+                    }
+                }
                 // Automatically cycle roller button to History when expanding History, and reset to Profile when fully collapsed
                 val targetRollerMode = remember(expansionFraction, activeExpandedMode) {
                     when {
@@ -571,6 +689,7 @@ fun MainNavigation(onDismiss: () -> Unit = {}) {
                                             showPairingModal = true
                                         },
                                         onAddDeviceClick = { showPairingModal = true },
+                                        onTroubleshootClick = { showConnectionDoctor = true },
                                         uploadState = uploadState,
                                         downloadState = downloadState,
                                     )
@@ -616,6 +735,13 @@ fun MainNavigation(onDismiss: () -> Unit = {}) {
                                                 val target = selectedDevice ?: discoveredDevices.firstOrNull()
                                                 if (target != null) {
                                                     sendFilesToTarget(target, uris)
+                                                } else {
+                                                    val offlineFp = AuthState.pairedFingerprints.firstOrNull()
+                                                    if (offlineFp != null) {
+                                                        queueOfflineOrWarn(offlineFp, uris, "will auto-send when online")
+                                                    } else {
+                                                        showPairingModal = true
+                                                    }
                                                 }
                                                 collapseToHalf()
                                             },
@@ -799,7 +925,13 @@ fun MainNavigation(onDismiss: () -> Unit = {}) {
                                         sendFilesToTarget(target, selectedMediaUris.toList())
                                         collapseToHalf()
                                     } else {
-                                        showPairingModal = true
+                                        val offlineFp = AuthState.pairedFingerprints.firstOrNull()
+                                        if (offlineFp != null) {
+                                            queueOfflineOrWarn(offlineFp, selectedMediaUris.toList(), "will auto-send when online")
+                                            collapseToHalf()
+                                        } else {
+                                            showPairingModal = true
+                                        }
                                     }
                                 },
                                 onSendToDevice = { device ->
@@ -1012,7 +1144,7 @@ fun MainNavigation(onDismiss: () -> Unit = {}) {
                                                     IslandContentState.NAME_PILL_PROFILE -> {
                                                         ProfileNamePillContent(
                                                             profile = googleProfile,
-                                                            isPro = false,
+                                                            isPro = entitlement.tier == EntitlementTier.PRO,
                                                         )
                                                     }
 
@@ -1115,6 +1247,13 @@ fun MainNavigation(onDismiss: () -> Unit = {}) {
                         .layerBackdrop(contentBackdrop),
                 ) {
                     MainScreen(
+                        contentPadding = paddingValues,
+                        onOpenClipboardHub = { showClipboardHub = true },
+                        onOpenConnectionDoctor = { showConnectionDoctor = true },
+                        onOpenSettings = { showContinuitySettings = true },
+                        onOpenNotificationDisclosure = { showNotificationDisclosure = true },
+                        onOpenTimeline = { openTimelineTrigger++ },
+                        onOpenPlayOnPhone = { session -> playOnPhoneDialogSession = session },
                         modifier = Modifier.graphicsLayer {
                             val scale = 1f - (expansionFraction * 0.05f)
                             scaleX = scale
@@ -1192,6 +1331,104 @@ fun MainNavigation(onDismiss: () -> Unit = {}) {
                 onDismiss = {
                     showPairingModal = false
                 },
+            )
+        }
+
+        if (showClipboardHub) {
+            ClipboardHubDialog(
+                items = clipboardItems,
+                isIncognito = isIncognito,
+                canPin = viewModel.canPinClipboardItems(),
+                onToggleIncognito = { enabled -> viewModel.toggleClipboardIncognito(enabled) },
+                onCopyClip = { clip ->
+                    if (viewModel.copyClipToDeviceClipboard(context, clip)) {
+                        Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Image clip stored in Hub", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onChipClick = { chip ->
+                    if (!viewModel.launchSmartChip(chip)) {
+                        Toast.makeText(context, "Unable to open ${chip.label}", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onTogglePin = { clip ->
+                    viewModel.togglePinClipboardItem(
+                        item = clip,
+                        onUpgradeRequired = {
+                            Toast.makeText(context, "DeX Pro unlocks Unlimited Clipboard History & Pins", Toast.LENGTH_SHORT).show()
+                        },
+                    )
+                },
+                onReorderPins = { orderedIds -> viewModel.reorderPinnedClips(orderedIds) },
+                onDeleteClip = { id -> viewModel.deleteClipboardItem(id) },
+                onClearAll = { viewModel.clearRecentClipboardItems() },
+                onDismiss = { showClipboardHub = false },
+                modifier = Modifier.zIndex(105f),
+            )
+        }
+
+        if (showContinuitySettings) {
+            ContinuitySettingsDialog(
+                deviceConfig = deviceConfig,
+                featureGate = featureGate,
+                photoBackupService = photoBackupService,
+                notificationMirrorService = notificationMirrorService,
+                clipboardHubService = clipboardHubService,
+                clipboardHistoryDataStore = clipboardHistoryDataStore,
+                batteryMonitorService = batteryMonitorService,
+                isConnectedToPeer = viewModel.isSessionTrusted(),
+                onOpenNotificationDisclosure = { showNotificationDisclosure = true },
+                onOpenConnectionDoctor = { showConnectionDoctor = true },
+                onStartScreenMirroring = {
+                    val captureIntent = mediaProjectionManager?.createScreenCaptureIntent()
+                    if (captureIntent != null) {
+                        mirrorCaptureLauncher.launch(captureIntent)
+                    } else {
+                        Toast.makeText(context, "Screen mirroring unavailable on this device", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onStopScreenMirroring = {
+                    ScreenMirrorCaptureService.stopCapture(context)
+                },
+                onDismiss = { showContinuitySettings = false },
+                modifier = Modifier.zIndex(108f),
+            )
+        }
+
+        if (showConnectionDoctor) {
+            ConnectionDoctorDialog(
+                connectionDoctorService = connectionDoctorService,
+                discoveryEngine = viewModel.discoveryEngine,
+                onDismiss = { showConnectionDoctor = false },
+                modifier = Modifier.zIndex(112f),
+            )
+        }
+
+        playOnPhoneDialogSession?.let { activeSession ->
+            PlayOnPhonePlayerDialog(
+                session = activeSession,
+                onStop = {
+                    viewModel.stopPlayOnPhone(activeSession.sessionId)
+                    playOnPhoneDialogSession = null
+                },
+                onMinimize = { playOnPhoneDialogSession = null },
+                modifier = Modifier.zIndex(115f),
+            )
+        }
+
+        if (showNotificationDisclosure) {
+            NotificationAccessDisclosureDialog(
+                onContinue = {
+                    showNotificationDisclosure = false
+                    runCatching {
+                        context.startActivity(DeXNotificationListenerService.buildNotificationSettingsIntent())
+                    }.onFailure {
+                        Toast.makeText(context, "Unable to open Notification Access settings", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onCancel = { showNotificationDisclosure = false },
+                modifier = Modifier.zIndex(120f),
             )
         }
     }

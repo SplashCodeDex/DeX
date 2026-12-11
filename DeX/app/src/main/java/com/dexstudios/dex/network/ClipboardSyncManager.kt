@@ -40,7 +40,7 @@ sealed interface ClipboardCaptureOutcome {
  * Watches the Android clipboard and pushes changes via `clipboard-push` v2 (Phase 3):
  * - Checks Android 13+ [ClipDescription.EXTRA_IS_SENSITIVE] (NEVER syncs or stores passwords).
  * - Runs [OtpDetector] so 2FA verification codes still sync in real time but are NEVER saved to history.
- * - Supports `image/*` URIs (enforcing the 15 MB privacy cap) alongside UTF-8 text.
+ * - Supports `image` MIME URIs (enforcing the 15 MB privacy cap) alongside UTF-8 text.
  * - Uses [ClipboardHubService] echo guard + [ClipboardSyncState] loop prevention.
  */
 class ClipboardSyncManager(

@@ -29,10 +29,7 @@ import java.io.ByteArrayOutputStream
  * - Executes inbound `media-command` actions (`play`, `pause`, `toggle`, `next`, `previous`,
  *   `seek`, `set-volume`) on the active Android [MediaController] / [AudioManager].
  */
-class PhoneMediaSessionController(
-    private val context: Context,
-    private val mediaContinuityService: MediaContinuityService,
-) {
+class PhoneMediaSessionController(private val context: Context, private val mediaContinuityService: MediaContinuityService) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val componentName by lazy { ComponentName(context, DeXNotificationListenerService::class.java) }
 
@@ -49,7 +46,7 @@ class PhoneMediaSessionController(
             publishSnapshot(activeController)
         }
 
-        override fun onAudioInfoChanged(info: MediaController.PlaybackInfo?) {
+        override fun onAudioInfoChanged(info: MediaController.PlaybackInfo) {
             publishSnapshot(activeController)
         }
     }
@@ -114,7 +111,7 @@ class PhoneMediaSessionController(
             FieldNames.CMD_TOGGLE -> {
                 val playing = controller?.playbackState?.state == PlaybackState.STATE_PLAYING
                 if (playing) {
-                    controller?.transportControls?.pause()
+                    controller.transportControls.pause()
                 } else {
                     controller?.transportControls?.play()
                 }

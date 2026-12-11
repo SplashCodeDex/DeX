@@ -16,7 +16,6 @@ import com.dexstudios.dex.core.domain.queue.OfflineQueueStore
 import com.dexstudios.dex.core.network.AndroidEnvironmentProbePort
 import com.dexstudios.dex.core.network.HardwareTelemetry
 import com.dexstudios.dex.core.network.HashUtils
-import com.dexstudios.dex.core.network.TransferRecord as SharedTransferRecord
 import com.dexstudios.dex.core.network.localAdvertisedCapabilities
 import com.dexstudios.dex.core.network.services.BatteryMonitorService
 import com.dexstudios.dex.core.network.services.ClipboardHubService
@@ -64,15 +63,15 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.Koin
-import org.koin.core.module.dsl.viewModelOf
+import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.bind
 import org.koin.dsl.module
 import java.util.TimeZone
+import com.dexstudios.dex.core.network.TransferRecord as SharedTransferRecord
 
 private val timelineBridgeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-private fun androidTransfersAsSharedFlow(): StateFlow<List<SharedTransferRecord>> =
-    TransferHistory.items
+private fun androidTransfersAsSharedFlow(): StateFlow<List<SharedTransferRecord>> = TransferHistory.items
         .map { list ->
             list.map { rec ->
                 SharedTransferRecord(
@@ -283,7 +282,28 @@ val appModule = module {
         )
     }
 
-    viewModelOf(::MainScreenViewModel)
+    viewModel {
+        MainScreenViewModel(
+            discoveryEngine = get(),
+            clientEngine = get(),
+            webSocketClientService = get(),
+            featureGate = get(),
+            clipboardHubService = get(),
+            offlineQueueCoordinator = get(),
+            mediaContinuityService = get(),
+            notificationMirrorService = get(),
+            photoBackupService = get(),
+            batteryMonitorService = get(),
+            connectionDoctorService = get(),
+            timelineRepository = get(),
+            playOnPhoneReceiver = get(),
+            handoffLauncher = get(),
+            deviceConfig = get(),
+            clipboardHistoryDataStore = get(),
+            offlineQueueBridge = get(),
+            phoneMediaSessionController = get(),
+        )
+    }
 }
 
 /**
