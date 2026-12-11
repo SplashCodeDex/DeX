@@ -43,6 +43,8 @@ object DesktopShutdownCoordinator {
         runCatching { koin?.getOrNull<com.dexstudios.dex.overlay.DesktopAlertOverlayBridge>()?.stop() }
         runCatching { koin?.getOrNull<com.dexstudios.dex.overlay.ClipboardOverlayBridge>()?.stop() }
         runCatching { koin?.getOrNull<com.dexstudios.dex.overlay.TransferOverlayBridge>()?.stop() }
+        runCatching { koin?.getOrNull<com.dexstudios.dex.overlay.CallOverlayBridge>()?.stop() }
+        runCatching { koin?.getOrNull<com.dexstudios.dex.overlay.OverlaySoundService>()?.stopRingtone() }
         runCatching { com.dexstudios.dex.core.data.NativeBridgeBindings.stopBleBeacon() }
 
         // 2. UPnP mapping release runs in parallel with the network teardown below;

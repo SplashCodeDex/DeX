@@ -175,6 +175,7 @@ class OverlayManager(private val scope: CoroutineScope, private val soundService
         isNegativeActionLoading: Boolean = false,
         onNegativeAction: () -> Unit = {},
         onPositiveAction: () -> Unit = {},
+        onUserDismiss: (() -> Unit)? = null,
         playSound: Boolean = true,
     ): NotificationId {
         val id = UUID.randomUUID().toString()
@@ -194,12 +195,13 @@ class OverlayManager(private val scope: CoroutineScope, private val soundService
             isNegativeActionLoading = isNegativeActionLoading,
             onNegativeAction = {
                 onNegativeAction()
-                dismiss(id, wasUserAction = true)
+                dismiss(id, wasUserAction = false)
             },
             onPositiveAction = {
                 onPositiveAction()
-                dismiss(id, wasUserAction = true)
+                dismiss(id, wasUserAction = false)
             },
+            onUserDismiss = onUserDismiss,
         )
 
         enqueueBottomCenter(payload)
@@ -207,6 +209,39 @@ class OverlayManager(private val scope: CoroutineScope, private val soundService
         val effectivePlaySound = if (_isDoNotDisturb.value) false else playSound
         if (effectivePlaySound) soundService?.playNotificationSound()
         return id
+    }
+
+    /**
+     * Updates an active Alert notification in-place (e.g. when incoming caller ID/contact
+     * photo finishes resolving after the initial ring).
+     */
+    fun updateAlert(
+        id: NotificationId,
+        title: String? = null,
+        message: String? = null,
+        positiveButtonText: String? = null,
+        previewContent: (@Composable () -> Unit)? = null,
+        replacePreview: Boolean = false,
+    ) {
+        _actionAlerts.update { current ->
+            current.map { item ->
+                if (item.id == id && item is AlertNotification) {
+                    item.copy(
+                        title = title ?: item.title,
+                        message = message ?: item.message,
+                        positiveButtonText = positiveButtonText ?: item.positiveButtonText,
+                        previewContent = if (replacePreview) previewContent else item.previewContent,
+                    )
+                } else {
+                    item
+                }
+            }
+        }
+    }
+
+    /** Records a silent entry in notification history (e.g. an incoming call suppressed by DND). */
+    fun recordSilentHistory(type: String, title: String, message: String) {
+        recordHistory(UUID.randomUUID().toString(), type, title, message)
     }
 
     /**
@@ -271,8 +306,16 @@ class OverlayManager(private val scope: CoroutineScope, private val soundService
     fun dismiss(id: NotificationId, wasUserAction: Boolean = false) {
         cancelTimer(id)
 
+        val dismissedAlert = if (wasUserAction) {
+            _actionAlerts.value.firstOrNull { it.id == id } as? AlertNotification
+        } else {
+            null
+        }
+
         _actionAlerts.value = _actionAlerts.value.filterNot { it.id == id }
         _statusToasts.value = _statusToasts.value.filterNot { it.id == id }
+
+        dismissedAlert?.onUserDismiss?.invoke()
 
         Logger.i("OverlayManager: Notification dismissed [id=$id, byUser=$wasUserAction]")
     }

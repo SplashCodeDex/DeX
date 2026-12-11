@@ -88,6 +88,14 @@ val desktopAppModule = module {
     single { com.dexstudios.dex.overlay.TransferOverlayBridge(get(), get(), get(), get()) }
     single { com.dexstudios.dex.overlay.ClipboardOverlayBridge(get(), get()) }
     single {
+        com.dexstudios.dex.overlay.CallOverlayBridge(
+            overlayManager = get(),
+            callEngine = com.dexstudios.dex.core.network.CallSyncState.engine,
+            ringtoneController = get<com.dexstudios.dex.overlay.OverlaySoundService>(),
+            scope = get(),
+        )
+    }
+    single {
         com.dexstudios.dex.platform.DesktopContinuityCoordinator(
             scope = get(),
             deviceConfig = get(),
@@ -224,6 +232,7 @@ fun main() {
             )
             koin.get<com.dexstudios.dex.overlay.TransferOverlayBridge>().start()
             koin.get<com.dexstudios.dex.overlay.ClipboardOverlayBridge>().start()
+            koin.get<com.dexstudios.dex.overlay.CallOverlayBridge>().start()
             koin.get<com.dexstudios.dex.overlay.DesktopAlertOverlayBridge>().apply {
                 onOpenNotificationsPanel = {
                     controller.show()

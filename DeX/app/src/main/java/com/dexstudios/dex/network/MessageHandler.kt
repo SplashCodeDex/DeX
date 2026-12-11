@@ -111,6 +111,9 @@ class MessageHandler(
     /** Invoked on trusted `mirror-start` / `mirror-stop` / `mirror-config` frames. */
     var onMirrorControl: ((type: String, config: MirrorConfigPayload?) -> Unit)? = null
 
+    /** Invoked when a trusted PC sends a remote `call-action` (answer, decline, silence, end). */
+    var onCallAction: ((callId: String, action: com.dexstudios.dex.core.domain.call.CallAction) -> Boolean)? = null
+
     private var pairingCoordinator: PairingCoordinator = createPairingCoordinator()
 
     private fun createPairingCoordinator(): PairingCoordinator = PairingCoordinator(
@@ -358,6 +361,20 @@ class MessageHandler(
                     if (!PausedFeatures.isPaused(PausedFeatures.SCREEN_MIRROR)) {
                         val cfg = decodePayload<MirrorConfigPayload>(dataElement)
                         onMirrorControl?.invoke(type, cfg)
+                    }
+                }
+
+                MessageTypes.CALL_ACTION -> {
+                    val data = dataElement as? JsonObject
+                    val callId = data?.get(FieldNames.CALL_ID)?.jsonPrimitive?.contentOrNull
+                    val action = com.dexstudios.dex.core.domain.call.CallAction.fromWire(
+                        data?.get(FieldNames.CALL_ACTION)?.jsonPrimitive?.contentOrNull,
+                    )
+                    if (!callId.isNullOrBlank() && action != null) {
+                        val handled = onCallAction?.invoke(callId, action) == true
+                        Timber.i("Call action [$action] for callId=$callId -> handled=$handled")
+                    } else {
+                        Timber.w("Ignored malformed call-action frame")
                     }
                 }
 

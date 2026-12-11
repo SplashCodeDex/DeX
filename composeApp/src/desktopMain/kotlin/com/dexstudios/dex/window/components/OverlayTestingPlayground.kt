@@ -162,6 +162,47 @@ fun OverlayTestingPlayground(overlayManager: OverlayManager, controller: DockedW
             )
         }
 
+        // 2b. Live Incoming Phone Call (drives real CallSyncState + CallOverlayBridge + ringtone)
+        TestActionButton(
+            title = "2b. Simulate Incoming Phone Call (Live Bridge)",
+            subtitle = "Drives CallSyncState -> CallOverlayBridge (ringing -> caller enrichment -> auto-end)",
+            iconColor = primaryColor,
+        ) {
+            val simId = "sim-call-${System.currentTimeMillis()}"
+            val simFp = "playground-phone"
+            com.dexstudios.dex.core.network.CallSyncState.onRemoteCallState(
+                deviceFingerprint = simFp,
+                deviceAlias = "Galaxy S24 Ultra",
+                update = com.dexstudios.dex.core.domain.call.CallStateUpdate(
+                    callId = simId,
+                    state = com.dexstudios.dex.core.domain.call.CallLifecycleState.RINGING,
+                ),
+            )
+            coroutineScope.launch {
+                delay(400)
+                com.dexstudios.dex.core.network.CallSyncState.onRemoteCallState(
+                    deviceFingerprint = simFp,
+                    deviceAlias = "Galaxy S24 Ultra",
+                    update = com.dexstudios.dex.core.domain.call.CallStateUpdate(
+                        callId = simId,
+                        state = com.dexstudios.dex.core.domain.call.CallLifecycleState.RINGING,
+                        callerName = "Ada Lovelace",
+                        callerNumber = "+1 (555) 019-9420",
+                        audioRoute = com.dexstudios.dex.core.domain.call.CallAudioRoute.PHONE,
+                    ),
+                )
+                delay(12_000)
+                com.dexstudios.dex.core.network.CallSyncState.onRemoteCallState(
+                    deviceFingerprint = simFp,
+                    deviceAlias = "Galaxy S24 Ultra",
+                    update = com.dexstudios.dex.core.domain.call.CallStateUpdate(
+                        callId = simId,
+                        state = com.dexstudios.dex.core.domain.call.CallLifecycleState.ENDED,
+                    ),
+                )
+            }
+        }
+
         // 3. Corner Message Toasts (MessageToast variants)
         TestActionButton(
             title = "3. Corner Message Toasts (All 5 Variants)",

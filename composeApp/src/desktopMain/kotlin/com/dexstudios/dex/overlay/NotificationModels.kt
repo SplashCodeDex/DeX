@@ -76,6 +76,7 @@ data class AlertNotification(
     val isNegativeActionLoading: Boolean = false,
     val onNegativeAction: () -> Unit = {},
     val onPositiveAction: () -> Unit = {},
+    val onUserDismiss: (() -> Unit)? = null,
     override val priority: NotificationPriority = NotificationPriority.Critical,
     override val autoDismissTimeoutMs: Long? = null, // Persistent
     override val createdAtEpochMs: Long = System.currentTimeMillis(),

@@ -339,7 +339,38 @@ class DeXNotificationListenerService :
         val msgType = if (alreadyPosted && !isInitialSync) MessageTypes.NOTIF_UPDATE else MessageTypes.NOTIF_POST
         val frame = ProtocolEnvelope.envelopeOfPayload(msgType, payload)
         webSocketClientService.sendTrustedMessage(frame)
+
+        if (isCall) {
+            val callPerson = extras?.getParcelable(Notification.EXTRA_CALL_PERSON, android.app.Person::class.java)
+            val callerName = callPerson?.name?.toString()?.takeIf { it.isNotBlank() }
+                ?: title?.takeIf { it.isNotBlank() }
+            val callerPhoto = loadCallAvatarBase64(notification, callPerson)
+            runCatching {
+                org.koin.core.context.GlobalContext.getOrNull()
+                    ?.getOrNull<com.dexstudios.dex.network.CallMonitorManager>()
+                    ?.onIncomingCallNotification(
+                        callerName = callerName,
+                        callerNumber = null,
+                        callerPhotoBase64 = callerPhoto,
+                    )
+            }
+        }
     }
+
+    private fun loadCallAvatarBase64(notification: Notification, callPerson: android.app.Person?): String? = runCatching {
+        val icon = callPerson?.icon ?: notification.getLargeIcon() ?: return@runCatching null
+        val drawable = icon.loadDrawable(this) ?: return@runCatching null
+        val size = 96
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(canvas)
+        val out = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.JPEG, 75, out)
+        bmp.recycle()
+        val bytes = out.toByteArray()
+        if (bytes.size <= 32 * 1024) Base64.encodeToString(bytes, Base64.NO_WRAP) else null
+    }.getOrNull()
 
     private fun extractMessagingLines(notification: Notification): List<NotificationMessageLinePayload> = runCatching {
         val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)

@@ -2,7 +2,11 @@ package com.dexstudios.dex.core.network.server.routes
 
 import co.touchlab.kermit.Logger
 import com.dexstudios.dex.auth.AuthState
+import com.dexstudios.dex.core.domain.call.CallAudioRoute
+import com.dexstudios.dex.core.domain.call.CallLifecycleState
+import com.dexstudios.dex.core.domain.call.CallStateUpdate
 import com.dexstudios.dex.core.domain.capability.CapabilityRegistry
+import com.dexstudios.dex.core.network.CallSyncState
 import com.dexstudios.dex.core.network.DeviceManager
 import com.dexstudios.dex.core.network.EndpointInfoDto
 import com.dexstudios.dex.core.network.IMirrorEngine
@@ -13,6 +17,7 @@ import com.dexstudios.dex.core.network.RosterDto
 import com.dexstudios.dex.core.network.localAdvertisedCapabilities
 import com.dexstudios.dex.core.network.localDeviceRole
 import com.dexstudios.dex.core.network.localPlatformName
+import com.dexstudios.dex.core.network.server.DesktopCallActionSender
 import com.dexstudios.dex.core.network.server.DexRequestStore
 import com.dexstudios.dex.core.network.server.WebSocketConnectionManager
 import com.dexstudios.dex.core.network.services.BatteryMonitorService
@@ -197,6 +202,9 @@ fun Route.webSocketRoutes(
     publicAddressService: PublicAddressService? = null,
     featureServices: WebSocketFeatureServices? = null,
 ) {
+    if (CallSyncState.actionSender == null) {
+        CallSyncState.actionSender = DesktopCallActionSender
+    }
     webSocket("/ws") {
         val services = featureServices ?: WebSocketFeatureServices.fromKoinOrEmpty()
         val fingerprint = call.request.queryParameters["fingerprint"]
@@ -904,6 +912,36 @@ fun Route.webSocketRoutes(
                                 }
                             }
 
+                            MessageTypes.CALL_STATE -> {
+                                // Incoming call alerts trigger critical overlays and ringtones on
+                                // the desktop — strictly restricted to sessions that proved trust.
+                                if (!isTrustedSession(fingerprint)) {
+                                    logIgnored(type, fingerprint)
+                                    return@consumeEach
+                                }
+                                val fp = fingerprint ?: return@consumeEach
+                                val callId = dataObj?.get(FieldNames.CALL_ID)?.jsonPrimitive?.contentOrNull
+                                val callState = CallLifecycleState.fromWire(
+                                    dataObj?.get(FieldNames.CALL_STATE)?.jsonPrimitive?.contentOrNull,
+                                )
+                                if (!callId.isNullOrBlank() && callState != null) {
+                                    val peerAlias = resolvePeerAlias(fp)
+                                    val update = CallStateUpdate(
+                                        callId = callId,
+                                        state = callState,
+                                        callerName = dataObj[FieldNames.CALLER_NAME]?.jsonPrimitive?.contentOrNull,
+                                        callerNumber = dataObj[FieldNames.CALLER_NUMBER]?.jsonPrimitive?.contentOrNull,
+                                        callerPhotoBase64 = dataObj[FieldNames.CALLER_PHOTO_BASE64]?.jsonPrimitive?.contentOrNull,
+                                        audioRoute = CallAudioRoute.fromWire(
+                                            dataObj[FieldNames.AUDIO_ROUTE]?.jsonPrimitive?.contentOrNull,
+                                        ),
+                                        timestampMs = dataObj[FieldNames.TIMESTAMP_MS]?.jsonPrimitive?.longOrNull,
+                                    )
+                                    CallSyncState.onRemoteCallState(fp, peerAlias, update)
+                                    Logger.i("Call state [$callState] synced from trusted peer $fp (callId=$callId)")
+                                }
+                            }
+
                             else -> {
                                 Logger.i("Unhandled WS message type: $type from FP: $fingerprint")
                             }
@@ -939,6 +977,7 @@ fun Route.webSocketRoutes(
                 // evict the newer connection that took this fingerprint's slot.
                 WebSocketConnectionManager.unregister(fingerprint, this)
                 if (!WebSocketConnectionManager.isConnected(fingerprint)) {
+                    CallSyncState.onDeviceDisconnected(fingerprint)
                     services.capabilityRegistry?.removePeer(fingerprint)
                     services.batteryMonitorService?.onPeerDisconnected(fingerprint)
                     services.mediaContinuityService?.onPeerDisconnected(fingerprint)

@@ -300,4 +300,34 @@ class MessageHandlerTest {
             unmockkObject(TcpDownloadService)
         }
     }
+
+    @Test
+    fun `call-action invokes handler only when session is trusted and action is valid`() = runTest(testDispatcher) {
+        val handler = MessageHandler(mockk<DeviceConfig>(relaxed = true), mockContext, notificationHelper, fileShareManager)
+        val received = mutableListOf<Pair<String, com.dexstudios.dex.core.domain.call.CallAction>>()
+        handler.onCallAction = { callId, action ->
+            received.add(callId to action)
+            true
+        }
+
+        // Untrusted session must drop call-action
+        handler.isPeerTrustedProvider = { false }
+        handler.handleMessage("""{"type":"call-action","data":{"callId":"call-7","action":"answer"}}""", "192.168.1.10", DeXPorts.HTTPS)
+        assertTrue(received.isEmpty())
+
+        // Trusted session accepts valid actions and drops unknown/blank ones
+        handler.isPeerTrustedProvider = { true }
+        handler.handleMessage("""{"type":"call-action","data":{"callId":"call-7","action":"answer"}}""", "192.168.1.10", DeXPorts.HTTPS)
+        handler.handleMessage("""{"type":"call-action","data":{"callId":"call-7","action":"decline"}}""", "192.168.1.10", DeXPorts.HTTPS)
+        handler.handleMessage("""{"type":"call-action","data":{"callId":"call-7","action":"unknown"}}""", "192.168.1.10", DeXPorts.HTTPS)
+        handler.handleMessage("""{"type":"call-action","data":{"callId":"","action":"end"}}""", "192.168.1.10", DeXPorts.HTTPS)
+
+        assertEquals(
+            listOf(
+                "call-7" to com.dexstudios.dex.core.domain.call.CallAction.ANSWER,
+                "call-7" to com.dexstudios.dex.core.domain.call.CallAction.DECLINE,
+            ),
+            received,
+        )
+    }
 }

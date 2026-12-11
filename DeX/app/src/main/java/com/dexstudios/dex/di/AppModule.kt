@@ -265,6 +265,13 @@ val appModule = module {
         )
     }
     single {
+        com.dexstudios.dex.network.CallMonitorManager(
+            context = androidContext(),
+            webSocketClientService = get(),
+            messageHandler = get(),
+        )
+    }
+    single {
         val ws: WebSocketClientService = get()
         val client: ClientEngine = get()
         PlayOnPhoneReceiver(

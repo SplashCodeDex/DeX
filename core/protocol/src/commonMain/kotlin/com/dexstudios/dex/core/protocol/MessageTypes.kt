@@ -97,6 +97,10 @@ object MessageTypes {
     const val MEDIA_COMMAND = "media-command"
     const val PLAY_ON_PHONE_OFFER = "play-on-phone-offer"
     const val PLAY_ON_PHONE_START = "play-on-phone-start"
+
+    // ---- Phone call notifications & remote controls ----
+    const val CALL_STATE = "call-state"
+    const val CALL_ACTION = "call-action"
 }
 
 /**
@@ -272,4 +276,22 @@ object FieldNames {
     const val AUDIO_CODEC = "audioCodec"
     const val AUDIO_CODEC_OPUS = "opus"
     const val BITRATE_BPS = "bitrateBps"
+
+    // Phone call notifications & remote controls
+    const val CALL_ID = "callId"
+    const val CALL_STATE = "callState"
+    const val CALL_STATE_RINGING = "ringing"
+    const val CALL_STATE_ACTIVE = "active"
+    const val CALL_STATE_ENDED = "ended"
+    const val CALLER_NAME = "callerName"
+    const val CALLER_NUMBER = "callerNumber"
+    const val CALLER_PHOTO_BASE64 = "callerPhotoBase64"
+    const val CALL_ACTION = "action"
+    const val CALL_ACTION_ANSWER = "answer"
+    const val CALL_ACTION_DECLINE = "decline"
+    const val CALL_ACTION_SILENCE = "silence"
+    const val CALL_ACTION_END = "end"
+    const val AUDIO_ROUTE = "audioRoute"
+    const val AUDIO_ROUTE_PHONE = "phone"
+    const val AUDIO_ROUTE_BLUETOOTH_PC = "bluetooth_pc"
 }

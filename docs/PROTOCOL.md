@@ -21,9 +21,9 @@
   video streams) travel over dedicated HTTP/3 QUIC streams (`DeXPorts.QUIC = 48423`) to avoid
   WebSocket head-of-line blocking.
 - INBOUND trust gate: `hello-caps`, `set-clipboard`, `clipboard-push`, `handoff-open`,
-  `notif-*`, `proximity-state`, `photos-*`, `media-*`, `play-on-phone-*`, `pull-progress`,
-  `telemetry`, `mirror-*`, the `*-reply` family, `device-roster`, `peer-endpoint`, and
-  `relay-transfer` are accepted ONLY from a session that PROVED trust (paired token,
+  `notif-*`, `proximity-state`, `photos-*`, `media-*`, `play-on-phone-*`, `call-state`,
+  `pull-progress`, `telemetry`, `mirror-*`, the `*-reply` family, `device-roster`,
+  `peer-endpoint`, and `relay-transfer` are accepted ONLY from a session that PROVED trust (paired token,
   same-account `identity-proof`, or PIN pairing). An untrusted socket may run the
   pairing/identity handshake and nothing else; anything else is dropped and logged
   (`WebSocketRoutes` carries the classification table). `pair-response` and `pin-digit-entered`
@@ -81,6 +81,8 @@ Direction is from the **desktop server** perspective. `→` = received by deskto
 | `mirror-config` | ↔ | `width`, `height`, `fps`, `quicStreamPort?`, `codec` (`h264`\|`hevc`), `audioEnabled`, `audioCodec?` (`opus`), `bitrateBps?` | Screen mirroring video/audio stream parameters and QUIC media port metadata |
 | `list-shared-folders` / `browse-folder` / `pull-files` / `grant-shared-folder` | ← | request-scoped; replies carry `requestId` and resolve via `DexRequestStore` | File explorer over WS |
 | `telemetry` | ↔ | optional `battery`, `isCharging`, `hasBattery`, `deviceRole` (`phone`\|`tablet`\|`laptop`\|`desktop`\|`watch`), `lowAlertThreshold`, `unplugTargetPct`, `wifiSsid`, `wifiRssi` | Periodic two-way device telemetry (phone → PC and laptop → phone) |
+| `call-state` | → | `callId`, `callState` (`ringing`/`active`/`ended`), optional `callerName`, `callerNumber`, `callerPhotoBase64`, `audioRoute` (`phone`/`bluetooth_pc`), `timestampMs` | Trusted phone reports live call lifecycle transitions to the PC overlay |
+| `call-action` | ← | `callId`, `action` (`answer`/`decline`/`silence`/`end`) | Desktop instructs the trusted phone to answer, decline, silence, or end the specified call |
 
 ## Canonical capability identifiers (`hello-caps`)
 
